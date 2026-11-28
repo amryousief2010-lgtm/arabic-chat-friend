@@ -4,12 +4,13 @@
  * - الكلام يبدأ لما الطاقة تعدّي العتبة (متكيّفة مع ضجيج الغرفة).
  * - الجملة تنتهي بعد صمت متواصل `silenceMs` (1.5 ث افتراضيًا).
  * - أقل من `minSpeechMs` (0.6 ث) من النطق الفعلي يتحسب ضجيج ويتجاهل.
- * - لو مفيش كلام `noSpeechTimeoutMs` (60 ث) الاستماع يقفل لوحده.
+ * - `noSpeechTimeoutMs` اختياري: افتراضيًا مفيش إيقاف تلقائي (الجلسة بتفضل لحد ما المستخدم يقفلها).
  */
 export const VAD_DEFAULTS = {
   silenceMs: 1500,
   minSpeechMs: 600,
-  noSpeechTimeoutMs: 60_000,
+  /** Infinity = مفيش إيقاف تلقائي (قرار م. عمرو 28-11-2026: الجلسة تفضل لحد ما يقفلها بنفسه). */
+  noSpeechTimeoutMs: Number.POSITIVE_INFINITY,
   maxUtteranceMs: 40_000,
   /** أقل عتبة لبداية الكلام (RMS من 0 لـ1). */
   minStartThreshold: 0.02,
@@ -68,6 +69,21 @@ export class VadEngine {
       this.calibFrames = [];
     }
     this.started = true;
+  }
+
+  /** معايرة الضجيج من جديد (بعد ما النظام يوقف المايك ونرجع نشغّله، الغرفة ممكن تكون اتغيّرت). */
+  recalibrate(now: number) {
+    this.inSpeech = false;
+    this.speechMs = 0;
+    this.lastT = now;
+    this.waitSince = now;
+    this.calibrateUntil = now + this.cfg.calibrateMs;
+    this.calibFrames = [];
+    this.started = true;
+  }
+
+  get calibrating() {
+    return this.calibFrames.length > 0 || this.lastT <= this.calibrateUntil;
   }
 
   private finishCalibration() {

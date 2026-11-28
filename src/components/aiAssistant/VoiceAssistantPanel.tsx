@@ -48,7 +48,7 @@ export default function VoiceAssistantPanel() {
   const {
     phase, turns, error, notice, text, setText, remaining,
     onPointerDown, onPointerUp, send, play, busy, status,
-    handsFree, toggleHandsFree, level,
+    handsFree, toggleHandsFree, level, health, wakeLock, retryInSec, resumeSession,
   } = useVoiceAssistant();
   const ring = phase === "recording" ? BRAND.orange : BRAND.magenta;
 
@@ -84,7 +84,7 @@ export default function VoiceAssistantPanel() {
             {busy ? <Loader2 className="h-11 w-11 animate-spin" /> : phase === "recording" && !handsFree ? <Square className="h-10 w-10" /> : phase === "speaking" ? <Volume2 className="h-11 w-11" /> : <Mic className="h-11 w-11" />}
           </button>
           <p className="text-sm font-semibold" style={{ color: phase === "recording" ? BRAND.orange : BRAND.purple }} data-testid="voice-status">{status}</p>
-          <HandsFreeToggle on={handsFree} phase={phase} level={level} onToggle={toggleHandsFree} />
+          <HandsFreeToggle on={handsFree} phase={phase} level={level} onToggle={toggleHandsFree} health={health} wakeLock={wakeLock} retryInSec={retryInSec} onResume={resumeSession} />
           {notice && <p className="text-center text-xs font-semibold text-muted-foreground" data-testid="voice-notice">{notice}</p>}
         </div>
 
