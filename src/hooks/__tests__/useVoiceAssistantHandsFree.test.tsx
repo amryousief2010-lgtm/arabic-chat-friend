@@ -501,6 +501,15 @@ describe("استعادة المايك بعد ما النظام يوقفه", () =
 });
 
 describe("مفيش تسريب في الجلسات الطويلة", () => {
+  it("محاولات استعادة فاشلة كتير (دقيقتين): مفيش سياق صوت مفتوح فاضل (مفيش تسريب)", async () => {
+    await turnOn();
+    osSuspendsMic();
+    gum.mockRejectedValue(new DOMException("busy", "NotReadableError"));
+    await tick(120_000);
+    expect(gum.mock.calls.length).toBeGreaterThan(10);
+    expect(ctxs.filter((c) => c.state !== "closed")).toHaveLength(0);
+  });
+
   it("ساعة من الصمت: مسجّل واحد شغال بس، وكل المسجّلات القديمة اتقفلت", async () => {
     await turnOn();
     await tick(60 * 60_000);

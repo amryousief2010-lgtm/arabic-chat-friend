@@ -308,8 +308,9 @@ export function useVoiceAssistant() {
     if (!hfRef.current || recoveringRef.current) return;
     if (document.visibilityState === "hidden") return; // مفيش فايدة والصفحة مش ظاهرة؛ بنكمّل لما ترجع
     recoveringRef.current = true;
+    let fresh: AudioContext | null = null; // سياق صوت جديد لسه ماتوصّلش: لو العملية فشلت لازم يتقفل (مفيش تسريب)
     try {
-      let ctx = ctxRef.current;
+      const ctx = ctxRef.current;
       if (ctx && ctx.state && ctx.state !== "running" && ctx.state !== "closed") {
         try { await withTimeout(ctx.resume(), 1500); } catch { /* هنشوف الحالة تحت */ }
       }
@@ -317,21 +318,20 @@ export function useVoiceAssistant() {
       const ready = audioHealthy();
       if (!ready) {
         // مايك جديد + سياق صوت جديد (والقديم بيتقفل بالكامل: مفيش تسريب عقد)
-        const hadSession = !!ctxRef.current || !!hfStreamRef.current;
-        if (hadSession) teardownAudio();
+        if (ctxRef.current || hfStreamRef.current) teardownAudio();
         const Ctor: AudioCtxCtor | undefined = window.AudioContext ?? (window as unknown as { webkitAudioContext?: AudioCtxCtor }).webkitAudioContext;
         if (!Ctor) throw new Error("no-audio-context");
-        ctx = new Ctor();
-        try { await withTimeout(Promise.resolve(ctx.resume?.()), 1500); } catch { /* ignore */ }
+        fresh = new Ctor();
+        try { await withTimeout(Promise.resolve(fresh.resume?.()), 1500); } catch { /* ignore */ }
         const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-        if (!hfRef.current) { stream.getTracks().forEach((t) => t.stop()); try { void ctx.close(); } catch { /* ignore */ } return; }
-        if (ctx.state && ctx.state !== "running") {
+        if (!hfRef.current) { stream.getTracks().forEach((t) => t.stop()); return; }
+        if (fresh.state && fresh.state !== "running") {
           // iOS: سياق الصوت بيفضل متوقف من غير لمسة
           stream.getTracks().forEach((t) => t.stop());
-          try { void ctx.close(); } catch { /* ignore */ }
           throw new Error("ctx-suspended");
         }
-        wireAudio(ctx, stream);
+        wireAudio(fresh, stream);
+        fresh = null; // اتسلّم للجلسة
       }
       // الغرفة ممكن تكون اتغيّرت: معايرة جديدة
       vadRef.current?.recalibrate(Date.now());
@@ -350,6 +350,7 @@ export function useVoiceAssistant() {
       pauseListening();
       if (phaseRef.current === "listening" || phaseRef.current === "recording") setPhase("listening");
     } finally {
+      if (fresh) { try { void fresh.close(); } catch { /* ignore */ } }
       recoveringRef.current = false;
     }
   }, [acquireWakeLock, pauseListening, setPhase, startListening, teardownAudio, wireAudio]);
