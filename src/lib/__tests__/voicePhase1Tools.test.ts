@@ -123,13 +123,13 @@ describe("voice router and data date (behaviour)", () => {
     expect(v.keywordGroups("مبيعات الواتساب والمكالمات والمخزن").length).toBe(2);
   });
 
-  it("appends the latest data date when the answer does not mention it (max 2 dates)", () => {
+  it("appends the data date of each source when the answer does not mention it (max 3 dates, stalest first)", () => {
     expect(v.withDataUntil("المكالمات الفايتة 21", [{ topic: "المكالمات الفايتة", date: "2026-11-23" }])).toBe("المكالمات الفايتة 21. آخر بيانات لحد 23 نوفمبر.");
     expect(v.withDataUntil("لحد 23 نوفمبر فيه 21 مكالمة.", [{ topic: "x", date: "2026-11-23" }])).toBe("لحد 23 نوفمبر فيه 21 مكالمة.");
     const two = v.withDataUntil("تمام.", [
       { topic: "المكالمات", date: "2026-11-11" }, { topic: "الطلبات", date: "2026-10-25" }, { topic: "المخزون", date: "2026-10-24" },
     ]);
-    expect(two).toBe("تمام. آخر بيانات: الطلبات لحد 25 أكتوبر، المكالمات لحد 11 نوفمبر.");
+    expect(two).toBe("تمام. آخر بيانات: المخزون لحد 24 أكتوبر، الطلبات لحد 25 أكتوبر، المكالمات لحد 11 نوفمبر.");
     expect(v.withDataUntil("مفيش", [])).toBe("مفيش");
     expect(v.withDataUntil("أبطأ ساعة 8 بالليل. Data until 31 October 2026.", [{ topic: "x", date: "2026-10-31" }])).toBe("أبطأ ساعة 8 بالليل. آخر بيانات لحد 31 أكتوبر.");
   });
