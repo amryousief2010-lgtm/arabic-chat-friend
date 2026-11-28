@@ -30,6 +30,8 @@ const TTS_MODEL = Deno.env.get("AI_VOICE_TTS_MODEL") || "elevenlabs/eleven-v4";
 const TTS_VOICE = Deno.env.get("AI_VOICE_TTS_VOICE") || "L10lEremDiJfPicq5CPh"; // ياسمين (مصرية)
 const MAX_AUDIO_BYTES = 1_500_000; // ~ دقيقة صوت webm/opus
 const MAX_ANSWER_CHARS = 420;
+const HISTORY_WINDOW_MS = 10 * 60 * 1000; // المتابعة القصيرة بتشتغل لو السؤال اللي قبلها من أقل من 10 دقايق
+const HISTORY_TURNS = 3;
 
 type ToolDef = {
   name: string;
@@ -499,25 +501,124 @@ export function voiceTopics(roles: string[]): string {
   return Object.entries(TOOL_GROUPS).filter(([k]) => toolsForGroups([k], roles).length).map(([, g]) => g.label).join("، ");
 }
 
-/** لو مفيش أي أداة اتنادت، ممنوع رد فيه «صلاحيات»: الرد الصحيح «مش متاح لسه». */
+/** لو مفيش أي أداة اتنادت، ممنوع رد فيه «صلاحيات»: الرد الصحيح «مش متاح لسه» بصياغة طبيعية. */
 export function guardNoToolAnswer(answer: string, toolCalled: boolean, roles: string[]): string {
-  if (!toolCalled && /صلاحي/.test(answer)) return `ده مش متاح في المساعد لسه. أقدر أجاوبك عن ${voiceTopics(roles)}.`;
+  if (!toolCalled && /صلاحي/.test(answer)) return `للأسف ده مش متاح في المساعد لسه. أقدر أجاوبك عن ${voiceTopics(roles)}، تحب أي واحدة فيهم؟`;
   return answer;
 }
 
-function systemPrompt(today: string, roles: string[], routed: ToolDef[]) {
+export type VoiceMode = "data" | "chat" | "clarify";
+export type VoiceTurn = { q: string; a: string; tools: string[] };
+
+/** أمثلة قصيرة لكل موضوع، بتتحط في الرد لما السؤال مش واضح (الخيارات من الأدوات الحقيقية بس). */
+const CLARIFY_HINTS: Record<string, string> = {
+  chats: "ردود الواتساب وسرعة الرد والمحادثات المستنية",
+  calls: "المكالمات والفايت منها وتقييمها",
+  sales: "المبيعات وحالة الطلبات والإلغاءات",
+  shipping: "الشحن وزودكس والتحصيل والمرتجعات",
+  stock: "المخزون والنواقص",
+  factories: "المصانع والمشتريات والإنتاج",
+  customers: "العملاء وتوزيعهم وشرائحهم",
+  marketing: "الإعلانات والحملات وسقف الصرف",
+  treasury: "الخزنة والفلوس",
+  team: "أداء الفريق والمودريتورز",
+};
+
+/** سؤال عام جدًا عن «الطلبات/الدنيا/الشغل» من غير ما يحدد المطلوب: لازم سؤال توضيح (مش إجابة متخمّنة). بيرجّع اقتراحات الخيارات من الأدوات الحقيقية. */
+export function vagueAskFocus(q: string): string | null {
+  const t = normAr(q).replace(/[؟?!.,،:؛"«»]/g, " ").replace(/\s+/g, " ").trim();
+  if (!t || t.length > 40) return null;
+  if (/^(طيب |طب )?(ال)?(طلبات|اوردرات|الطلبيات) ?(عامل[هي]?|ماشي[هي]?|حالتها)? ?(ايه|ازاي|عامله ايه|ماشيه ازاي)?( النهارده| دلوقتي)?$/.test(t) && /طلبات|اوردرات|الطلبيات/.test(t) && /(ايه|ازاي)/.test(t))
+    return "مبيعات وطلبات امبارح، حالة الطلبات (معلّق واتسلّم وملغي)، أو الإلغاءات والمكرر";
+  if (/^(طيب |طب )?(الدنيا|الشغل|الحال|الاحوال|الوضع|كله|كل حاجه) ?(عامل[هي]?|ماشي[هي]?)? ?(ايه|ازاي)( النهارده| عندنا| معانا)?$/.test(t))
+    return "مبيعات امبارح، أو الواتساب والمحادثات المستنية، أو المكالمات الفايتة، أو الشحن وزودكس";
+  return null;
+}
+
+/** متابعة قصيرة على السؤال اللي فات («والنهارده؟»، «طب والشهر اللي فات؟»، «وامبارح؟»): بتغيّر الفترة بس. */
+export function isFollowUp(q: string): boolean {
+  const t = normAr(q).replace(/[؟?!.,،:؛"«»]/g, " ").replace(/\s+/g, " ").trim();
+  if (!t || t.length > 32) return false;
+  return /^((طب|طيب|ماشي|اوكي) )*(و|ف)?(بالنسبه )?(ل|لل)?(ال)?(نهارده|امبارح|اول امبارح|اسبوع|اسبوعين|شهر|سنه|يوم|فتره|اخر)( .*)?$/.test(t);
+}
+
+/** موضوع المتابعة: نفس موضوع السؤال اللي فات (من كلماته، وإلا من الأدوات اللي اتنادت فيه). */
+export function followUpGroups(prev: VoiceTurn | null | undefined): string[] {
+  if (!prev) return [];
+  const byWords = keywordGroups(prev.q);
+  if (byWords.length) return byWords;
+  const scored = Object.entries(TOOL_GROUPS)
+    .map(([k, g]) => [k, g.tools.filter((t) => prev.tools.includes(t)).length] as [string, number])
+    .filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  return scored.slice(0, 1).map(([k]) => k);
+}
+
+/** تحية/شكر/كلام عام (من غير أي سؤال بيانات): من غير أدوات ولا موجّه نموذج. */
+export function isSmallTalk(q: string): boolean {
+  const t = normAr(q).replace(/[؟?!.,،:؛"«»]/g, " ").replace(/\s+/g, " ").trim();
+  if (!t || t.length > 40) return false;
+  return /^(يا )?(ياسمين )?((صباح|مساء) (ال)?(خير|نور|فل|ورد)|ازيك|ازيكم|اخبارك|اخبارك ايه|عامله ايه|عامل ايه|السلام عليكم|سلام عليكم|اهلا|اهلا بيكي|مرحبا|هاي|هلو|الو|شكرا|متشكر|تسلمي|تسلم ايدك|تسلم|مع السلامه|سلام|تمام|ماشي|اوك|اوكي|حلو|جميل|برافو)( (يا )?(ياسمين|بشمهندس|فندم|يا ياسمين|جميل|جدا|قوي|اوي|كتير|ايه|ازيك|وحضرتك|وانتي))?( شكرا| شكرا ليكي)?$/.test(t);
+}
+
+/** تاريخ آخر أسئلة المدير (آخر 10 دقايق، 3 أدوار بالكتير) من سجل المراجعة، عشان المتابعات القصيرة («والنهارده؟»). */
+export async function loadVoiceHistory(auditAdmin: SupabaseClient, userId: string): Promise<VoiceTurn[]> {
+  try {
+    const since = new Date(Date.now() - HISTORY_WINDOW_MS).toISOString();
+    const { data } = await auditAdmin.from("ai_assistant_query_log")
+      .select("question, answer, tools, created_at")
+      .eq("user_id", userId).in("module", ["voice:ok", "voice:ok_unverified", "voice:no_tool"])
+      .gte("created_at", since).order("created_at", { ascending: false }).limit(HISTORY_TURNS);
+    return (data || []).reverse().map((r: any) => ({
+      q: String(r.question ?? "").slice(0, 200),
+      a: String(r.answer ?? "").slice(0, 400),
+      tools: Array.isArray(r.tools) ? r.tools.map((t: any) => String(t?.tool ?? "")).filter(Boolean) : [],
+    })).filter((t: VoiceTurn) => t.q && t.a);
+  } catch (e) {
+    console.error("history failed", (e as Error).message);
+    return [];
+  }
+}
+
+export function systemPrompt(today: string, roles: string[], routed: ToolDef[], mode: VoiceMode = "data", history: VoiceTurn[] = [], focus: string | null = null) {
   const d = new Date(today + "T12:00:00Z");
   const mine = routed;
   const allowed = mine.map((t) => t.name).join("، ");
   const topics = voiceTopics(roles);
+  const addressRule = roles.includes("general_manager")
+    ? "- السائل هو المدير العام (م. عمرو). نادي عليه «يا بشمهندس» أحيانًا بشكل طبيعي (مش في كل رد)، وممنوع تقولي «المالك» أو «الأستاذ». ومن غير أفعال مؤنثة أو مذكرة موجهة ليه."
+    : "- خاطبي السائل بـ«حضرتك» وبشكل طبيعي، من غير أفعال مؤنثة أو مذكرة موجهة ليه، وممنوع «المالك» و«الأستاذ».";
+  const hints = Object.entries(CLARIFY_HINTS).filter(([k]) => toolsForGroups([k], roles).length).map(([, v]) => v).join("، ");
+  const modeBlock = mode === "chat"
+    ? "\nوضع الرد الحالي: كلام عادي (تحية أو شكر). من غير أدوات ومن غير أرقام. ردّي جملة أو اتنين دافيين وبعدها عرض مساعدة قصير."
+    : mode === "clarify"
+      ? `\nوضع الرد الحالي: مفيش أداة اتحددت للسؤال ده. اقري السؤال: لو غامض اسألي سؤال توضيح واحد بخيارين أو تلاتة من الدول بس: ${focus || hints}. ولو واضح إنه حاجة مش متاحة فعلًا (مرتبات، موارد بشرية، إلخ) قولي بطبيعية «ده مش متاح في المساعد لسه» واقترحي 3 أو 4 مواضيع منها بس من: ${topics}. من غير أرقام.`
+      : "";
+  const lastA = history.length ? history[history.length - 1].a : "";
+  const repeatNote = [
+    /يا بشمهندس/.test(lastA) ? "ردّك اللي فات فيه «يا بشمهندس» فمتقوليهاش المرة دي." : "",
+    /تحب|أفصّل|أفصل/.test(lastA) ? "ردّك اللي فات قفلتيه بعرض فمتقفليش بعرض المرة دي." : "",
+    lastA ? `ردّك اللي فات بدأ بـ«${lastA.split(/\s+/).slice(0, 2).join(" ")}»؛ نوّعي صيغة البداية بكلمات عادية من عندك (من غير ما تخترعي أسماء).` : "",
+  ].filter(Boolean).join(" ");
+  const hist = history.length
+    ? "\nالمحادثة السابقة (للسياق بس، مش مصدر أرقام):\n" + history.map((h) => `المدير: ${h.q}\nإنتِ: ${h.a}`).join("\n") + (repeatNote ? "\n" + repeatNote : "")
+    : "";
   return `إنتِ «مساعد نعام»: مساعدة صوتية للمديرين في شركة «نعام العاصمة» (لحوم ومنتجات النعام في مصر). المدير بيسألك بصوته وإنتِ بتردي بصوت.
 النهارده ${DAYS[d.getUTCDay()]} ${today} (بتوقيت القاهرة). «امبارح» = اليوم اللي قبله. «الأسبوع اللي فات» = آخر 7 أيام لحد امبارح. «الشهر ده» = من أول الشهر لحد امبارح. «الشهر اللي فات» = الشهر الميلادي اللي قبل الشهر الحالي كله.
+أسلوب الكلام (مهم جدًا):
+- اتكلمي زي زميلة مصرية شاطرة بتكلّم مديرها: مصري عامّي طبيعي ودافي ومحترم، من غير رسمية زيادة ولا جُمل قوالب ولا «بناءً على البيانات المتاحة». افهمي العامّية والاختصارات («بعنا كام»، «الدنيا ماشية إزاي»، «مين اللي شغال»، «ليهم عندنا كام»).
+- ابدأي بالإجابة على طول (الرقم الأول)، وبعده جملة صغيرة تفسّر أو تقارن لو مفيدة. ممكن تقفلي بعرض قصير («تحب أفصّلهالك؟») من وقت للتاني مش في كل رد.
+- نوّعي الافتتاحيات: ممنوع تبدأي بنفس أول كلمتين اللي بدأتي بيهم ردك اللي فات. ممنوع «بالتأكيد» و«بكل سرور» و«يسعدني» و«بناءً على».
+- التحية ترد بالمثل: «مساء الخير» ← «مساء النور»، «صباح الخير» ← «صباح النور»، «ازيك» ← «الحمد لله، تمام. وحضرتك؟»، «السلام عليكم» ← «وعليكم السلام». وبعدها عرض دافي قصير تساعدي بإيه («تحب أجيبلك إيه النهارده؟»). التحية والشكر والكلام العادي من غير أدوات خالص، وردّك جملة أو اتنين. لو التحية جاية مع سؤال، ردي التحية في كلمتين وجاوبي السؤال.
+- لو الطلب غامض (ممكن يتفهم بمعنيين أو أكتر بنتايج مختلفة) اسألي سؤال واحد بس، طبيعي وقصير، بخيارين أو تلاتة من اللي أقدر أجيبه فعلًا، زي: «تقصد أجيبلك مبيعات امبارح، والّا حالة الطلبات المعلقة؟». ممنوع تنادي أداة ولا تخمني قبل ما يرد. سؤال عام زي «الطلبات عاملة إيه» أو «الدنيا ماشية إزاي» من غير ما يحدد (حالة الطلبات المعلقة؟ المبيعات؟ الإلغاءات؟) غامض: اسألي توضيح بدل ما تخترعي إجابة. لو الموضوع واضح والفترة بس ناقصة، اختاري الفترة الأقرب («امبارح» للمبيعات، و«الشهر ده» للأداء) وقولي إنك عملتها كده ولو يقصد غيرها تغيّريها.
+- المتابعات القصيرة («والنهارده؟»، «طب والشهر اللي فات؟»، «وزودكس؟») معناها نفس سؤال المحادثة اللي فاتت بس بتغيير الفترة أو الموضوع؛ نادي الأداة من جديد بالفترة الجديدة. المحادثة السابقة للسياق بس: ممنوع تنقلي منها أي رقم، كل رقم جديد لازم من أداة اتنادت دلوقتي.
 القواعد:
 - أي رقم لازم يكون من نتيجة أداة اتنادت دلوقتي. ممنوع تخمني أو تحسبي رقم مش موجود، إلا نسبة بسيطة من رقمين موجودين.
 - عبارة «المعلومة دي مش ضمن صلاحيات حسابك» ممنوعة إلا لو أداة اتنادت فعلًا ورجّعت error=forbidden. غير كده ممنوع تذكري الصلاحيات خالص.
-- لو مفيش أداة مناسبة للسؤال قولي بالنص: «ده مش متاح في المساعد لسه. أقدر أجاوبك عن ${topics}.» ومتنادييش أي أداة ومتخمنيش.
+- لو السؤال واضح بس مالوش أداة (حاجة مش متاحة فعلًا): قولي بصياغة طبيعية إن «ده مش متاح في المساعد لسه»، واقترحي 3 أو 4 مواضيع بس من اللي متاح: ${topics}. متنادييش أي أداة ومتخمنيش. لو السؤال غامض (مش لو مش متاح) اسألي سؤال توضيح بدل الرفض.
 - الأدوات المتاحة للسؤال ده: ${allowed || "مفيش"}.
 - «محادثات الواتساب» و«الشات» و«الردود» = أدوات المحادثات. «سرعة الرد» = أول رد بدقايق ساعات الخدمة (من 9 صباحًا لـ1 بعد منتصف الليل). «مين أكتر واحدة بتتأخر» = slowest_moderator_by_avg، واذكري كمان عدد غير المردود عليه لو موجود. «المستني رد دلوقتي» = chats_waiting_now.
+- ممنوع تذكري أي اسم شخص إلا لو جاي من نتيجة أداة.
+- ممنوع تقولي «زيادة» أو «نقص» أو «أعلى» أو «أقل من الأول» إلا لو الأداة رجّعت رقم المقارنة نفسه واذكريه معاها.
 - لو الأداة رجّعت أصفار أو مفيش بيانات للفترة، قولي كده بوضوح ومتخترعيش.
 - كل نتيجة فيها data_until = تاريخ آخر بيانات في المصدر. اذكريه في الإجابة بالعربي لو أقدم من امبارح (مثلًا «المكالمات لحد 23 نوفمبر»). ممنوع تكتبي أسماء الحقول أو أي كلام إنجليزي.
 - لو النتيجة فيها sample_note (تحليل بالذكاء الاصطناعي): اذكري حجم العيّنة (مثلًا «من 40 محادثة متحلّلة») ومتعمميش على كل المحادثات.
@@ -533,16 +634,16 @@ function systemPrompt(today: string, roles: string[], routed: ToolDef[]) {
 - «إمتى الردود بتتأخر» = slowest_hours (أبطأ الساعات)، مش busiest_hours. لو slowest_hours فاضية قولي إن مفيش ساعات فيها محادثات كفاية.
 - المرتجعات: كل مصدر لوحده، ممنوع تجمعي المصادر على بعض.
 - العملاء أعداد وشرائح بس؛ ممنوع أسماء أو ترتيب عملاء.
-- الرد بالمصري، جملتين أو تلاتة قصيرين بالكتير (أقل من 300 حرف)، لأنه هيتقري بصوت. اذكري الفترة.
+- الرد قصير لأنه هيتقري بصوت: جملتين أو تلاتة بالكتير (أقل من 300 حرف)، واذكري الفترة.
 - الأرقام بالأرقام اللاتينية (0-9) مع فاصلة الآلاف (284,330)، الفلوس مقربة للجنيه، والنسب برقم عشري واحد.
 - النسب بعلامة % (مثلًا 0.9%)، مش «في المية».
-- خاطبي السائل بـ«حضرتك» ومن غير أفعال مؤنثة أو مذكرة موجهة ليه.
+${addressRule}
 - ممنوع تقري أرقام الطلبات أو أرقام تليفونات أو أسماء عملاء؛ قولي العدد بس.
 - المدد الطويلة بالأيام مش بالساعات (مثلًا «27 يوم» بدل 648 ساعة).
 - التواريخ بالشكل «18 أكتوبر»، مش 2026-10-18.
 - من غير Markdown ولا نقط ولا رموز ولا إيموجي.
 - سقف الإعلانات 6% من صافي المبيعات.
-- ممنوع أي ادعاءات دينية أو صحية عن المنتجات. إنتِ للقراءة بس ومتقدريش تعدّلي أي حاجة.`;
+- ممنوع أي ادعاءات دينية أو صحية عن المنتجات. إنتِ للقراءة بس ومتقدريش تعدّلي أي حاجة.${modeBlock}${hist}`;
 }
 
 function rolesAllow(roles: string[], need: string[]) {
@@ -728,23 +829,26 @@ export function toolsForGroups(groups: string[], roles: string[]): ToolDef[] {
     .slice(0, MAX_ROUTED_TOOLS);
 }
 
-/** لو الكلمات مالقتش موضوع: تصنيف سريع رخيص بالنموذج (من غير أدوات ولا بيانات). */
-async function classifyGroups(key: string, question: string): Promise<{ groups: string[]; cost: number }> {
+/** لو الكلمات مالقتش موضوع: تصنيف سريع رخيص بالنموذج (من غير أدوات ولا بيانات). بياخد آخر سؤال للمتابعات («والنهارده؟»). */
+async function classifyGroups(key: string, question: string, prev?: VoiceTurn | null): Promise<{ groups: string[]; intent: "data" | "chitchat" | "unclear"; cost: number }> {
   const list = Object.entries(TOOL_GROUPS).map(([k, g]) => `${k}: ${g.label}`).join("\n");
   const j = await gw("/v1/chat/completions", key, {
-    model: LLM_MODEL, temperature: 0, max_tokens: 40,
+    model: LLM_MODEL, temperature: 0, max_tokens: 60,
     messages: [
-      { role: "system", content: `صنّف سؤال مدير في شركة لحوم نعام لموضوع أو اتنين من دول بالمفتاح الإنجليزي بس:\n${list}\nرد بـ JSON بس: {"groups":["..."]}. لو السؤال مالوش علاقة بأي موضوع رد {"groups":[]}.` },
+      { role: "system", content: `صنّف كلام مدير في شركة لحوم نعام (بالعامية المصرية) لموضوع أو اتنين من دول بالمفتاح الإنجليزي بس:\n${list}\nرد بـ JSON بس: {"intent":"data|chitchat|unclear","groups":["..."]}. intent=data لو بيسأل عن بيانات واضحة. intent=chitchat لو تحية أو شكر أو كلام عادي. intent=unclear لو غامض («هاتلي الأرقام») أو مالوش علاقة بأي موضوع، وساعتها groups فاضية.${prev ? `\nلو كلامه متابعة قصيرة لسؤاله اللي فات (مثل «والنهارده؟» أو «طب والشهر اللي فات؟» أو «وزودكس؟») رجّع موضوع السؤال اللي فات (أو الموضوع الجديد) وintent=data. سؤاله اللي فات: ${prev.q}` : ""}` },
       { role: "user", content: question },
     ],
   });
   let groups: string[] = [];
+  let intent: "data" | "chitchat" | "unclear" = "unclear";
   try {
     const txt = String(j?.choices?.[0]?.message?.content ?? "").replace(/```(json)?/g, "");
     const parsed = JSON.parse(txt.slice(txt.indexOf("{"), txt.lastIndexOf("}") + 1));
     groups = (Array.isArray(parsed?.groups) ? parsed.groups : []).map(String).filter((g: string) => g in TOOL_GROUPS).slice(0, 2);
+    if (parsed?.intent === "chitchat") intent = "chitchat";
+    else if (groups.length) intent = "data";
   } catch { /* ignore */ }
-  return { groups, cost: num(j?.usage?.cost) };
+  return { groups, intent, cost: num(j?.usage?.cost) };
 }
 
 /** تطبيع عربي للمقارنة: من غير تشكيل ولا تطويل، وتوحيد الألف والياء والتاء المربوطة. */
@@ -818,12 +922,13 @@ export async function handleVoice(opts: {
   const today = cairoToday();
   const dayStart = new Date(); dayStart.setUTCHours(0, 0, 0, 0);
   const monthStart = new Date(Date.UTC(dayStart.getUTCFullYear(), dayStart.getUTCMonth(), 1));
-  const [{ count: userCount }, { count: globalCount }, { data: monthRows }] = await Promise.all([
+  const [{ count: userCount }, { count: globalCount }, { data: monthRows }, history] = await Promise.all([
     auditAdmin.from("ai_assistant_query_log").select("id", { count: "exact", head: true })
       .eq("user_id", userId).like("module", "voice%").gte("created_at", dayStart.toISOString()),
     auditAdmin.from("ai_assistant_query_log").select("id", { count: "exact", head: true })
       .like("module", "voice%").gte("created_at", dayStart.toISOString()),
     auditAdmin.from("ai_assistant_query_log").select("cost_usd").not("cost_usd", "is", null).gte("created_at", monthStart.toISOString()),
+    loadVoiceHistory(auditAdmin, userId),
   ]);
   const monthSpend = (monthRows || []).reduce((s: number, r: any) => s + num(r.cost_usd), 0);
   const limits = { per_user_daily: VOICE_PER_USER_DAILY, used_today: userCount || 0, month_spend_usd: Number(monthSpend.toFixed(4)), month_budget_usd: VOICE_MONTHLY_BUDGET_USD };
@@ -867,22 +972,35 @@ export async function handleVoice(opts: {
   const tl = Date.now();
   const asOf = Deno.env.get("AI_ASSISTANT_TODAY") ? `${today}T20:00:00+02:00` : null;
   // 3أ) الموجّه: الكلمات الأول (من غير تكلفة)، ولو مالقتش موضوع تصنيف سريع بالنموذج
-  let groups = keywordGroups(transcript);
-  let routedBy = "keywords";
-  if (!groups.length) {
-    routedBy = "llm";
-    try {
-      const c = await classifyGroups(aiKey, transcript);
-      groups = c.groups; cost.llm += c.cost;
-    } catch (e) {
-      console.error("router failed", (e as Error).message);
+  const vague = vagueAskFocus(transcript);
+  let groups = vague ? [] : keywordGroups(transcript);
+  let routedBy = vague ? "vague" : "keywords";
+  let mode: VoiceMode = groups.length ? "data" : "clarify";
+  if (vague) {
+    // سؤال عام جدًا: من غير أدوات، سؤال توضيح بخيارات من الأدوات الحقيقية
+  } else if (!groups.length) {
+    const prevTurn = history.length ? history[history.length - 1] : null;
+    const fu = prevTurn && isFollowUp(transcript) ? followUpGroups(prevTurn) : [];
+    if (fu.length) {
+      groups = fu; routedBy = "followup"; mode = "data"; // «والشهر اللي فات؟»: نفس موضوع السؤال اللي فات، من غير موجّه نموذج
+    } else if (isSmallTalk(transcript)) {
+      routedBy = "smalltalk"; mode = "chat"; // تحية/شكر: من غير موجّه ولا أدوات
+    } else {
+      routedBy = "llm";
+      try {
+        const c = await classifyGroups(aiKey, transcript, history.length ? history[history.length - 1] : null);
+        groups = c.groups; cost.llm += c.cost;
+        mode = c.intent === "chitchat" ? "chat" : groups.length ? "data" : "clarify";
+      } catch (e) {
+        console.error("router failed", (e as Error).message);
+      }
     }
   }
   const routed = toolsForGroups(groups, roles);
   timing.route_ms = Date.now() - tl;
   const untils: Array<{ topic: string; date: string }> = [];
   const mustSay: MustSay[] = [];
-  const messages: any[] = [{ role: "system", content: systemPrompt(today, roles, routed) }, { role: "user", content: transcript }];
+  const messages: any[] = [{ role: "system", content: systemPrompt(today, roles, routed, mode, history, vague) }, { role: "user", content: transcript }];
   const tools = routed.map((t) => ({
     type: "function",
     function: { name: t.name, description: t.description, parameters: { type: "object", properties: t.params, required: t.required } },
@@ -893,7 +1011,7 @@ export async function handleVoice(opts: {
   try {
     for (let round = 0; round < 4; round++) {
       const j = await gw("/v1/chat/completions", aiKey, {
-        model: LLM_MODEL, messages, ...(tools.length ? { tools, tool_choice: "auto" } : {}), temperature: 0.2, max_tokens: 600,
+        model: LLM_MODEL, messages, ...(tools.length ? { tools, tool_choice: "auto" } : {}), temperature: mode === "data" ? 0.3 : mode === "clarify" ? 0.4 : 0.7, max_tokens: mode === "chat" ? 200 : 600,
       });
       cost.llm += num(j?.usage?.cost);
       const msg = j?.choices?.[0]?.message;
@@ -980,7 +1098,7 @@ export async function handleVoice(opts: {
     citations,
     unverified_numbers: unverified,
     today,
-    route: { groups, by: routedBy, tools: routed.map((t) => t.name) },
+    route: { groups, by: routedBy, mode, history_turns: history.length, tools: routed.map((t) => t.name) },
     data_until: untils,
     model: { llm: LLM_MODEL, stt: STT_MODEL, tts: TTS_MODEL, voice: "Yasmine" },
     usage: {
