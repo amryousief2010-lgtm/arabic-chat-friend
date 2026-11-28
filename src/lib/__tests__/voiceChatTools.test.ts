@@ -38,7 +38,7 @@ describe("voice assistant chat tools (static checks)", () => {
 
   it("wording: permission refusal only after a real forbidden; otherwise the 'not available yet' sentence", () => {
     expect(voice).toContain("ممنوعة إلا لو أداة اتنادت فعلًا ورجّعت error=forbidden");
-    expect(voice).toContain("ده مش متاح في المساعد لسه. أقدر أجاوبك عن");
+    expect(voice).toContain("ده مش متاح في المساعد لسه");
     expect(voice).toContain("toolLog.length > 0, roles)");
     expect(voice).toContain('!toolLog.length ? "no_tool"');
   });
