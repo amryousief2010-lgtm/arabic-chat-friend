@@ -288,17 +288,19 @@ Deno.serve(async (req) => {
     lastFullReviewAt: (syncState as any)?.last_full_review_at || null,
     now: cycleStart,
   });
-  const maxPages = Math.min(
-    MAX_PAGES_CEILING,
-    Math.max(1, Number(body.max_pages) || (effectiveMode === "full" ? MAX_PAGES_CEILING : DEFAULT_MAX_PAGES)),
-  );
-
   const win: SyncWindow = resolveWindow({
     mode: effectiveMode,
     lastSuccessAt: (syncState as any)?.last_successful_zodex_sync_at || null,
     cycleStart,
     fullDays,
   });
+
+  // The bootstrap run (no stored successful sync yet) gets the full page budget so
+  // it can finish and write the state row; later quick runs use the small default.
+  const maxPages = Math.min(
+    MAX_PAGES_CEILING,
+    Math.max(1, Number(body.max_pages) || (effectiveMode === "full" || win.first_run ? MAX_PAGES_CEILING : DEFAULT_MAX_PAGES)),
+  );
 
   const { data: run } = await supabase.from("zodex_sync_runs").insert({
     trigger_source: triggerSource,
