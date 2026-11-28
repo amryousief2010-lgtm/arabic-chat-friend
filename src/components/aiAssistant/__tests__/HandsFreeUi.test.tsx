@@ -58,24 +58,74 @@ describe("واجهة الاستماع المستمر", () => {
     expect(stops).toBeGreaterThan(0);
   });
 
-  it("الزر العائم: قفل اللوحة بيقفل المايك", async () => {
+  it("الزر العائم: قفل اللوحة مايقفلش المايك، والزر بيبيّن إن الاستماع شغال، وبيتقفل من زر الإيقاف", async () => {
     render(<MemoryRouter><VoiceAssistantFab /></MemoryRouter>);
     fireEvent.click(screen.getByTestId("voice-fab"));
-    const toggle = screen.getByTestId("voice-fab-handsfree-toggle");
-    await act(async () => { fireEvent.click(toggle); });
+    await act(async () => { fireEvent.click(screen.getByTestId("voice-fab-handsfree-toggle")); });
     expect(screen.getByTestId("voice-fab-handsfree-state")).toHaveTextContent("بسمعك");
+    // قفل اللوحة
     await act(async () => { fireEvent.click(screen.getByTestId("voice-fab-close")); });
-    expect(stops).toBeGreaterThan(0);
+    expect(stops).toBe(0);
+    expect(screen.queryByTestId("voice-fab-panel")).toBeNull();
+    const indicator = screen.getByTestId("voice-fab-indicator");
+    expect(indicator).toHaveTextContent("بسمعك");
+    expect(screen.getByTestId("voice-fab")).toHaveAttribute("aria-label", expect.stringContaining("الاستماع المستمر شغال"));
+    // مفيش زر إخفاء وقت الاستماع؛ فيه زر إيقاف واضح
+    expect(screen.queryByTestId("voice-fab-hide")).toBeNull();
+    // فتح اللوحة تاني: الحالة زي ما هي
     fireEvent.click(screen.getByTestId("voice-fab"));
-    expect(screen.getByTestId("voice-fab-handsfree-toggle")).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByTestId("voice-fab-handsfree-toggle")).toHaveAttribute("aria-checked", "true");
+    await act(async () => { fireEvent.click(screen.getByTestId("voice-fab-close")); });
+    await act(async () => { fireEvent.click(screen.getByTestId("voice-fab-stop")); });
+    expect(stops).toBeGreaterThan(0);
+    expect(screen.queryByTestId("voice-fab-indicator")).toBeNull();
+    expect(screen.getByTestId("voice-fab-hide")).toBeInTheDocument();
   });
 
-  it("الزر العائم: إخفاء الزر بيقفل المايك", async () => {
+  it("الزر العائم: إخفاء الزر من جوه اللوحة بيقفل المايك (قرار صريح، ومفيش مؤشر بعده)", async () => {
     render(<MemoryRouter><VoiceAssistantFab /></MemoryRouter>);
     fireEvent.click(screen.getByTestId("voice-fab"));
     await act(async () => { fireEvent.click(screen.getByTestId("voice-fab-handsfree-toggle")); });
     await act(async () => { fireEvent.click(screen.getByTestId("voice-fab-hide")); });
     expect(stops).toBeGreaterThan(0);
     expect(screen.getByTestId("voice-fab-tab")).toBeInTheDocument();
+  });
+
+  it("ملاحظة الشاشة: لو المتصفح مش بيدعم wake lock بتظهر ملاحظة واضحة", async () => {
+    render(<MemoryRouter><VoiceAssistantPanel /></MemoryRouter>);
+    await act(async () => { fireEvent.click(screen.getByTestId("voice-handsfree-toggle")); });
+    const note = await screen.findByTestId("voice-wakelock-note");
+    expect(note).toHaveAttribute("data-wakelock", "unsupported");
+    expect(note).toHaveTextContent("مش بيدعم");
+  });
+
+  it("لو المتصفح طلب لمسة بيظهر زر «كمل» كبير حتى واللوحة مقفولة، ولما يتضغط بيكمّل", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+    try {
+      const tracks: Array<{ readyState: string; muted: boolean; onended: null; stop: () => void }> = [];
+      const mk = async () => {
+        const t = { readyState: "live", muted: false, onended: null, stop() { t.readyState = "ended"; stops++; } };
+        tracks.push(t);
+        return { getTracks: () => [t] };
+      };
+      const gum = vi.fn(mk);
+      Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: gum } });
+      render(<MemoryRouter><VoiceAssistantFab /></MemoryRouter>);
+      fireEvent.click(screen.getByTestId("voice-fab"));
+      await act(async () => { fireEvent.click(screen.getByTestId("voice-fab-handsfree-toggle")); });
+      await act(async () => { fireEvent.click(screen.getByTestId("voice-fab-close")); });
+      // النظام وقف المايك، وiOS بيرفض يفتحه من غير لمسة
+      tracks.forEach((t) => { t.readyState = "ended"; });
+      gum.mockRejectedValue(new DOMException("gesture", "NotAllowedError"));
+      await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+      expect(screen.getByTestId("voice-fab-indicator")).toHaveAttribute("data-health", "needs-tap");
+      const resume = screen.getByTestId("voice-fab-closed-resume");
+      expect(resume).toHaveTextContent("كمل");
+      gum.mockImplementation(mk);
+      await act(async () => { fireEvent.click(resume); });
+      expect(screen.queryByTestId("voice-fab-closed-resume")).toBeNull();
+      expect(screen.getByTestId("voice-fab-indicator")).toHaveAttribute("data-health", "ok");
+      expect(screen.getByTestId("voice-fab-indicator")).toHaveTextContent("بسمعك");
+    } finally { vi.useRealTimers(); }
   });
 });

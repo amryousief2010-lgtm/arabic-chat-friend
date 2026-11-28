@@ -61,26 +61,44 @@ describe("VadEngine", () => {
     expect(types(events)).toEqual(["speech-start", "utterance", "speech-start", "utterance"]);
   });
 
-  it("times out after 60s without speech", () => {
-    const early = run([[59_000, QUIET]]);
-    expect(early.events).toEqual([]);
-    const full = run([[60_500, QUIET]]);
-    expect(types(full.events)).toEqual(["timeout"]);
+  it("by default never times out: 10 minutes of silence emit nothing", () => {
+    const { events } = run([[600_000, QUIET]]);
+    expect(events).toEqual([]);
   });
 
-  it("noise bursts don't postpone the timeout forever but a real utterance restarts the clock", () => {
-    const { events } = run([[50_000, QUIET], [1000, SPEECH], [1700, QUIET], [59_000, QUIET]]);
+  it("optional timeout still works when configured (60s)", () => {
+    const mk = () => new VadEngine({ noSpeechTimeoutMs: 60_000 });
+    expect(run([[59_000, QUIET]], mk()).events).toEqual([]);
+    expect(types(run([[60_500, QUIET]], mk()).events)).toEqual(["timeout"]);
+  });
+
+  it("still detects a question after a very long silence (3+ minutes)", () => {
+    const { events } = run([[200_000, QUIET], [1200, SPEECH], [1700, QUIET]]);
     expect(types(events)).toEqual(["speech-start", "utterance"]);
   });
 
-  it("reset() restarts the no-speech clock (e.g. after the assistant finished talking)", () => {
+  it("recalibrate() re-measures the room after a resume (quiet → noisy room)", () => {
     const vad = new VadEngine();
-    const a = run([[50_000, QUIET]], vad);
-    vad.reset(a.t);
-    const b = run([[50_000, QUIET]], vad, a.t);
+    run([[2000, QUIET]], vad);
+    expect(vad.startThreshold).toBeCloseTo(0.02, 2);
+    const t = 2000;
+    vad.recalibrate(t);
+    expect(vad.calibrating).toBe(true);
+    // الغرفة بقت أعلى ضجيج بعد الاستئناف: مايتعدّش كلام
+    const noisy = run([[3000, 0.03]], vad, t);
+    expect(noisy.events).toEqual([]);
+    expect(vad.startThreshold).toBeGreaterThan(0.06);
+    expect(vad.calibrating).toBe(false);
+  });
+
+  it("recalibrate() drops a half-finished utterance", () => {
+    const vad = new VadEngine();
+    const a = run([[500, QUIET], [800, SPEECH]], vad);
+    expect(vad.speaking).toBe(true);
+    vad.recalibrate(a.t);
+    expect(vad.speaking).toBe(false);
+    const b = run([[3000, QUIET]], vad, a.t);
     expect(b.events).toEqual([]);
-    const c = run([[11_000, QUIET]], vad, b.t);
-    expect(types(c.events)).toEqual(["timeout"]);
   });
 
   it("adapts the threshold to a noisy room", () => {

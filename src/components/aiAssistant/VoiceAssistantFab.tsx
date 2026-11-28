@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Mic, Square, Volume2, Send, EyeOff, X, AlertTriangle } from "lucide-react";
+import { Loader2, Mic, Square, Volume2, Send, EyeOff, X, AlertTriangle, Ear } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +10,7 @@ import { useCompactFloating } from "@/hooks/useCompactFloating";
 import { useVoiceAssistant } from "@/hooks/useVoiceAssistant";
 import { useVoiceFabPreference } from "@/hooks/useVoiceFabPreference";
 import { VoiceTurnCard } from "@/components/aiAssistant/VoiceAssistantPanel";
-import { HandsFreeToggle } from "@/components/aiAssistant/HandsFreeToggle";
+import { HandsFreeToggle, handsFreeStateColor, handsFreeStateLabel } from "@/components/aiAssistant/HandsFreeToggle";
 import { cn } from "@/lib/utils";
 
 /**
@@ -44,11 +44,12 @@ export default function VoiceAssistantFab() {
     };
   }, [open]);
 
-  // اللوحة اتقفلت أو الزر اتخبّى: المايك لازم يتقفل (خصوصية). stopHandsFree ثابتة.
+  // قفل اللوحة مايقفلش الاستماع (الجلسة بتفضل لحد ما م. عمرو يقفلها) والزر العائم بيفضل بيبيّن إن المايك شغال.
+  // بس لو الزر اتخبّى (قرار صريح) أو الصلاحية راحت: المايك لازم يتقفل عشان مايفضلش مفتوح من غير أي مؤشر.
   const { stopHandsFree } = voice;
   useEffect(() => {
-    if (!open || hidden || !allowed) stopHandsFree();
-  }, [open, hidden, allowed, stopHandsFree]);
+    if (hidden || !allowed) stopHandsFree();
+  }, [hidden, allowed, stopHandsFree]);
 
   if (!allowed) return null;
 
@@ -97,7 +98,7 @@ export default function VoiceAssistantFab() {
               {voice.remaining != null && <p className="mt-1 text-[11px] opacity-90">باقي {voice.remaining} سؤال النهارده</p>}
             </div>
             <button type="button" aria-label="إخفاء الزر العائم" data-testid="voice-fab-hide" title="إخفاء الزر"
-              onClick={() => { setOpen(false); setHidden(true); }}
+              onClick={() => { voice.stopHandsFree(); setOpen(false); setHidden(true); }}
               className="grid h-[34px] w-[34px] place-items-center rounded-[13px] bg-white/15 hover:bg-white/25">
               <EyeOff className="h-4 w-4" />
             </button>
@@ -134,7 +135,7 @@ export default function VoiceAssistantFab() {
               {voice.phase === "speaking" && <Badge className="ms-auto text-[10px]" style={{ background: BRAND.orange }}>بتتكلم</Badge>}
             </div>
 
-            <HandsFreeToggle compact on={voice.handsFree} phase={voice.phase} level={voice.level} onToggle={voice.toggleHandsFree} testIdPrefix="voice-fab" />
+            <HandsFreeToggle compact on={voice.handsFree} phase={voice.phase} level={voice.level} onToggle={voice.toggleHandsFree} health={voice.health} wakeLock={voice.wakeLock} retryInSec={voice.retryInSec} onResume={voice.resumeSession} testIdPrefix="voice-fab" />
             {voice.notice && <p className="text-[11px] font-semibold text-muted-foreground" data-testid="voice-fab-notice">{voice.notice}</p>}
 
             <div className="flex flex-wrap gap-[8px]">
@@ -168,32 +169,72 @@ export default function VoiceAssistantFab() {
         </div>
       )}
 
+      {!open && voice.handsFree && voice.needsTap && (
+        <button
+          type="button"
+          onClick={voice.resumeSession}
+          data-testid="voice-fab-closed-resume"
+          className="pointer-events-auto rounded-[21px] px-[34px] py-[21px] text-xl font-extrabold text-white shadow-xl"
+          style={{ background: `linear-gradient(135deg, ${BRAND.orange}, ${BRAND.magenta})` }}
+        >
+          كمل
+        </button>
+      )}
+
       {!open && (
         <div className="pointer-events-auto relative" style={{ width: FAB, height: FAB }}>
+          {voice.handsFree ? (
+            <button
+              type="button"
+              aria-label="إيقاف الاستماع المستمر"
+              data-testid="voice-fab-stop"
+              title="إيقاف الاستماع المستمر"
+              onClick={voice.toggleHandsFree}
+              className="absolute z-10 grid h-[28px] w-[28px] place-items-center rounded-full text-white shadow ring-2 ring-background"
+              style={{ top: -10, insetInlineStart: -10, background: BRAND.orange }}
+            >
+              <Square className="h-3 w-3" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-label="إخفاء المساعد الصوتي"
+              data-testid="voice-fab-hide"
+              title="إخفاء الزر"
+              onClick={() => { voice.stopHandsFree(); setHidden(true); }}
+              className="absolute z-10 grid h-[21px] w-[21px] place-items-center rounded-full bg-background text-muted-foreground shadow ring-1 ring-border hover:text-foreground"
+              style={{ top: -8, insetInlineStart: -8 }}
+            >
+              <EyeOff className="h-3 w-3" />
+            </button>
+          )}
           <button
             type="button"
-            aria-label="إخفاء المساعد الصوتي"
-            data-testid="voice-fab-hide"
-            title="إخفاء الزر"
-            onClick={() => setHidden(true)}
-            className="absolute z-10 grid h-[21px] w-[21px] place-items-center rounded-full bg-background text-muted-foreground shadow ring-1 ring-border hover:text-foreground"
-            style={{ top: -8, insetInlineStart: -8 }}
-          >
-            <EyeOff className="h-3 w-3" />
-          </button>
-          <button
-            type="button"
-            aria-label="فتح المساعد الصوتي"
+            aria-label={voice.handsFree ? "فتح المساعد الصوتي (الاستماع المستمر شغال)" : "فتح المساعد الصوتي"}
             data-testid="voice-fab"
             onClick={() => setOpen(true)}
             className="relative grid h-full w-full place-items-center rounded-full text-white transition-transform hover:scale-105 active:scale-95"
             style={{
               background: `linear-gradient(135deg, ${BRAND.magenta}, ${BRAND.purple})`,
-              boxShadow: `0 8px 21px ${BRAND.purple}55`,
+              boxShadow: voice.handsFree
+                ? `0 0 0 ${3 + Math.round(voice.level * 6)}px ${handsFreeStateColor(voice.phase, voice.health)}66, 0 8px 21px ${BRAND.purple}55`
+                : `0 8px 21px ${BRAND.purple}55`,
             }}
           >
-            <Mic className="h-[26px] w-[26px]" />
+            {voice.handsFree && <span className="absolute inset-0 animate-ping rounded-full" style={{ background: `${handsFreeStateColor(voice.phase, voice.health)}22` }} />}
+            {voice.handsFree ? <Ear className="relative h-[26px] w-[26px]" /> : <Mic className="h-[26px] w-[26px]" />}
           </button>
+          {voice.handsFree && (
+            <span
+              data-testid="voice-fab-indicator"
+              data-phase={voice.phase}
+              data-health={voice.health}
+              className="absolute left-1/2 top-full mt-[5px] -translate-x-1/2 whitespace-nowrap rounded-full px-[8px] py-[2px] text-[10px] font-bold text-white shadow"
+              style={{ background: handsFreeStateColor(voice.phase, voice.health) }}
+            >
+              {handsFreeStateLabel(voice.phase, voice.health)}
+            </span>
+          )}
         </div>
       )}
     </div>
