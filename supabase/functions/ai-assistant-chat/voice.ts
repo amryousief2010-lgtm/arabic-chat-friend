@@ -185,13 +185,13 @@ export const TOOLS: ToolDef[] = [
   {
     name: "calls_missed", rpc: "ai_tool_calls_missed", roles: MGR,
     source: { label: "سجل المكالمات", path: "/chat-management/calls" }, topic: "المكالمات الفايتة",
-    description: "المكالمات الفايتة في فترة: كام واحدة اتعمل لها متابعة (مكالمة راجعة أو تسجيل متابعة) وكام لأ، ووسيط وقت المتابعة. متابعة الواتساب مش محسوبة.",
+    description: "المكالمات الفايتة في فترة، وهل متابعتها مقاسة (followup_status). لو مقاسة: كام واحدة اتعمل لها متابعة (مكالمة راجعة أو تسجيل متابعة) وكام لأ ووسيط الوقت. لو «غير مقاسة» مفيش نسبة متابعة أبدًا (التسجيل مش شغال)، ومعاها called_back_and_answered_24h = العميل اتصل تاني واترد عليه. متابعة الواتساب مش محسوبة.",
     params: P2, required: R2, args: range,
   },
   {
     name: "calls_followup_backlog", rpc: "ai_tool_calls_followup_backlog", roles: MGR,
     source: { label: "سجل المكالمات", path: "/chat-management/calls" }, topic: "مكالمات محتاجة رد",
-    description: "المكالمات الفايتة اللي لسه محتاجة حد يكلّمها دلوقتي (آخر X ساعة، الافتراضي 48)، وأقدمها.",
+    description: "المكالمات الفايتة اللي محدش رجع عليها بمكالمة صادرة ولا اتردّ عليها لما اتصلت تاني (آخر X ساعة، الافتراضي 48)، وأقدمها. لو followup_status «غير مقاسة» التسجيل مش شغال فممكن حد يكون كلّمهم بره النظام.",
     params: { hours: { type: "integer", description: "عدد الساعات اللي نبص عليها، الافتراضي 48" } }, required: [],
     args: (a, ctx) => ({ _hours: Math.max(1, Number(a.hours) || 48), _as_of: ctx.asOf }),
   },
@@ -280,26 +280,26 @@ export const TOOLS: ToolDef[] = [
   {
     name: "zodex_sync_health", rpc: "ai_tool_zodex_sync_health", roles: MGR,
     source: { label: "مراجعة زودكس", path: "/modules/warehouses/zodex-review" }, topic: "مزامنة زودكس",
-    description: "صحة المزامنة مع زودكس: آخر مزامنة ناجحة، وعمليات آخر 24 ساعة حسب الحالة، والمعلق منها.",
+    description: "صحة المزامنة مع زودكس: آخر تشغيل وهل بتشتغل بانتظام (كل 5 دقايق)، وعمليات آخر 24 ساعة حسب الحالة والمعلق منها، وآخر تاريخ اتسجّل فيه تحصيل لزودكس، وعدد الشحنات اللي لسه مالقتش طلب مطابق (مش طلبات معلقة). «مفيش مزامنة كاملة ناجحة» مش معناها إنها واقفة.",
     params: {}, required: [], args: (_a, ctx) => ({ _as_of: ctx.asOf }),
   },
   // ── التحصيل والمرتجعات ──
   {
     name: "collection_summary", rpc: "ai_tool_collection_summary", roles: MGR,
     source: { label: "تحصيل التوصيل", path: "/private-delivery-collection" }, topic: "التحصيل",
-    description: "تحصيل الطلبات المسلّمة في فترة: المتحصّل وغير المتحصّل بالعدد والقيمة ونسبة التحصيل، وحسب طريقة التحصيل والشحن.",
+    description: "تحصيل الطلبات المسلّمة في فترة: زودكس (المتحصَّل وغير المتحصَّل ونسبة التحصيل، قابل للمتابعة) منفصل عن collection_not_recorded (المندوب الخاص والاستلام من المقر: التحصيل فيهم غير مسجّل لكل طلب، مع نسبة الطلبات المسجّل تحصيلها وآخر تاريخ تسجيل، ودي مش نسبة التحصيل الفعلي). كل رقم لازم يتنسب لصاحبه، ومتجمعيش الرقمين.",
     params: P2, required: R2, args: range,
   },
   {
     name: "collection_outstanding", rpc: "ai_tool_collection_outstanding", roles: MGR,
     source: { label: "تحصيل التوصيل", path: "/private-delivery-collection" }, topic: "الفلوس اللي لسه ماتحصّلتش",
-    description: "الفلوس اللي لسه ماتحصّلتش من طلبات مسلّمة (آخر 120 يوم) حسب عمرها وطريقة الشحن.",
+    description: "الفلوس اللي لسه ماتحصّلتش من طلبات مسلّمة (آخر 120 يوم): zodex_outstanding هو الرقم القابل للمتابعة (بالعمر ومنه الأقدم من 90 يوم)، وcollection_not_recorded طلبات المندوب الخاص والاستلام اللي التحصيل فيها غير مسجّل لكل طلب (مش معناه إن الفلوس ماتحصّلتش). متجمعيش الرقمين.",
     params: {}, required: [], args: (_a, ctx) => ({ _as_of: ctx.asOf }),
   },
   {
     name: "collection_deposits", rpc: "ai_tool_collection_deposits", roles: MGR,
     source: { label: "عهدة المندوبين", path: "/courier-order-custody" }, topic: "توريدات المندوبين",
-    description: "التوريدات النقدية من المندوبين في فترة: العدد والمبلغ والطلبات، وحسب المندوب، وآخر توريد.",
+    description: "التوريدات النقدية المسجّلة من المندوبين في فترة: العدد والمبلغ والطلبات، وحسب المندوب، وآخر توريد مسجّل. لو التسجيل واقف من فترة مفيش معناه إن مفيش توريد.",
     params: P2, required: R2, args: range,
   },
   {
@@ -435,6 +435,11 @@ function systemPrompt(today: string, roles: string[], routed: ToolDef[]) {
 - كل نتيجة فيها data_until = تاريخ آخر بيانات في المصدر. اذكريه في الإجابة بالعربي لو أقدم من امبارح (مثلًا «المكالمات لحد 23 نوفمبر»). ممنوع تكتبي أسماء الحقول أو أي كلام إنجليزي.
 - لو النتيجة فيها sample_note (تحليل بالذكاء الاصطناعي): اذكري حجم العيّنة (مثلًا «من 40 محادثة متحلّلة») ومتعمميش على كل المحادثات.
 - metric_note بيشرح الرقم اتحسب إزاي؛ استعمليه لو محتاج توضيح قصير.
+- لو النتيجة فيها followup_status = «غير مقاسة»: متابعة الفايتة مش بتتسجّل في النظام، فقولي «متابعة الفايتة غير مقاسة» ومتقوليش نسبة متابعة ولا «مفيش ولا واحدة اتعملها متابعة» ولا صفر. لو فيها called_back_and_answered_24h اذكريه على إنه «عميل اتصل تاني واترد عليه خلال 24 ساعة» مش متابعة من الموظف.
+- التحصيل: الرقم القابل للمتابعة هو zodex_outstanding (أو zodex في الملخص) بس. collection_not_recorded معناه إن التحصيل «غير مسجّل لكل طلب» (مش «لم يُحصَّل» ومش فلوس ضايعة): قوليها «غير مسجّل» واذكري آخر تاريخ تسجيل أو نسبة التسجيل. ممنوع تجمعي الرقمين أو تقولي إجمالي واحد للمستحق.
+- تحليل الذكاء الاصطناعي (جودة، اعتراضات، تقييم): اذكري حجم العيّنة (المحلَّل من إجمالي الفترة) وتاريخ آخر تحليل (last_analysis_date). التحليل بزر يدوي فممكن يكون قديم.
+- لو في must_say معناه جملة مهمة لازم تتقال في الإجابة؛ ادمجيها بكلامك (السيرفر بيضيفها لو نسيتيها).
+- لو data_until أقدم من 14 يوم (جرد، كتاكيت، توريدات، مكالمات) قولي «آخر نشاط/آخر بيانات كان في كذا» ومتقوليش إن الرقم صفر. ولو أكتر من مصدر بتواريخ مختلفة اذكري تاريخ كل مصدر.
 - أي نسبة محسوبة من عدد صغير (أقل من 20) لازم تذكري العدد معاها (مثلًا «100% من محادثة واحدة»)، ومتقوليش «الأحسن» على عدد صغير.
 - «الإلغاء» و«نسبة الإلغاء» و«الملغي» = orders_cancellations. «مصادر الطلبات» = orders_by_source. «حالة الطلبات» = orders_status_summary.
 - لو النتيجة فيها قايمة طويلة اذكري أهم 3 بس والعدد الكلي.
@@ -609,7 +614,32 @@ async function classifyGroups(key: string, question: string): Promise<{ groups: 
   return { groups, cost: num(j?.usage?.cost) };
 }
 
-/** «آخر بيانات»: لو الإجابة مافيهاش تاريخ آخر بيانات، السيرفر بيضيفه (بحد أقصى تاريخين). */
+/** تطبيع عربي للمقارنة: من غير تشكيل ولا تطويل، وتوحيد الألف والياء والتاء المربوطة. */
+export function normAr(s: string): string {
+  return s.replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ").toLowerCase();
+}
+
+export type MustSay = { all?: string[]; any?: string[]; text: string };
+
+/** جمل «لازم تتقال» اللي الأداة طلبتها (متابعة غير مقاسة، تحصيل غير مسجّل، حجم عيّنة التحليل): لو الإجابة مقالتهاش السيرفر بيضيفها (بحد أقصى 3). */
+export function withMustSay(answer: string, items: MustSay[]): string {
+  const a = normAr(answer);
+  const add: string[] = [];
+  for (const it of items) {
+    if (!it || typeof it.text !== "string" || !it.text) continue;
+    const all = (it.all ?? []).map(String).filter(Boolean);
+    const any = (it.any ?? []).map(String).filter(Boolean);
+    const okAll = all.every((t) => a.includes(normAr(t)));
+    const okAny = !any.length || any.some((t) => a.includes(normAr(t)));
+    if (okAll && okAny) continue;
+    if (!add.includes(it.text)) add.push(it.text);
+  }
+  if (!add.length) return answer;
+  const sep = /[.!؟?]$/.test(answer.trim()) ? " " : ". ";
+  return `${answer.trim()}${sep}${add.slice(0, 3).join(" ")}`;
+}
+
+/** «آخر بيانات»: لو الإجابة مافيهاش تاريخ آخر بيانات، السيرفر بيضيفه (بحد أقصى 3 تواريخ، الأقدم الأول). */
 export function withDataUntil(answer: string, untils: Array<{ topic: string; date: string }>): string {
   // النموذج أحيانًا بيكتب اسم الحقل بالإنجليزي («Data until …»)؛ بنشيله ونكتبه بالعربي
   answer = answer.replace(/\s*\(?\b(latest\s+)?data[\s_]*until\b[^.،؛\n]*[.،؛]?\)?/gi, "").trim();
@@ -620,7 +650,7 @@ export function withDataUntil(answer: string, untils: Array<{ topic: string; dat
     if (!arr.includes(u.topic)) arr.push(u.topic);
     seen.set(u.date, arr);
   }
-  const dates = [...seen.keys()].sort().slice(-2);
+  const dates = [...seen.keys()].sort().slice(0, 3); // لحد 3 مصادر، والأقدم الأول (المصدر المتقادم هو اللي لازم يتقال)
   const short = (d: string) => { const [, m, dd] = d.split("-").map(Number); return `${dd} ${MONTHS_AR[m - 1]}`; };
   const missing = dates.filter((d) => !answer.includes(short(d)));
   if (!missing.length) return answer;
@@ -718,6 +748,7 @@ export async function handleVoice(opts: {
   const routed = toolsForGroups(groups, roles);
   timing.route_ms = Date.now() - tl;
   const untils: Array<{ topic: string; date: string }> = [];
+  const mustSay: MustSay[] = [];
   const messages: any[] = [{ role: "system", content: systemPrompt(today, roles, routed) }, { role: "user", content: transcript }];
   const tools = routed.map((t) => ({
     type: "function",
@@ -756,6 +787,8 @@ export async function handleVoice(opts: {
           } else {
             result = data;
             collectNumbers(data, facts);
+            const ms = (data as any)?.must_say;
+            if (Array.isArray(ms)) for (const m of ms) if (m && typeof m.text === "string") mustSay.push(m as MustSay);
             const du = (data as any)?.data_until;
             if (du) untils.push({ topic: def.topic, date: String(du).slice(0, 10) });
             const p = (data as any)?.period;
@@ -775,7 +808,8 @@ export async function handleVoice(opts: {
   }
   timing.llm_ms = Date.now() - tl;
   if (!answer) answer = "معلش، مقدرتش أجهّز إجابة. جرّب تسأل بطريقة تانية.";
-  const display = withDataUntil(guardNoToolAnswer(toLatinDigits(answer).replace(/[*_#`]/g, ""), toolLog.length > 0, roles).slice(0, MAX_ANSWER_CHARS), untils);
+  const base = guardNoToolAnswer(toLatinDigits(answer).replace(/[*_#`]/g, ""), toolLog.length > 0, roles).slice(0, MAX_ANSWER_CHARS);
+  const display = withDataUntil(withMustSay(base, mustSay), untils);
 
   // 4) التحقق من الأرقام (الأرقام اللي في السؤال والتواريخ مسموحة)
   const extra = new Set<number>([...extractNumbers(transcript), 6, 15, 30, 72]);
