@@ -396,7 +396,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: "farm_flocks", rpc: "ai_tool_farm_flocks", roles: MGR,
     source: { label: "إدارة المزرعة", path: "/farm" }, topic: "عائلات مزرعة الأمهات",
-    description: "عائلات (قطيع) مزرعة الأمهات دلوقتي: النشطة والمتوقفة، عدد الإناث والذكور، العائلات اللي مباضتش آخر 7 أيام، والعلف المسجّل. مفيش سجل نافق للمزرعة في التطبيق.",
+    description: "عائلات (قطيع) مزرعة الأمهات دلوقتي: النشطة والمتوقفة، عدد الإناث والذكور، والعائلات اللي مباضتش آخر 7 أيام. العدد الصحيح في الحقل العربي «العائلات_النشطة_اللي_مباضتش_آخر_7_أيام» أو active_no_eggs_last_7_days (مش عدد الأسماء في القائمة). والعلف المسجّل. مفيش سجل نافق للمزرعة في التطبيق.",
     params: {}, required: [], args: (_a, ctx) => ({ _as_of: ctx.asOf }),
   },
   {
@@ -470,7 +470,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: "social_media_summary", rpc: "ai_tool_social_media_summary", roles: MGR,
     source: { label: "لوحة السوشيال ميديا", path: "/social-media/dashboard" }, topic: "السوشيال ميديا",
-    description: "السوشيال ميديا في فترة: تقارير الفريق اليومية (بوستات وريلز ووصول ومهتمين ومتابعين جداد)، أرقام الإعلانات المصدّرة (صرف وظهور وضغطات ورسايل)، ومصروفات السوشيال.",
+    description: "السوشيال ميديا في فترة: تقارير الفريق اليومية (بوستات وريلز ووصول ومهتمين ومتابعين جداد) منفصلة عن أرقام إعلانات ميتا. لو مفيش تقارير في الفترة قولي كده بصراحة، ومتخلطش تاريخ آخر تقرير مع عدد البوستات، ومتخلطش صرف الإعلانات مع شغل الفريق. فيه speech_note جاهزة استخدمها بصياغتها.",
     params: P2, required: R2, args: range,
   },
 ];
@@ -865,7 +865,7 @@ export function normAr(s: string): string {
   return s.replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ").toLowerCase();
 }
 
-export type MustSay = { all?: string[]; any?: string[]; text: string };
+export type MustSay = { all?: string[]; any?: string[]; text: string; count?: number; count_cues?: string[] };
 
 /** جمل «لازم تتقال» اللي الأداة طلبتها (متابعة غير مقاسة، تحصيل غير مسجّل، حجم عيّنة التحليل): لو الإجابة مقالتهاش السيرفر بيضيفها (بحد أقصى 3). */
 export function withMustSay(answer: string, items: MustSay[]): string {
@@ -883,6 +883,54 @@ export function withMustSay(answer: string, items: MustSay[]): string {
   if (!add.length) return answer;
   const sep = /[.!؟?]$/.test(answer.trim()) ? " " : ". ";
   return `${answer.trim()}${sep}${add.slice(0, 3).join(" ")}`;
+}
+
+/** تصحيح أغلاط إملائية شائعة من النموذج (زي «صنتج» بدل «منتج»). مش من نصوص الأدوات. */
+const ANSWER_TYPOS: Array<[RegExp, string]> = [
+  [/صنتجات/g, "منتجات"],
+  [/صنتج/g, "منتج"],
+];
+export function fixAnswerTypos(s: string): string {
+  let out = s;
+  for (const [re, to] of ANSWER_TYPOS) out = out.replace(re, to);
+  return out;
+}
+
+const MONTH_NAMES_RE = "يناير|فبراير|مارس|أبريل|ابريل|مايو|يونيو|يوليو|أغسطس|اغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر";
+
+/** الرقم جنب اسم شهر (أو في مدى زي 1–28 نوفمبر) ده تاريخ، مش عدد نتأكد منه من الأدوات. */
+export function isArabicDateContext(s: string, start: number, len: number): boolean {
+  const after = s.slice(start + len, start + len + 48);
+  return new RegExp(`^\\s*${MONTH_NAMES_RE}`).test(after)
+    || new RegExp(`^\\s*[–\\-]\\s*\\d+\\s*${MONTH_NAMES_RE}`).test(after);
+}
+
+/** الأرقام في الإجابة اللي مش من الأدوات ومش تواريخ بالعربي. أيام التقويم (8، 27) مش مسموحة أوتوماتيك إلا جنب اسم شهر. */
+export function filterUnverified(display: string, facts: Set<number>, extra: Set<number>): number[] {
+  const s = toLatinDigits(display).replace(/\b\d{4}-\d{2}-\d{2}\b/g, " ");
+  const out: number[] = [];
+  const re = /(?<![\w\-])\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![\w\-.,])\d+(?:\.\d+)?(?![\w\-])/g;
+  for (const m of s.matchAll(re)) {
+    const n = Number(m[0].replace(/,/g, ""));
+    const i = m.index ?? 0;
+    if (isArabicDateContext(s, i, m[0].length)) continue;
+    if (!isVerified(n, facts, extra)) out.push(n);
+  }
+  return out;
+}
+
+/** لو الأداة حددت عددًا وكلمة دليل (مثل «مباضتش») والنموذج كتب رقم تاني جنبه، نصحح الرقم. */
+export function correctCueCounts(answer: string, items: MustSay[]): string {
+  let out = answer;
+  for (const it of items) {
+    if (typeof it.count !== "number" || !Number.isFinite(it.count) || !it.count_cues?.length) continue;
+    for (const cue of it.count_cues) {
+      if (!cue) continue;
+      const re = new RegExp(`(\\d+)(\\s*[^\\d]{0,40}${cue.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`);
+      out = out.replace(re, (whole, n: string, rest: string) => Number(n) === it.count ? whole : `${it.count}${rest}`);
+    }
+  }
+  return out;
 }
 
 /** «آخر بيانات»: لو الإجابة مافيهاش تاريخ آخر بيانات، السيرفر بيضيفه (بحد أقصى 3 تواريخ، الأقدم الأول). */
@@ -1068,15 +1116,15 @@ export async function handleVoice(opts: {
   }
   timing.llm_ms = Date.now() - tl;
   if (!answer) answer = "معلش، مقدرتش أجهّز إجابة. جرّب تسأل بطريقة تانية.";
-  const base = guardNoToolAnswer(toLatinDigits(answer).replace(/[*_#`]/g, ""), toolLog.length > 0, roles).slice(0, MAX_ANSWER_CHARS);
+  const base = correctCueCounts(fixAnswerTypos(guardNoToolAnswer(toLatinDigits(answer).replace(/[*_#`]/g, ""), toolLog.length > 0, roles)), mustSay).slice(0, MAX_ANSWER_CHARS);
   const display = withDataUntil(withMustSay(base, mustSay), untils);
 
-  // 4) التحقق من الأرقام (الأرقام اللي في السؤال والتواريخ مسموحة)
+  // 4) التحقق من الأرقام (الأرقام اللي في السؤال والتواريخ اللي جنب اسم شهر مسموحة)
   const extra = new Set<number>([...extractNumbers(transcript), 6, 15, 30, 72]);
   const d = new Date(today + "T12:00:00Z");
-  for (let i = 0; i < 400; i++) { const x = new Date(d.getTime() - i * 86400000); extra.add(x.getUTCDate()); extra.add(x.getUTCFullYear()); }
+  for (let i = 0; i < 400; i++) { const x = new Date(d.getTime() - i * 86400000); extra.add(x.getUTCFullYear()); }
   for (let i = 1; i <= 7; i++) extra.add(i);
-  const unverified = extractNumbers(display).filter((n) => !isVerified(n, facts, extra));
+  const unverified = filterUnverified(display, facts, extra);
 
   // 5) نص → صوت ياسمين
   const speech = toSpeechText(display);
