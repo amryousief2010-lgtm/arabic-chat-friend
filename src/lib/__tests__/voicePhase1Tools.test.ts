@@ -93,7 +93,7 @@ describe("voice router and data date (behaviour)", () => {
 
   it("every tool belongs to a group, every group tool exists, and any two groups give at most 12 tools", () => {
     const names = v.TOOLS.map((t: any) => t.name);
-    expect(names.length).toBe(50);
+    expect(names.length).toBe(64);
     const grouped = new Set(Object.values(v.TOOL_GROUPS).flatMap((g: any) => g.tools));
     for (const n of names) expect(grouped.has(n), n).toBe(true);
     for (const n of grouped) expect(names).toContain(n);
@@ -134,7 +134,7 @@ describe("voice router and data date (behaviour)", () => {
     expect(v.withDataUntil("أبطأ ساعة 8 بالليل. Data until 31 October 2026.", [{ topic: "x", date: "2026-10-31" }])).toBe("أبطأ ساعة 8 بالليل. آخر بيانات لحد 31 أكتوبر.");
   });
 
-  it("'not available' topics list group labels, not 50 tool topics", () => {
+  it("'not available' topics list group labels, not 64 tool topics", () => {
     const t = v.voiceTopics(ROLES);
     expect(t).toContain("المكالمات");
     expect(t.split("، ").length).toBe(Object.keys(v.TOOL_GROUPS).length);

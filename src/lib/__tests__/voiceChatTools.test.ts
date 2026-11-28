@@ -15,7 +15,7 @@ describe("voice assistant chat tools (static checks)", () => {
       expect(voice).toContain(`name: "${name}", rpc: "${rpc}", roles: MGR`);
       expect(mig).toContain(`FUNCTION public.${rpc}(`);
     }
-    expect((voice.match(/topic: "/g) ?? []).length).toBe(50); // 11 + 39 (المرحلة 1)
+    expect((voice.match(/topic: "/g) ?? []).length).toBe(64); // 11 + 39 (المرحلة 1) + 14 (تغطية كل الأقسام)
     expect(voice).not.toMatch(/financial_manager/);
   });
 

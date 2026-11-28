@@ -1,7 +1,7 @@
 // المساعد الصوتي للمديرين (نموذج أولي — موافقة م. عمرو «نفذ» 28-11-2026، على قاعدة التجربة).
 // صوت → نص (ElevenLabs scribe-v2) → نموذج لغة بأدوات قراءة ثابتة (ai_tool_* بصلاحية المستخدم) → صوت ياسمين (ElevenLabs eleven-v4).
 // كل النداءات عن طريق Vercel AI Gateway من السيرفر بس؛ المفتاح عمره ما بيوصل للمتصفح.
-// - مفيش SQL حر: 50 أداة قراءة ثابتة (8 + 3 محادثات + 39 المرحلة 1). موجّه المواضيع بيختار مجموعة أو اتنين ويبعت للنموذج 12 أداة بالكتير.
+// - مفيش SQL حر: 64 أداة قراءة ثابتة (8 + 3 محادثات + 39 المرحلة 1 + 14 تغطية كل الأقسام). موجّه المواضيع بيختار مجموعة أو اتنين ويبعت للنموذج 12 أداة بالكتير.
 //   السيرفر بيتحقق من الدور قبل أي نداء، والقاعدة بتتحقق تاني (ai_asst_guard، ولأدوات المحادثات والمكالمات cm_can_read_all).
 // - كل أداة بترجّع data_until، والإجابة لازم تقول تاريخ آخر بيانات (السيرفر بيضيفه لو النموذج نسيه).
 // - المصدر (الصفحة والفترة) بيتحط من الكود من الأداة اللي اتنادت، مش من كلام النموذج.
@@ -384,6 +384,93 @@ export const TOOLS: ToolDef[] = [
     description: "شرائح العملاء حسب عدد الطلبات وآخر طلب والقناة، ونسبة العملاء المتكررين. شرائح بس من غير أسماء ولا ترتيب عملاء.",
     params: {}, required: [], args: (_a, ctx) => ({ _as_of: ctx.asOf }),
   },
+  // ── تغطية كل أقسام التطبيق (طلب م. عمرو 28-11-2026: يقرا كل حاجة) — 14 أداة قراءة ──
+  {
+    name: "farm_eggs", rpc: "ai_tool_farm_eggs", roles: MGR,
+    source: { label: "إدارة المزرعة", path: "/farm" }, topic: "إنتاج بيض مزرعة الأمهات",
+    description: "مزرعة الأمهات في فترة: إجمالي البيض ومتوسط اليوم وأحسن يوم، أعلى وأقل العائلات، الهالك والمكسور، والبيض المحوّل للمعمل واللي اتستلم أو مستني، ومقارنة بالفترة اللي قبلها.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "farm_flocks", rpc: "ai_tool_farm_flocks", roles: MGR,
+    source: { label: "إدارة المزرعة", path: "/farm" }, topic: "عائلات مزرعة الأمهات",
+    description: "عائلات (قطيع) مزرعة الأمهات دلوقتي: النشطة والمتوقفة، عدد الإناث والذكور، العائلات اللي مباضتش آخر 7 أيام، والعلف المسجّل. مفيش سجل نافق للمزرعة في التطبيق.",
+    params: {}, required: [], args: (_a, ctx) => ({ _as_of: ctx.asOf }),
+  },
+  {
+    name: "hatchery_batches", rpc: "ai_tool_hatchery_batches", roles: MGR,
+    source: { label: "معمل التفريخ والحضانات", path: "/modules/hatchery-lab" }, topic: "دفعات المعمل والتفريخ",
+    description: "المعمل والتفريخ في فترة: دفعات العملاء والدفعات الداخلية اللي دخلت، والكتاكيت اللي فقست، ونسبة الخصوبة والفقس، والدفعات المفتوحة دلوقتي واللي عليها فرز أو نقل للمفقس خلال 7 أيام.",
+    params: P2, required: R2, args: (a, ctx) => ({ ...range(a), _as_of: ctx.asOf }),
+  },
+  {
+    name: "hatchery_client_balances", rpc: "ai_tool_hatchery_client_balances", roles: MGR,
+    source: { label: "معمل التفريخ والحضانات", path: "/modules/hatchery-lab" }, topic: "مستحقات عملاء المعمل",
+    description: "مستحقات عملاء المعمل من فواتير التفريخ: المفوتر والمدفوع والمتبقي وعدد العملاء اللي عليهم فلوس (مبالغ بس من غير أسماء)، وفواتير وتحصيل آخر 30 يوم.",
+    params: {}, required: [], args: (_a, ctx) => ({ _as_of: ctx.asOf }),
+  },
+  {
+    name: "brooding_summary", rpc: "ai_tool_brooding_summary", roles: MGR,
+    source: { label: "لوحة التحضين والتسمين", path: "/modules/brooding" }, topic: "التحضين والتسمين",
+    description: "التحضين والتسمين: الدفعات النشطة وعدد الطيور دلوقتي حسب المكان، والنافق والمبيعات والعلف المصروف في الفترة.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "slaughter_summary", rpc: "ai_tool_slaughter_summary", roles: MGR,
+    source: { label: "إدارة المجزر", path: "/modules/slaughterhouse" }, topic: "المجزر",
+    description: "المجزر في فترة: عدد الدفعات والنعام المدبوح والوزن الحي واللحم ونسبة التصافي وتكلفة الكيلو وأكتر القطعيات، والنعام الحي اللي اتستلم، والمخرجات المستنية استلام المخزن، ومواد التغليف الناقصة.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "live_ostrich_stock", rpc: "ai_tool_live_ostrich_stock", roles: MGR,
+    source: { label: "إدارة المجزر", path: "/modules/slaughterhouse" }, topic: "رصيد النعام الحي",
+    description: "رصيد النعام الحي دلوقتي: في حظيرة المجزر (العدد والوزن التقريبي والتكلفة)، وفي التحضين، وأمهات المزرعة.",
+    params: {}, required: [], args: () => ({}),
+  },
+  {
+    name: "dept_treasuries", rpc: "ai_tool_dept_treasuries", roles: MGR,
+    source: { label: "الخزنة الرئيسية وخزن الأقسام", path: "/main-treasury" }, topic: "خزن الأقسام",
+    description: "خزن الأقسام في فترة: خزنة المعمل (الرصيد والوارد والمصروف وأكبر البنود)، عهدة المجزر (الرصيد والمصروف المعتمد والمعلّق والتجاوزات)، خزنة مصنع اللحوم، وخزنة مصنع العلف. الخزنة الرئيسية في treasury_balance.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "meat_factory_stock", rpc: "ai_tool_meat_factory_stock", roles: MGR,
+    source: { label: "المخزون الموحد لمصنع اللحوم", path: "/meat-factory/unified-inventory" }, topic: "مخزون خامات مصنع اللحوم",
+    description: "مخزون خامات مصنع اللحوم دلوقتي: عدد الخامات، اللي تحت حد الأمان أو رصيدها صفر، قيمة المخزون، والعجينة المرحّلة.",
+    params: {}, required: [], args: () => ({}),
+  },
+  {
+    name: "website_store", rpc: "ai_tool_website_store", roles: MGR,
+    source: { label: "منتجات الموقع", path: "/website-products" }, topic: "المتجر الإلكتروني",
+    description: "المتجر = الموقع الإلكتروني: المنتجات المعروضة والمتاحة والخلصانة والمربوطة بالنظام، تعديلات المزامنة وأخطاؤها، وطلبات الموقع في الفترة واللي مستنية توزيع.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "hr_overview", rpc: "ai_tool_hr_overview", roles: MGR,
+    source: { label: "لوحة شؤون الموظفين", path: "/hr" }, topic: "الموارد البشرية",
+    description: "الموظفين: النشطين وغير النشطين والموقوفين، التوزيع على الأقسام وأماكن العمل، إجمالي المرتبات الأساسية الشهرية، والتعيينات والتنقلات والخصومات في الفترة. إجماليات بس من غير مرتب أو بيانات أي موظف. مفيش حضور وانصراف في التطبيق.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "employee_activity", rpc: "ai_tool_employee_activity", roles: MGR,
+    source: { label: "سجلات التدقيق في الأقسام", path: "/order-status-audit" }, topic: "نشاط الموظفين",
+    description: "نشاط الموظفين في فترة: مين عمل إيه وإمتى في كل الأقسام (الطلبات، المخازن، المحادثات والمكالمات، المزرعة، المعمل، التحضين، المجزر والعهدة، مصنع اللحوم والعلف، الخزن، الموارد البشرية، المتجر). بيرجّع عدد العمليات لكل موظف ولكل قسم وآخر العمليات ومين فاتح السيستم دلوقتي. أسماء الموظفين مسموح تتقال. ممكن تحدد اسم موظف أو قسم.",
+    params: { ...P2, employee: { type: "string", description: "اسم الموظف أو جزء منه (اختياري)" }, section: { type: "string", description: "اسم القسم (اختياري) زي المجزر أو المخازن أو المبيعات" } },
+    required: R2,
+    args: (a, ctx) => ({ ...range(a), _employee: a.employee ? String(a.employee).slice(0, 60) : null, _section: a.section ? String(a.section).slice(0, 60) : null, _as_of: ctx.asOf }),
+  },
+  {
+    name: "pending_approvals", rpc: "ai_tool_pending_approvals", roles: MGR,
+    source: { label: "مركز الاعتمادات", path: "/approvals-center" }, topic: "الحاجات المعلّقة والاعتمادات",
+    description: "كل الحاجات المعلّقة دلوقتي في الأقسام: موافقات الطلبات المكررة، حركات خزنة المعمل والعهدة والخزنة الرئيسية، دفعات الدبح، مخرجات المجزر وشحنات البيض المستنية استلام، فواتير مصنع اللحوم، الخصومات، طلبات التصحيح، وطلبات الموقع، مع أقدم عمر بالأيام.",
+    params: {}, required: [], args: (_a, ctx) => ({ _as_of: ctx.asOf }),
+  },
+  {
+    name: "social_media_summary", rpc: "ai_tool_social_media_summary", roles: MGR,
+    source: { label: "لوحة السوشيال ميديا", path: "/social-media/dashboard" }, topic: "السوشيال ميديا",
+    description: "السوشيال ميديا في فترة: تقارير الفريق اليومية (بوستات وريلز ووصول ومهتمين ومتابعين جداد)، أرقام الإعلانات المصدّرة (صرف وظهور وضغطات ورسايل)، ومصروفات السوشيال.",
+    params: P2, required: R2, args: range,
+  },
 ];
 
 const DAYS = ["الأحد", "الاتنين", "التلات", "الأربع", "الخميس", "الجمعة", "السبت"];
@@ -521,7 +608,7 @@ function isVerified(n: number, facts: Set<number>, extra: Set<number>) {
   return false;
 }
 
-// ═════ موجّه المواضيع (D5): قبل نموذج الإجابة بنختار مجموعة أو اتنين، وبنبعت للنموذج 6–12 أداة بس بدل الـ50 ═════
+// ═════ موجّه المواضيع (D5): قبل نموذج الإجابة بنختار مجموعة أو اتنين، وبنبعت للنموذج 6–12 أداة بس بدل الـ64 ═════
 export const MAX_ROUTED_TOOLS = 12;
 export const TOOL_GROUPS: Record<string, { label: string; keywords: RegExp; tools: string[] }> = {
   chats: {
@@ -552,7 +639,7 @@ export const TOOL_GROUPS: Record<string, { label: string; keywords: RegExp; tool
   factories: {
     label: "المصانع والمشتريات",
     keywords: /مصنع|تصنيع|إنتاج|انتاج|علف|خامات|خامة|خامه|(^|\s)الخام(\s|$)|مشتريات|اشترينا|مورد|تكلفة|تكلفه/,
-    tools: ["meat_factory_purchases", "meat_factory_production", "meat_cost_variance", "feed_factory_summary", "feed_raw_purchases", "stock_level"],
+    tools: ["meat_factory_purchases", "meat_factory_production", "meat_cost_variance", "meat_factory_stock", "feed_factory_summary", "feed_raw_purchases", "stock_level"],
   },
   customers: {
     label: "العملاء",
@@ -567,12 +654,58 @@ export const TOOL_GROUPS: Record<string, { label: string; keywords: RegExp; tool
   treasury: {
     label: "الخزنة والفلوس",
     keywords: /خزن[هة]|خزنة|كاش|فلوس|سيول|بنك/,
-    tools: ["treasury_balance", "collection_summary", "collection_outstanding", "collection_deposits", "sales_summary", "zodex_reconciliation"],
+    tools: ["treasury_balance", "dept_treasuries", "collection_summary", "collection_outstanding", "collection_deposits", "sales_summary", "zodex_reconciliation"],
   },
   team: {
     label: "أداء الفريق",
     keywords: /مودريتور|موديريتور|الفريق|البنات|الموظف|أداء|اداء|مين أحسن|مين احسن|مين أكتر|مين اكتر|ترتيب/,
     tools: ["moderator_ranking", "chat_response_by_moderator", "chat_conversion", "calls_ratings", "chat_quality", "calls_missed", "chat_shift_coverage"],
+  },
+  // ── تغطية كل الأقسام (28-11-2026) ──
+  farm: {
+    label: "مزرعة الأمهات والبيض",
+    keywords: /مزرع|بيض|عائل|امهات|أمهات|قطيع|هالك|مكسور/,
+    tools: ["farm_eggs", "farm_flocks", "hatchery_batches", "live_ostrich_stock", "brooding_summary", "pending_approvals"],
+  },
+  hatchery: {
+    label: "المعمل والتفريخ",
+    keywords: /معمل|تفريخ|تفقيس|فقس|مفقس|مفرخ|خصوب|إخصاب|اخصاب|مخصب|حضانات/,
+    tools: ["hatchery_batches", "hatchery_client_balances", "farm_eggs", "brooding_summary", "dept_treasuries", "pending_approvals"],
+  },
+  brooding: {
+    label: "التحضين والتسمين",
+    keywords: /تحضين|تسمين|نافق|نفوق|وفيات/,
+    tools: ["brooding_summary", "live_ostrich_stock", "hatchery_batches", "farm_flocks", "dept_treasuries", "slaughter_summary"],
+  },
+  slaughter: {
+    label: "المجزر والنعام الحي",
+    keywords: /مجزر|مدبح|دبح|ذبح|دبيح|ذبيح|تصافي|تشافي|نعام حي|النعام الحي|عهد[ةه]|تغليف|تعبئة|قطعيات/,
+    tools: ["slaughter_summary", "live_ostrich_stock", "dept_treasuries", "pending_approvals", "brooding_summary", "meat_factory_production"],
+  },
+  store: {
+    label: "المتجر الإلكتروني",
+    keywords: /متجر|ووكومرس|woo|منتجات الموقع/i,
+    tools: ["website_store", "website_b2b_summary", "orders_by_source", "sales_summary", "top_products", "pending_approvals"],
+  },
+  hr: {
+    label: "الموظفين والموارد البشرية",
+    keywords: /موظف|العمال|العمالة|شئون|شؤون|موارد بشري|مرتب|رواتب|سلف|خصومات|تعيين|اتعين/,
+    tools: ["hr_overview", "employee_activity", "pending_approvals", "moderator_ranking", "chat_shift_coverage", "dept_treasuries"],
+  },
+  activity: {
+    label: "نشاط الموظفين ومين عمل إيه",
+    keywords: /مين (عمل|سجل|سجّل|عدل|عدّل|اعتمد|دخل|ضاف|أضاف|اضاف)|نشاط|بيعملوا|عملوا إيه|عملوا ايه|سجلوا|سجّلوا|اونلاين|أونلاين|على السيستم|تدقيق/,
+    tools: ["employee_activity", "hr_overview", "pending_approvals", "moderator_ranking", "chat_response_by_moderator", "calls_ratings"],
+  },
+  approvals: {
+    label: "الاعتمادات والحاجات المعلّقة",
+    keywords: /اعتماد|اعتمادات|مستني موافق|مستنية موافق|موافقات|تصحيح|مراجعة المدير/,
+    tools: ["pending_approvals", "pending_orders", "orders_duplicates", "dept_treasuries", "slaughter_summary", "employee_activity"],
+  },
+  social: {
+    label: "السوشيال ميديا",
+    keywords: /سوشيال|سوشل|بوست|منشور|ريلز|انستجرام|إنستجرام|تيك ?توك|متابعين|ريتش/,
+    tools: ["social_media_summary", "ads_vs_cap", "chat_conversion_by_campaign", "orders_by_source", "chat_summary", "sales_summary"],
   },
 };
 
