@@ -1,7 +1,9 @@
 // المساعد الصوتي للمديرين (نموذج أولي — موافقة م. عمرو «نفذ» 28-11-2026، على قاعدة التجربة).
 // صوت → نص (ElevenLabs scribe-v2) → نموذج لغة بأدوات قراءة ثابتة (ai_tool_* بصلاحية المستخدم) → صوت ياسمين (ElevenLabs eleven-v4).
 // كل النداءات عن طريق Vercel AI Gateway من السيرفر بس؛ المفتاح عمره ما بيوصل للمتصفح.
-// - مفيش SQL حر: النموذج بيختار من 11 أداة (8 + 3 أدوات محادثات)، والسيرفر بيتحقق من الدور قبل أي نداء، والقاعدة بتتحقق تاني.
+// - مفيش SQL حر: 50 أداة قراءة ثابتة (8 + 3 محادثات + 39 المرحلة 1). موجّه المواضيع بيختار مجموعة أو اتنين ويبعت للنموذج 12 أداة بالكتير.
+//   السيرفر بيتحقق من الدور قبل أي نداء، والقاعدة بتتحقق تاني (ai_asst_guard، ولأدوات المحادثات والمكالمات cm_can_read_all).
+// - كل أداة بترجّع data_until، والإجابة لازم تقول تاريخ آخر بيانات (السيرفر بيضيفه لو النموذج نسيه).
 // - المصدر (الصفحة والفترة) بيتحط من الكود من الأداة اللي اتنادت، مش من كلام النموذج.
 // - كل رقم في الإجابة بيتراجع على نتايج الأدوات؛ أي رقم مش موجود بيتعلّم «غير متحقق».
 // - سجل مراجعة كامل في ai_assistant_query_log (المدير العام بس بيقراه)، وحد يومي لكل مستخدم وسقف شهري للتكلفة.
@@ -43,6 +45,8 @@ type ToolDef = {
 
 const dateParam = (d: string) => ({ type: "string", description: d + " بصيغة YYYY-MM-DD" });
 const range = (a: Record<string, unknown>) => ({ _from: String(a.date_from ?? ""), _to: String(a.date_to ?? a.date_from ?? "") });
+const P2 = { date_from: dateParam("بداية الفترة"), date_to: dateParam("نهاية الفترة") };
+const R2 = ["date_from", "date_to"];
 
 export const TOOLS: ToolDef[] = [
   {
@@ -132,6 +136,254 @@ export const TOOLS: ToolDef[] = [
     params: { older_than_minutes: { type: "integer", description: "عدد الدقايق، الافتراضي 30" } }, required: [],
     args: (a, ctx) => ({ _older_than_minutes: Math.max(1, Number(a.older_than_minutes) || 30), _as_of: ctx.asOf }),
   },
+  // ═════ المرحلة 1 (موافقة م. عمرو «موافق» 28-11-2026): 39 أداة قراءة بس، SECURITY DEFINER بحماية الدور جوه القاعدة ═════
+  // ── المحادثات ──
+  {
+    name: "chat_delay_patterns", rpc: "ai_tool_chat_delay_patterns", roles: MGR,
+    source: { label: "مؤشرات المحادثات", path: "/chat-management/kpis" }, topic: "أوقات تأخير الردود",
+    description: "إمتى الردود على الواتساب بتتأخر: أبطأ الساعات وأزحم الساعات ومتوسط أول رد لكل يوم في الأسبوع، وعدد غير المردود عليه والمهجور.",
+    params: P2, required: R2, args: (a, ctx) => ({ ...range(a), _as_of: ctx.asOf }),
+  },
+  {
+    name: "chat_conversion", rpc: "ai_tool_chat_conversion", roles: MGR,
+    source: { label: "مؤشرات المحادثات", path: "/chat-management/kpis" }, topic: "تحويل المحادثات لطلبات",
+    description: "كام محادثة واتساب اتحولت لطلب (نفس رقم العميل عمل طلب غير ملغي خلال 7 أيام)، النسبة وقيمة الطلبات، ولكل مودريتور مع الأحسن والأضعف.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "chat_conversion_by_campaign", rpc: "ai_tool_chat_conversion_by_campaign", roles: MGR,
+    source: { label: "مؤشرات المحادثات", path: "/chat-management/kpis" }, topic: "تحويل محادثات الحملات",
+    description: "محادثات الإعلانات مقابل الطبيعي ونسبة تحويل كل حملة لطلبات، وأحسن حملة تحويلًا.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "chat_quality", rpc: "ai_tool_chat_quality", roles: MGR,
+    source: { label: "تحليل المحادثات", path: "/chat-management/conversations" }, topic: "جودة ردود الواتساب",
+    description: "متوسط تقييم جودة ردود الواتساب (من 1 لـ 5) ونتايج المحادثات، من عيّنة المحادثات المحلَّلة بالذكاء الاصطناعي بس (analysed_in_period).",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "chat_objections", rpc: "ai_tool_chat_objections", roles: MGR,
+    source: { label: "تحليل المحادثات", path: "/chat-management/conversations" }, topic: "اعتراضات عملاء الواتساب",
+    description: "أكتر اعتراضات العملاء وأنواع الاستفسارات في الواتساب، من عيّنة المحادثات المحلَّلة بس.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "chat_shift_coverage", rpc: "ai_tool_chat_shift_coverage", roles: MGR,
+    source: { label: "الشيفتات", path: "/chat-management/shifts" }, topic: "الشيفتات",
+    description: "مين في أي شيفت ليوم معيّن (الافتراضي النهارده)، ومين على الشيفت دلوقتي، ومين أجازة.",
+    params: { date: dateParam("اليوم (اختياري)") }, required: [],
+    args: (a, ctx) => ({ _date: a.date ? String(a.date) : null, _as_of: ctx.asOf }),
+  },
+  // ── المكالمات ──
+  {
+    name: "calls_summary", rpc: "ai_tool_calls_summary", roles: MGR,
+    source: { label: "سجل المكالمات", path: "/chat-management/calls" }, topic: "ملخص المكالمات",
+    description: "المكالمات الواردة والمردود عليها والفايتة ونسبة الرد، وأزحم الساعات وأكتر ساعات فيها مكالمات فايتة، وحسب الخط والمودريتور.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "calls_missed", rpc: "ai_tool_calls_missed", roles: MGR,
+    source: { label: "سجل المكالمات", path: "/chat-management/calls" }, topic: "المكالمات الفايتة",
+    description: "المكالمات الفايتة في فترة: كام واحدة اتعمل لها متابعة (مكالمة راجعة أو تسجيل متابعة) وكام لأ، ووسيط وقت المتابعة. متابعة الواتساب مش محسوبة.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "calls_followup_backlog", rpc: "ai_tool_calls_followup_backlog", roles: MGR,
+    source: { label: "سجل المكالمات", path: "/chat-management/calls" }, topic: "مكالمات محتاجة رد",
+    description: "المكالمات الفايتة اللي لسه محتاجة حد يكلّمها دلوقتي (آخر X ساعة، الافتراضي 48)، وأقدمها.",
+    params: { hours: { type: "integer", description: "عدد الساعات اللي نبص عليها، الافتراضي 48" } }, required: [],
+    args: (a, ctx) => ({ _hours: Math.max(1, Number(a.hours) || 48), _as_of: ctx.asOf }),
+  },
+  {
+    name: "calls_ratings", rpc: "ai_tool_calls_ratings", roles: MGR,
+    source: { label: "سجل المكالمات", path: "/chat-management/calls" }, topic: "تقييم المكالمات",
+    description: "متوسط تقييم تعامل كل مودريتور في المكالمات (من 1 لـ 5) من عيّنة المكالمات المحلَّلة بس (analysed_calls).",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "calls_objections", rpc: "ai_tool_calls_objections", roles: MGR,
+    source: { label: "سجل المكالمات", path: "/chat-management/calls" }, topic: "اعتراضات المكالمات",
+    description: "أكتر اعتراضات العملاء في المكالمات ومقارنتها بالفترة اللي قبلها، من عيّنة المكالمات المحلَّلة بس.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "calls_to_orders", rpc: "ai_tool_calls_to_orders", roles: MGR,
+    source: { label: "سجل المكالمات", path: "/chat-management/calls" }, topic: "المكالمات اللي جابت طلبات",
+    description: "كام مكالمة جابت طلب (نفس الرقم عمل طلب غير ملغي خلال 7 أيام بعد المكالمة)، النسبة والقيمة، ولكل مودريتور.",
+    params: P2, required: R2, args: range,
+  },
+  // ── الطلبات ──
+  {
+    name: "orders_status_summary", rpc: "ai_tool_orders_status_summary", roles: MGR,
+    source: { label: "كل الطلبات", path: "/orders" }, topic: "حالة الطلبات",
+    description: "طلبات فترة حسب الحالة (معلق/اتسلّم/ملغي) بالعدد والقيمة، والمسلّم ومش متحصّل، واللي ماتصرفش من المخزن، والاستلام من المقر.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "orders_by_source", rpc: "ai_tool_orders_by_source", roles: MGR,
+    source: { label: "كل الطلبات", path: "/orders" }, topic: "مصادر الطلبات",
+    description: "الطلبات وقيمتها ونسبة الإلغاء حسب المصدر (إعلان، واتساب، مكالمة، فيسبوك، تلجرام…).",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "orders_cancellations", rpc: "ai_tool_orders_cancellations", roles: MGR,
+    source: { label: "كل الطلبات", path: "/orders" }, topic: "الإلغاءات",
+    description: "عدد ونسبة وقيمة الطلبات الملغية، ومقارنة بالفترة اللي قبلها، وأكتر مصادر ومودريتورز فيهم إلغاء.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "orders_duplicates", rpc: "ai_tool_orders_duplicates", roles: MGR,
+    source: { label: "موافقات الطلبات المكررة", path: "/duplicate-order-approvals" }, topic: "الطلبات المكررة",
+    description: "الطلبات اللي ممكن تكون مكررة (نفس العميل خلال 24 ساعة): العدد، المراجَع وغير المراجَع، وقيمته.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "website_b2b_summary", rpc: "ai_tool_website_b2b_summary", roles: MGR,
+    source: { label: "طلبات الموقع", path: "/website-orders" }, topic: "طلبات الموقع والشركات",
+    description: "طلبات الموقع الإلكتروني الجديدة والمتوزعة واللي اتحولت لطلبات، وطلبات عروض أسعار الشركات (B2B).",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "chick_orders_summary", rpc: "ai_tool_chick_orders_summary", roles: MGR,
+    source: { label: "طلبات الكتاكيت", path: "/chick-orders" }, topic: "طلبات الكتاكيت",
+    description: "طلبات الكتاكيت في فترة: العدد وعدد الكتاكيت والقيمة وحسب الحالة.",
+    params: P2, required: R2, args: range,
+  },
+  // ── الشحن وزودكس ──
+  {
+    name: "shipping_by_company", rpc: "ai_tool_shipping_by_company", roles: MGR,
+    source: { label: "كل الطلبات", path: "/orders" }, topic: "شركات الشحن",
+    description: "الطلبات حسب طريقة الشحن (زودكس، مندوب خاص، استلام من المقر): المسلّم والمعلق والملغي والقيمة ومتوسط أيام التسليم.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "shipping_delays", rpc: "ai_tool_shipping_delays", roles: MGR,
+    source: { label: "كل الطلبات (المعلّق)", path: "/orders" }, topic: "تأخير الشحن",
+    description: "الطلبات المتأخرة في الشحن (معلقة أكتر من X ساعة، الافتراضي 72) حسب طريقة الشحن، وقيمتها، ومحاولات التسليم الفاشلة.",
+    params: { older_than_hours: { type: "integer", description: "عدد الساعات، الافتراضي 72" } }, required: [],
+    args: (a, ctx) => ({ _older_than_hours: Math.max(1, Number(a.older_than_hours) || 72), _as_of: ctx.asOf }),
+  },
+  {
+    name: "private_courier_status", rpc: "ai_tool_private_courier_status", roles: MGR,
+    source: { label: "المندوب الخاص", path: "/private-courier" }, topic: "المندوب الخاص",
+    description: "حالة طلبات المندوب الخاص: الطلبات مع المندوبين دلوقتي، والحالات، وفروق التحصيل (آخر X يوم، الافتراضي 30).",
+    params: { days: { type: "integer", description: "عدد الأيام، الافتراضي 30" } }, required: [],
+    args: (a, ctx) => ({ _days: Math.max(1, Number(a.days) || 30), _as_of: ctx.asOf }),
+  },
+  {
+    name: "zodex_reconciliation", rpc: "ai_tool_zodex_reconciliation", roles: MGR,
+    source: { label: "مراجعة زودكس", path: "/modules/warehouses/zodex-review" }, topic: "مطابقة زودكس",
+    description: "مطابقة زودكس لفترة: الطلبات اللي عليها بوليصة واللي اتزامنت، الفواتير المقفولة، والطلبات الناقصة ومبالغها.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "zodex_sync_health", rpc: "ai_tool_zodex_sync_health", roles: MGR,
+    source: { label: "مراجعة زودكس", path: "/modules/warehouses/zodex-review" }, topic: "مزامنة زودكس",
+    description: "صحة المزامنة مع زودكس: آخر مزامنة ناجحة، وعمليات آخر 24 ساعة حسب الحالة، والمعلق منها.",
+    params: {}, required: [], args: (_a, ctx) => ({ _as_of: ctx.asOf }),
+  },
+  // ── التحصيل والمرتجعات ──
+  {
+    name: "collection_summary", rpc: "ai_tool_collection_summary", roles: MGR,
+    source: { label: "تحصيل التوصيل", path: "/private-delivery-collection" }, topic: "التحصيل",
+    description: "تحصيل الطلبات المسلّمة في فترة: المتحصّل وغير المتحصّل بالعدد والقيمة ونسبة التحصيل، وحسب طريقة التحصيل والشحن.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "collection_outstanding", rpc: "ai_tool_collection_outstanding", roles: MGR,
+    source: { label: "تحصيل التوصيل", path: "/private-delivery-collection" }, topic: "الفلوس اللي لسه ماتحصّلتش",
+    description: "الفلوس اللي لسه ماتحصّلتش من طلبات مسلّمة (آخر 120 يوم) حسب عمرها وطريقة الشحن.",
+    params: {}, required: [], args: (_a, ctx) => ({ _as_of: ctx.asOf }),
+  },
+  {
+    name: "collection_deposits", rpc: "ai_tool_collection_deposits", roles: MGR,
+    source: { label: "عهدة المندوبين", path: "/courier-order-custody" }, topic: "توريدات المندوبين",
+    description: "التوريدات النقدية من المندوبين في فترة: العدد والمبلغ والطلبات، وحسب المندوب، وآخر توريد.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "returns_summary", rpc: "ai_tool_returns_summary", roles: MGR,
+    source: { label: "سجل حركات المخزن", path: "/modules/warehouses/movements-log" }, topic: "المرتجعات",
+    description: "المرتجعات في فترة من كل مصدر لوحده: حركات مرتجع المبيعات وأكتر الأصناف، ومرتجعات المندوب وزودكس، ومرتجعات العلف. ماتجمعش المصادر على بعض.",
+    params: P2, required: R2, args: range,
+  },
+  // ── المخزون ──
+  {
+    name: "stock_level", rpc: "ai_tool_stock_level", roles: MGR,
+    source: { label: "أرصدة المخازن", path: "/warehouse-stock" }, topic: "رصيد صنف",
+    description: "رصيد صنف معيّن بالاسم (مثلًا برجر، سجق، مفروم) في كل مخزن، والمتاح والمحجوز.",
+    params: { product: { type: "string", description: "اسم الصنف بالعربي" } }, required: ["product"],
+    args: (a) => ({ _query: String(a.product ?? "").slice(0, 60) }),
+  },
+  {
+    name: "low_stock", rpc: "ai_tool_low_stock", roles: MGR,
+    source: { label: "نواقص المخزون", path: "/low-stock" }, topic: "نواقص المخزون",
+    description: "الأصناف اللي رصيدها وصل لحد النواقص أو أقل، والطلبات المعلقة عليها.",
+    params: {}, required: [], args: () => ({}),
+  },
+  {
+    name: "stock_movements", rpc: "ai_tool_stock_movements", roles: MGR,
+    source: { label: "سجل حركات المخزن", path: "/modules/warehouses/movements-log" }, topic: "حركة المخزون",
+    description: "حركة المخزون في فترة حسب النوع (صرف مبيعات، وارد، تحويل، تسوية…) والمخزن، وأكتر الأصناف صرفًا.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "stock_reconciliation_gaps", rpc: "ai_tool_stock_reconciliation_gaps", roles: MGR,
+    source: { label: "مطابقة المخزون", path: "/stock-reconciliation" }, topic: "فروق المخزون",
+    description: "فروق مطابقة المخزون (الرصيد القديم مقابل المخازن) وأكبر الفروق، واقتراحات التسوية، وحالة الجرد.",
+    params: {}, required: [], args: () => ({}),
+  },
+  // ── المصانع والمشتريات ──
+  {
+    name: "meat_factory_purchases", rpc: "ai_tool_meat_factory_purchases", roles: MGR,
+    source: { label: "فواتير شراء مصنع اللحوم", path: "/meat-factory/purchase-invoices" }, topic: "مشتريات مصنع اللحوم",
+    description: "مشتريات مصنع اللحوم في فترة: العدد والمبلغ ومقارنة بالفترة اللي قبلها وأكبر الموردين.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "meat_factory_production", rpc: "ai_tool_meat_factory_production", roles: MGR,
+    source: { label: "تصنيع مصنع اللحوم", path: "/meat-factory/manufacturing" }, topic: "إنتاج مصنع اللحوم",
+    description: "إنتاج مصنع اللحوم في فترة: فواتير التصنيع وتكلفتها وأكتر المنتجات كمية وتكلفة الكيلو.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "meat_cost_variance", rpc: "ai_tool_meat_cost_variance", roles: MGR,
+    source: { label: "فرق تكلفة اللحوم", path: "/meat-cost-variance" }, topic: "فرق تكلفة اللحوم",
+    description: "فرق التكلفة الفعلية لمنتجات اللحوم عن سعر التكلفة المسجّل، وأكبر الفروق.",
+    params: {}, required: [], args: () => ({}),
+  },
+  {
+    name: "feed_factory_summary", rpc: "ai_tool_feed_factory_summary", roles: MGR,
+    source: { label: "مصنع العلف", path: "/feed-factory/dashboard" }, topic: "مصنع العلف",
+    description: "مصنع العلف في فترة: الإنتاج بالكيلو والتكلفة، والمبيعات والربح، والمرتجعات، ورصيد العلف الجاهز.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "feed_raw_purchases", rpc: "ai_tool_feed_raw_purchases", roles: MGR,
+    source: { label: "مصنع العلف", path: "/feed-factory/dashboard" }, topic: "خامات العلف",
+    description: "مشتريات خامات العلف في فترة وأكبر الموردين، والخامات اللي تحت حد الأمان.",
+    params: P2, required: R2, args: range,
+  },
+  // ── العملاء (أعداد وشرائح بس) ──
+  {
+    name: "customers_overview", rpc: "ai_tool_customers_overview", roles: MGR,
+    source: { label: "العملاء", path: "/customers" }, topic: "العملاء الجداد والراجعين",
+    description: "العملاء في فترة: الجداد والراجعين ونسبتهم، وطلباتهم ومتوسط قيمة الطلب. أعداد بس من غير أسماء.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "customers_geography", rpc: "ai_tool_customers_geography", roles: MGR,
+    source: { label: "العملاء", path: "/customers" }, topic: "توزيع العملاء على المحافظات",
+    description: "عدد العملاء في كل محافظة واللي طلبوا في الفترة (المحافظات الصغيرة مجمّعة في «أخرى»).",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "customers_segments", rpc: "ai_tool_customers_segments", roles: MGR,
+    source: { label: "العملاء", path: "/customers" }, topic: "شرائح العملاء",
+    description: "شرائح العملاء حسب عدد الطلبات وآخر طلب والقناة، ونسبة العملاء المتكررين. شرائح بس من غير أسماء ولا ترتيب عملاء.",
+    params: {}, required: [], args: (_a, ctx) => ({ _as_of: ctx.asOf }),
+  },
 ];
 
 const DAYS = ["الأحد", "الاتنين", "التلات", "الأربع", "الخميس", "الجمعة", "السبت"];
@@ -157,7 +409,7 @@ function cairoToday(): string {
 
 /** مواضيع الأدوات المتاحة لحساب السائل، بالعربي (للرد لما السؤال مش متاح). */
 export function voiceTopics(roles: string[]): string {
-  return TOOLS.filter((t) => t.roles.some((r) => roles.includes(r))).map((t) => t.topic).join("، ");
+  return Object.entries(TOOL_GROUPS).filter(([k]) => toolsForGroups([k], roles).length).map(([, g]) => g.label).join("، ");
 }
 
 /** لو مفيش أي أداة اتنادت، ممنوع رد فيه «صلاحيات»: الرد الصحيح «مش متاح لسه». */
@@ -166,20 +418,29 @@ export function guardNoToolAnswer(answer: string, toolCalled: boolean, roles: st
   return answer;
 }
 
-function systemPrompt(today: string, roles: string[]) {
+function systemPrompt(today: string, roles: string[], routed: ToolDef[]) {
   const d = new Date(today + "T12:00:00Z");
-  const mine = TOOLS.filter((t) => t.roles.some((r) => roles.includes(r)));
+  const mine = routed;
   const allowed = mine.map((t) => t.name).join("، ");
   const topics = voiceTopics(roles);
   return `إنتِ «مساعد نعام»: مساعدة صوتية للمديرين في شركة «نعام العاصمة» (لحوم ومنتجات النعام في مصر). المدير بيسألك بصوته وإنتِ بتردي بصوت.
-النهارده ${DAYS[d.getUTCDay()]} ${today} (بتوقيت القاهرة). «امبارح» = اليوم اللي قبله. «الأسبوع اللي فات» = آخر 7 أيام لحد امبارح. «الشهر ده» = من أول الشهر لحد امبارح.
+النهارده ${DAYS[d.getUTCDay()]} ${today} (بتوقيت القاهرة). «امبارح» = اليوم اللي قبله. «الأسبوع اللي فات» = آخر 7 أيام لحد امبارح. «الشهر ده» = من أول الشهر لحد امبارح. «الشهر اللي فات» = الشهر الميلادي اللي قبل الشهر الحالي كله.
 القواعد:
 - أي رقم لازم يكون من نتيجة أداة اتنادت دلوقتي. ممنوع تخمني أو تحسبي رقم مش موجود، إلا نسبة بسيطة من رقمين موجودين.
 - عبارة «المعلومة دي مش ضمن صلاحيات حسابك» ممنوعة إلا لو أداة اتنادت فعلًا ورجّعت error=forbidden. غير كده ممنوع تذكري الصلاحيات خالص.
 - لو مفيش أداة مناسبة للسؤال قولي بالنص: «ده مش متاح في المساعد لسه. أقدر أجاوبك عن ${topics}.» ومتنادييش أي أداة ومتخمنيش.
-- الأدوات المتاحة لحساب السائل: ${allowed}.
+- الأدوات المتاحة للسؤال ده: ${allowed || "مفيش"}.
 - «محادثات الواتساب» و«الشات» و«الردود» = أدوات المحادثات. «سرعة الرد» = أول رد بدقايق ساعات الخدمة (من 9 صباحًا لـ1 بعد منتصف الليل). «مين أكتر واحدة بتتأخر» = slowest_moderator_by_avg، واذكري كمان عدد غير المردود عليه لو موجود. «المستني رد دلوقتي» = chats_waiting_now.
 - لو الأداة رجّعت أصفار أو مفيش بيانات للفترة، قولي كده بوضوح ومتخترعيش.
+- كل نتيجة فيها data_until = تاريخ آخر بيانات في المصدر. اذكريه في الإجابة بالعربي لو أقدم من امبارح (مثلًا «المكالمات لحد 23 نوفمبر»). ممنوع تكتبي أسماء الحقول أو أي كلام إنجليزي.
+- لو النتيجة فيها sample_note (تحليل بالذكاء الاصطناعي): اذكري حجم العيّنة (مثلًا «من 40 محادثة متحلّلة») ومتعمميش على كل المحادثات.
+- metric_note بيشرح الرقم اتحسب إزاي؛ استعمليه لو محتاج توضيح قصير.
+- أي نسبة محسوبة من عدد صغير (أقل من 20) لازم تذكري العدد معاها (مثلًا «100% من محادثة واحدة»)، ومتقوليش «الأحسن» على عدد صغير.
+- «الإلغاء» و«نسبة الإلغاء» و«الملغي» = orders_cancellations. «مصادر الطلبات» = orders_by_source. «حالة الطلبات» = orders_status_summary.
+- لو النتيجة فيها قايمة طويلة اذكري أهم 3 بس والعدد الكلي.
+- «إمتى الردود بتتأخر» = slowest_hours (أبطأ الساعات)، مش busiest_hours. لو slowest_hours فاضية قولي إن مفيش ساعات فيها محادثات كفاية.
+- المرتجعات: كل مصدر لوحده، ممنوع تجمعي المصادر على بعض.
+- العملاء أعداد وشرائح بس؛ ممنوع أسماء أو ترتيب عملاء.
 - الرد بالمصري، جملتين أو تلاتة قصيرين بالكتير (أقل من 300 حرف)، لأنه هيتقري بصوت. اذكري الفترة.
 - الأرقام بالأرقام اللاتينية (0-9) مع فاصلة الآلاف (284,330)، الفلوس مقربة للجنيه، والنسب برقم عشري واحد.
 - النسب بعلامة % (مثلًا 0.9%)، مش «في المية».
@@ -255,6 +516,120 @@ function isVerified(n: number, facts: Set<number>, extra: Set<number>) {
   return false;
 }
 
+// ═════ موجّه المواضيع (D5): قبل نموذج الإجابة بنختار مجموعة أو اتنين، وبنبعت للنموذج 6–12 أداة بس بدل الـ50 ═════
+export const MAX_ROUTED_TOOLS = 12;
+export const TOOL_GROUPS: Record<string, { label: string; keywords: RegExp; tools: string[] }> = {
+  chats: {
+    label: "الواتساب والمحادثات",
+    keywords: /واتس|شات|محادث|رسايل|رسائل|ردود|الرد|بترد|بيرد|مهجور|شيفت|مستني رد/,
+    tools: ["chat_summary", "chat_response_by_moderator", "chats_waiting_now", "chat_delay_patterns", "chat_conversion", "chat_conversion_by_campaign", "chat_quality", "chat_objections", "chat_shift_coverage"],
+  },
+  calls: {
+    label: "المكالمات",
+    keywords: /مكالم|كول|اتصال|الخط الساخن|الهوت لاين|فايت/,
+    tools: ["calls_quality", "calls_summary", "calls_missed", "calls_followup_backlog", "calls_ratings", "calls_objections", "calls_to_orders"],
+  },
+  sales: {
+    label: "المبيعات والطلبات",
+    keywords: /مبيع|طلب|أوردر|اوردر|بعنا|بيع|إلغاء|الغاء|ملغي|اتلغ|مكرر|الموقع|ويب|شركات|b2b|كتاكيت|كتكوت|معلق|متعلق/i,
+    tools: ["sales_summary", "orders_status_summary", "orders_by_source", "orders_cancellations", "pending_orders", "top_products", "moderator_ranking", "orders_duplicates", "website_b2b_summary", "chick_orders_summary"],
+  },
+  shipping: {
+    label: "الشحن وزودكس والتحصيل والمرتجعات",
+    keywords: /شحن|زودكس|زوديكس|مندوب|توصيل|بوليص|تحصيل|اتحصل|محصل|توريد|مرتجع|رجع|مرجوع/,
+    tools: ["shipping_by_company", "shipping_delays", "private_courier_status", "zodex_reconciliation", "zodex_sync_health", "collection_summary", "collection_outstanding", "collection_deposits", "returns_summary", "pending_orders"],
+  },
+  stock: {
+    label: "المخزون",
+    keywords: /مخزن|مخزون|رصيد|نواقص|ناقص|خلص|صفر|حركة|جرد|مطابقة|فرق/,
+    tools: ["stock_level", "low_stock", "zero_stock", "stock_movements", "stock_reconciliation_gaps", "pending_orders"],
+  },
+  factories: {
+    label: "المصانع والمشتريات",
+    keywords: /مصنع|تصنيع|إنتاج|انتاج|علف|خامات|خامة|خامه|(^|\s)الخام(\s|$)|مشتريات|اشترينا|مورد|تكلفة|تكلفه/,
+    tools: ["meat_factory_purchases", "meat_factory_production", "meat_cost_variance", "feed_factory_summary", "feed_raw_purchases", "stock_level"],
+  },
+  customers: {
+    label: "العملاء",
+    keywords: /عميل|عملاء|زبون|زباين|محافظ|شريح|جداد|جدد|راجعين|متكرر/,
+    tools: ["customers_overview", "customers_geography", "customers_segments", "sales_summary", "orders_by_source", "top_products"],
+  },
+  marketing: {
+    label: "الإعلانات والحملات",
+    keywords: /إعلان|اعلان|حمل|صرف|سقف|ماركتينج|تسويق|فيسبوك|فيس/,
+    tools: ["ads_vs_cap", "chat_conversion_by_campaign", "orders_by_source", "chat_summary", "sales_summary", "customers_overview"],
+  },
+  treasury: {
+    label: "الخزنة والفلوس",
+    keywords: /خزن[هة]|خزنة|كاش|فلوس|سيول|بنك/,
+    tools: ["treasury_balance", "collection_summary", "collection_outstanding", "collection_deposits", "sales_summary", "zodex_reconciliation"],
+  },
+  team: {
+    label: "أداء الفريق",
+    keywords: /مودريتور|موديريتور|الفريق|البنات|الموظف|أداء|اداء|مين أحسن|مين احسن|مين أكتر|مين اكتر|ترتيب/,
+    tools: ["moderator_ranking", "chat_response_by_moderator", "chat_conversion", "calls_ratings", "chat_quality", "calls_missed", "chat_shift_coverage"],
+  },
+};
+
+/** المجموعات من الكلمات (أول اتنين حسب مكان أول كلمة في السؤال). */
+export function keywordGroups(question: string): string[] {
+  const q = question.replace(/[ًٌٍَُِّْـ]/g, "");
+  const hits: Array<[string, number]> = [];
+  for (const [k, g] of Object.entries(TOOL_GROUPS)) {
+    const m = g.keywords.exec(q);
+    if (m) hits.push([k, m.index]);
+  }
+  return hits.sort((a, b) => a[1] - b[1]).slice(0, 2).map((h) => h[0]);
+}
+
+/** أدوات المجموعات المختارة المسموحة لحساب السائل، من غير تكرار، بحد أقصى 12. */
+export function toolsForGroups(groups: string[], roles: string[]): ToolDef[] {
+  const names: string[] = [];
+  for (const g of groups.slice(0, 2)) for (const n of TOOL_GROUPS[g]?.tools ?? []) if (!names.includes(n)) names.push(n);
+  return names.map((n) => TOOLS.find((t) => t.name === n)).filter((t): t is ToolDef => !!t && t.roles.some((r) => roles.includes(r)))
+    .slice(0, MAX_ROUTED_TOOLS);
+}
+
+/** لو الكلمات مالقتش موضوع: تصنيف سريع رخيص بالنموذج (من غير أدوات ولا بيانات). */
+async function classifyGroups(key: string, question: string): Promise<{ groups: string[]; cost: number }> {
+  const list = Object.entries(TOOL_GROUPS).map(([k, g]) => `${k}: ${g.label}`).join("\n");
+  const j = await gw("/v1/chat/completions", key, {
+    model: LLM_MODEL, temperature: 0, max_tokens: 40,
+    messages: [
+      { role: "system", content: `صنّف سؤال مدير في شركة لحوم نعام لموضوع أو اتنين من دول بالمفتاح الإنجليزي بس:\n${list}\nرد بـ JSON بس: {"groups":["..."]}. لو السؤال مالوش علاقة بأي موضوع رد {"groups":[]}.` },
+      { role: "user", content: question },
+    ],
+  });
+  let groups: string[] = [];
+  try {
+    const txt = String(j?.choices?.[0]?.message?.content ?? "").replace(/```(json)?/g, "");
+    const parsed = JSON.parse(txt.slice(txt.indexOf("{"), txt.lastIndexOf("}") + 1));
+    groups = (Array.isArray(parsed?.groups) ? parsed.groups : []).map(String).filter((g: string) => g in TOOL_GROUPS).slice(0, 2);
+  } catch { /* ignore */ }
+  return { groups, cost: num(j?.usage?.cost) };
+}
+
+/** «آخر بيانات»: لو الإجابة مافيهاش تاريخ آخر بيانات، السيرفر بيضيفه (بحد أقصى تاريخين). */
+export function withDataUntil(answer: string, untils: Array<{ topic: string; date: string }>): string {
+  // النموذج أحيانًا بيكتب اسم الحقل بالإنجليزي («Data until …»)؛ بنشيله ونكتبه بالعربي
+  answer = answer.replace(/\s*\(?\b(latest\s+)?data[\s_]*until\b[^.،؛\n]*[.،؛]?\)?/gi, "").trim();
+  const seen = new Map<string, string[]>();
+  for (const u of untils) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(u.date)) continue;
+    const arr = seen.get(u.date) ?? [];
+    if (!arr.includes(u.topic)) arr.push(u.topic);
+    seen.set(u.date, arr);
+  }
+  const dates = [...seen.keys()].sort().slice(-2);
+  const short = (d: string) => { const [, m, dd] = d.split("-").map(Number); return `${dd} ${MONTHS_AR[m - 1]}`; };
+  const missing = dates.filter((d) => !answer.includes(short(d)));
+  if (!missing.length) return answer;
+  const parts = dates.length === 1 ? [`آخر بيانات لحد ${short(dates[0])}`]
+    : dates.map((d) => `${seen.get(d)![0]} لحد ${short(d)}`);
+  const sep = /[.!؟?]$/.test(answer.trim()) ? " " : ". ";
+  return `${answer.trim()}${sep}${dates.length === 1 ? parts[0] : "آخر بيانات: " + parts.join("، ")}.`;
+}
+
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any; // نفس عميل index.ts (esm.sh)
 
@@ -328,8 +703,23 @@ export async function handleVoice(opts: {
   // 3) نموذج اللغة + الأدوات
   const tl = Date.now();
   const asOf = Deno.env.get("AI_ASSISTANT_TODAY") ? `${today}T20:00:00+02:00` : null;
-  const messages: any[] = [{ role: "system", content: systemPrompt(today, roles) }, { role: "user", content: transcript }];
-  const tools = TOOLS.map((t) => ({
+  // 3أ) الموجّه: الكلمات الأول (من غير تكلفة)، ولو مالقتش موضوع تصنيف سريع بالنموذج
+  let groups = keywordGroups(transcript);
+  let routedBy = "keywords";
+  if (!groups.length) {
+    routedBy = "llm";
+    try {
+      const c = await classifyGroups(aiKey, transcript);
+      groups = c.groups; cost.llm += c.cost;
+    } catch (e) {
+      console.error("router failed", (e as Error).message);
+    }
+  }
+  const routed = toolsForGroups(groups, roles);
+  timing.route_ms = Date.now() - tl;
+  const untils: Array<{ topic: string; date: string }> = [];
+  const messages: any[] = [{ role: "system", content: systemPrompt(today, roles, routed) }, { role: "user", content: transcript }];
+  const tools = routed.map((t) => ({
     type: "function",
     function: { name: t.name, description: t.description, parameters: { type: "object", properties: t.params, required: t.required } },
   }));
@@ -339,7 +729,7 @@ export async function handleVoice(opts: {
   try {
     for (let round = 0; round < 4; round++) {
       const j = await gw("/v1/chat/completions", aiKey, {
-        model: LLM_MODEL, messages, tools, tool_choice: "auto", temperature: 0.2, max_tokens: 600,
+        model: LLM_MODEL, messages, ...(tools.length ? { tools, tool_choice: "auto" } : {}), temperature: 0.2, max_tokens: 600,
       });
       cost.llm += num(j?.usage?.cost);
       const msg = j?.choices?.[0]?.message;
@@ -348,7 +738,7 @@ export async function handleVoice(opts: {
       messages.push(msg);
       // الأدوات في نفس الدور بتتنادى بالتوازي (أسرع)، والنتايج بترجع بنفس الترتيب
       const outs = await Promise.all(calls.map(async (c: any) => {
-        const def = TOOLS.find((t) => t.name === c.function?.name);
+        const def = routed.find((t) => t.name === c.function?.name);
         let args: Record<string, unknown> = {};
         try { args = JSON.parse(c.function?.arguments || "{}"); } catch { /* ignore */ }
         let result: unknown;
@@ -366,6 +756,8 @@ export async function handleVoice(opts: {
           } else {
             result = data;
             collectNumbers(data, facts);
+            const du = (data as any)?.data_until;
+            if (du) untils.push({ topic: def.topic, date: String(du).slice(0, 10) });
             const p = (data as any)?.period;
             citations.push({ tool: def.name, label: def.source.label, path: def.source.path, period: p?.from ? formatPeriod(String(p.from), String(p.to)) : asOf ? `لحد ${formatPeriod(today, today)}` : "الوضع الحالي" });
             toolLog.push({ tool: def.name, args, status: "ok" });
@@ -383,7 +775,7 @@ export async function handleVoice(opts: {
   }
   timing.llm_ms = Date.now() - tl;
   if (!answer) answer = "معلش، مقدرتش أجهّز إجابة. جرّب تسأل بطريقة تانية.";
-  const display = guardNoToolAnswer(toLatinDigits(answer).replace(/[*_#`]/g, ""), toolLog.length > 0, roles).slice(0, MAX_ANSWER_CHARS);
+  const display = withDataUntil(guardNoToolAnswer(toLatinDigits(answer).replace(/[*_#`]/g, ""), toolLog.length > 0, roles).slice(0, MAX_ANSWER_CHARS), untils);
 
   // 4) التحقق من الأرقام (الأرقام اللي في السؤال والتواريخ مسموحة)
   const extra = new Set<number>([...extractNumbers(transcript), 6, 15, 30, 72]);
@@ -421,6 +813,8 @@ export async function handleVoice(opts: {
     citations,
     unverified_numbers: unverified,
     today,
+    route: { groups, by: routedBy, tools: routed.map((t) => t.name) },
+    data_until: untils,
     model: { llm: LLM_MODEL, stt: STT_MODEL, tts: TTS_MODEL, voice: "Yasmine" },
     usage: {
       cost_usd: Number((cost.stt + cost.llm + cost.tts).toFixed(6)),
