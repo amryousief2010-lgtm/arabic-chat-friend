@@ -10,6 +10,7 @@ import { useCompactFloating } from "@/hooks/useCompactFloating";
 import { useVoiceAssistant } from "@/hooks/useVoiceAssistant";
 import { useVoiceFabPreference } from "@/hooks/useVoiceFabPreference";
 import { VoiceTurnCard } from "@/components/aiAssistant/VoiceAssistantPanel";
+import { HandsFreeToggle } from "@/components/aiAssistant/HandsFreeToggle";
 import { cn } from "@/lib/utils";
 
 /**
@@ -42,6 +43,12 @@ export default function VoiceAssistantFab() {
       window.removeEventListener("pointerdown", onDown);
     };
   }, [open]);
+
+  // اللوحة اتقفلت أو الزر اتخبّى: المايك لازم يتقفل (خصوصية). stopHandsFree ثابتة.
+  const { stopHandsFree } = voice;
+  useEffect(() => {
+    if (!open || hidden || !allowed) stopHandsFree();
+  }, [open, hidden, allowed, stopHandsFree]);
 
   if (!allowed) return null;
 
@@ -105,20 +112,21 @@ export default function VoiceAssistantFab() {
             <div className="flex items-center gap-[13px]">
               <button
                 type="button"
-                aria-label={voice.phase === "recording" ? "إيقاف وإرسال" : "ابدأ التسجيل"}
-                disabled={voice.busy}
-                onPointerDown={voice.onPointerDown}
-                onPointerUp={voice.onPointerUp}
+                aria-label={voice.handsFree ? "إيقاف الاستماع المستمر" : voice.phase === "recording" ? "إيقاف وإرسال" : "ابدأ التسجيل"}
+                disabled={voice.busy && !voice.handsFree}
+                onPointerDown={voice.handsFree ? undefined : voice.onPointerDown}
+                onPointerUp={voice.handsFree ? undefined : voice.onPointerUp}
+                onClick={voice.handsFree ? voice.toggleHandsFree : undefined}
                 data-testid="voice-fab-mic"
                 className="relative grid h-[55px] w-[55px] shrink-0 select-none place-items-center rounded-full text-white transition-transform active:scale-95 disabled:opacity-70"
                 style={{
                   background: `linear-gradient(135deg, ${BRAND.magenta}, ${BRAND.purple})`,
-                  boxShadow: `0 0 0 ${voice.phase === "recording" ? 6 : 4}px ${ring}33`,
+                  boxShadow: `0 0 0 ${voice.phase === "recording" ? 6 : voice.handsFree ? 4 + Math.round(voice.level * 6) : 4}px ${ring}33`,
                   touchAction: "none",
                 }}
               >
                 {voice.phase === "recording" && <span className="absolute inset-0 animate-ping rounded-full" style={{ background: `${BRAND.orange}33` }} />}
-                {voice.busy ? <Loader2 className="h-6 w-6 animate-spin" /> : voice.phase === "recording" ? <Square className="h-5 w-5" /> : voice.phase === "speaking" ? <Volume2 className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
+                {voice.busy ? <Loader2 className="h-6 w-6 animate-spin" /> : voice.phase === "recording" && !voice.handsFree ? <Square className="h-5 w-5" /> : voice.phase === "speaking" ? <Volume2 className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
               </button>
               <p className="text-xs font-semibold leading-5" style={{ color: voice.phase === "recording" ? BRAND.orange : BRAND.purple }} data-testid="voice-fab-status">
                 {voice.status}
@@ -126,9 +134,12 @@ export default function VoiceAssistantFab() {
               {voice.phase === "speaking" && <Badge className="ms-auto text-[10px]" style={{ background: BRAND.orange }}>بتتكلم</Badge>}
             </div>
 
+            <HandsFreeToggle compact on={voice.handsFree} phase={voice.phase} level={voice.level} onToggle={voice.toggleHandsFree} testIdPrefix="voice-fab" />
+            {voice.notice && <p className="text-[11px] font-semibold text-muted-foreground" data-testid="voice-fab-notice">{voice.notice}</p>}
+
             <div className="flex flex-wrap gap-[8px]">
               {VOICE_SUGGESTIONS.slice(0, 3).map((s) => (
-                <button key={s} type="button" disabled={voice.busy || voice.phase === "recording"}
+                <button key={s} type="button" disabled={voice.busy || (voice.phase === "recording" && !voice.handsFree)}
                   onClick={() => voice.send({ kind: "voice_text", question: s })}
                   className="rounded-full border px-[13px] py-[5px] text-[11px] font-semibold hover:bg-muted disabled:opacity-50"
                   style={{ borderColor: `${BRAND.purple}33`, color: BRAND.purple }}>

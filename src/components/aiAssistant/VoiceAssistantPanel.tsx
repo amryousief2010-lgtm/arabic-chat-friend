@@ -8,6 +8,7 @@ import { Loader2, Mic, Square, Volume2, Send, ShieldCheck, AlertTriangle, Extern
 import { BRAND } from "@/config/aiReports";
 import { VOICE_SUGGESTIONS } from "@/config/voiceAssistant";
 import { useVoiceAssistant, type VoiceTurn } from "@/hooks/useVoiceAssistant";
+import { HandsFreeToggle } from "@/components/aiAssistant/HandsFreeToggle";
 
 export function VoiceTurnCard({ t, play }: { t: VoiceTurn; play: (b64: string | null) => void }) {
   return (
@@ -45,8 +46,9 @@ export function VoiceTurnCard({ t, play }: { t: VoiceTurn; play: (b64: string | 
 /** زر المايك: دوسة تبدأ ودوسة تبعت، أو اضغط مطوّل واتكلم وسيب. */
 export default function VoiceAssistantPanel() {
   const {
-    phase, seconds, turns, error, text, setText, remaining,
+    phase, turns, error, notice, text, setText, remaining,
     onPointerDown, onPointerUp, send, play, busy, status,
+    handsFree, toggleHandsFree, level,
   } = useVoiceAssistant();
   const ring = phase === "recording" ? BRAND.orange : BRAND.magenta;
 
@@ -65,27 +67,30 @@ export default function VoiceAssistantPanel() {
         <div className="flex flex-col items-center gap-3 py-2">
           <button
             type="button"
-            aria-label={phase === "recording" ? "إيقاف وإرسال" : "ابدأ التسجيل"}
-            disabled={busy}
-            onPointerDown={onPointerDown}
-            onPointerUp={onPointerUp}
+            aria-label={handsFree ? "إيقاف الاستماع المستمر" : phase === "recording" ? "إيقاف وإرسال" : "ابدأ التسجيل"}
+            disabled={busy && !handsFree}
+            onPointerDown={handsFree ? undefined : onPointerDown}
+            onPointerUp={handsFree ? undefined : onPointerUp}
+            onClick={handsFree ? toggleHandsFree : undefined}
             className="relative grid h-28 w-28 select-none place-items-center rounded-full text-white shadow-lg transition-transform active:scale-95 disabled:opacity-70"
             style={{
               background: `linear-gradient(135deg, ${BRAND.magenta}, ${BRAND.purple})`,
-              boxShadow: `0 0 0 ${phase === "recording" ? 10 : 6}px ${ring}33, 0 10px 28px ${BRAND.purple}55`,
+              boxShadow: `0 0 0 ${phase === "recording" ? 10 : handsFree ? 6 + Math.round(level * 10) : 6}px ${ring}33, 0 10px 28px ${BRAND.purple}55`,
               touchAction: "none",
             }}
             data-testid="voice-mic"
           >
             {phase === "recording" && <span className="absolute inset-0 animate-ping rounded-full" style={{ background: `${BRAND.orange}33` }} />}
-            {busy ? <Loader2 className="h-11 w-11 animate-spin" /> : phase === "recording" ? <Square className="h-10 w-10" /> : phase === "speaking" ? <Volume2 className="h-11 w-11" /> : <Mic className="h-11 w-11" />}
+            {busy ? <Loader2 className="h-11 w-11 animate-spin" /> : phase === "recording" && !handsFree ? <Square className="h-10 w-10" /> : phase === "speaking" ? <Volume2 className="h-11 w-11" /> : <Mic className="h-11 w-11" />}
           </button>
           <p className="text-sm font-semibold" style={{ color: phase === "recording" ? BRAND.orange : BRAND.purple }} data-testid="voice-status">{status}</p>
+          <HandsFreeToggle on={handsFree} phase={phase} level={level} onToggle={toggleHandsFree} />
+          {notice && <p className="text-center text-xs font-semibold text-muted-foreground" data-testid="voice-notice">{notice}</p>}
         </div>
 
         <div className="flex flex-wrap justify-center gap-2">
           {VOICE_SUGGESTIONS.map((s) => (
-            <button key={s} type="button" disabled={busy || phase === "recording"} onClick={() => send({ kind: "voice_text", question: s })}
+            <button key={s} type="button" disabled={busy || (phase === "recording" && !handsFree)} onClick={() => send({ kind: "voice_text", question: s })}
               className="rounded-full border px-3 py-1 text-xs font-semibold transition-colors hover:bg-muted disabled:opacity-50"
               style={{ borderColor: `${BRAND.purple}33`, color: BRAND.purple }}>
               {s}
