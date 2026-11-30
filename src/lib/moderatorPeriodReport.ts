@@ -1,5 +1,6 @@
 import { cairoMonthStartUTC, currentCairoYearMonth, toCairoDateString } from "@/lib/cairoDate";
 
+/** القائمة الثابتة القديمة. تقرير الفترة بقى يرجع كل المودريتورز النشطين من القاعدة. */
 export const REPORT_MODERATOR_SLUGS = ["aya", "noura", "manal", "mariam", "soha"] as const;
 
 /** الصافي يبقى الرقم الرئيسي. الملغي يُعرض بجانبه ولا يُطرح مرة ثانية. */

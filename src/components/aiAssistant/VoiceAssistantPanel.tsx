@@ -4,10 +4,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Loader2, Mic, Square, Volume2, Send, ShieldCheck, AlertTriangle, ExternalLink } from "lucide-react";
+import { Loader2, Mic, Square, Volume2, Send, ShieldCheck, AlertTriangle, ExternalLink, FileSpreadsheet } from "lucide-react";
 import { BRAND } from "@/config/aiReports";
 import { VOICE_SUGGESTIONS } from "@/config/voiceAssistant";
 import { useVoiceAssistant, type VoiceTurn } from "@/hooks/useVoiceAssistant";
+import { downloadVoiceWorkbook } from "@/lib/voiceModeratorWorkbook";
 import { HandsFreeToggle } from "@/components/aiAssistant/HandsFreeToggle";
 
 export function VoiceTurnCard({ t, play }: { t: VoiceTurn; play: (b64: string | null) => void }) {
@@ -31,6 +32,13 @@ export function VoiceTurnCard({ t, play }: { t: VoiceTurn; play: (b64: string | 
               المصدر: {c.label}{c.period ? ` · ${c.period}` : ""} <ExternalLink className="h-3 w-3" />
             </Link>
           ))}
+          {t.report && t.report.sheets?.length ? (
+            <button type="button" data-testid="voice-report-download" onClick={() => downloadVoiceWorkbook(t.report!)}
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold text-white"
+              style={{ background: `linear-gradient(135deg, ${BRAND.purple}, ${BRAND.magenta})` }}>
+              <FileSpreadsheet className="h-3.5 w-3.5" /> تنزيل Excel
+            </button>
+          ) : null}
           {t.audio && (
             <button type="button" onClick={() => play(t.audio)} className="inline-flex items-center gap-1 font-semibold" style={{ color: BRAND.magenta }}>
               <Volume2 className="h-3.5 w-3.5" /> اسمع تاني
@@ -60,7 +68,7 @@ export default function VoiceAssistantPanel() {
           <Badge className="border-white/40 bg-white/15 text-white hover:bg-white/15">نموذج تجريبي</Badge>
           {remaining != null && <span className="ms-auto text-xs opacity-90">باقي {remaining} سؤال النهارده</span>}
         </div>
-        <p className="mt-1 text-sm opacity-90">اسأل عن المبيعات، الإعلانات، المودريتورز، الطلبات المعلّقة، المخزون أو المكالمات، وياسمين هترد عليك بصوتها.</p>
+        <p className="mt-1 text-sm opacity-90">اسأل عن المبيعات، الإعلانات، المودريتورز، الطلبات المعلّقة، المخزون أو المكالمات، وياسمين هترد عليك بصوتها. تقدر تطلبي تقرير مودريتور يتنزّل Excel من الشات.</p>
       </div>
 
       <CardContent className="space-y-5 p-5">

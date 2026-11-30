@@ -1,7 +1,7 @@
 // المساعد الصوتي للمديرين (نموذج أولي — موافقة م. عمرو «نفذ» 28-11-2026، على قاعدة التجربة).
 // صوت → نص (ElevenLabs scribe-v2) → نموذج لغة بأدوات قراءة ثابتة (ai_tool_* بصلاحية المستخدم) → صوت ياسمين (ElevenLabs eleven-v4).
 // كل النداءات عن طريق Vercel AI Gateway من السيرفر بس؛ المفتاح عمره ما بيوصل للمتصفح.
-// - مفيش SQL حر: 64 أداة قراءة ثابتة (8 + 3 محادثات + 39 المرحلة 1 + 14 تغطية كل الأقسام). موجّه المواضيع بيختار مجموعة أو اتنين ويبعت للنموذج 12 أداة بالكتير.
+// - مفيش SQL حر: 68 أداة قراءة ثابتة (8 + 3 محادثات + 39 المرحلة 1 + 14 تغطية كل الأقسام + 4 تقارير مودريتور). موجّه المواضيع بيختار مجموعة أو اتنين ويبعت للنموذج 12 أداة بالكتير.
 //   السيرفر بيتحقق من الدور قبل أي نداء، والقاعدة بتتحقق تاني (ai_asst_guard، ولأدوات المحادثات والمكالمات cm_can_read_all).
 // - كل أداة بترجّع data_until، والإجابة لازم تقول تاريخ آخر بيانات (السيرفر بيضيفه لو النموذج نسيه).
 // - المصدر (الصفحة والفترة) بيتحط من الكود من الأداة اللي اتنادت، مش من كلام النموذج.
@@ -47,7 +47,16 @@ type ToolDef = {
 
 const dateParam = (d: string) => ({ type: "string", description: d + " بصيغة YYYY-MM-DD" });
 const range = (a: Record<string, unknown>) => ({ _from: String(a.date_from ?? ""), _to: String(a.date_to ?? a.date_from ?? "") });
+const rangeModerator = (a: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+  ...range(a),
+  _moderator: a.moderator != null && String(a.moderator).trim() !== "" ? String(a.moderator).trim() : null,
+  ...extra,
+});
 const P2 = { date_from: dateParam("بداية الفترة"), date_to: dateParam("نهاية الفترة") };
+const P2M = {
+  ...P2,
+  moderator: { type: "string", description: "اسم المودريتور أو الـ slug (اختياري). لو فاضي، التقرير لكل المودريتورز النشطين." },
+};
 const R2 = ["date_from", "date_to"];
 
 export const TOOLS: ToolDef[] = [
@@ -76,6 +85,39 @@ export const TOOLS: ToolDef[] = [
     params: { date_from: dateParam("بداية الفترة"), date_to: dateParam("نهاية الفترة") }, required: ["date_from", "date_to"],
     args: range,
   },
+  {
+    name: "moderator_orders", rpc: "ai_tool_moderator_orders", roles: SALES_OPS,
+    topic: "طلبات مودريتور",
+    source: { label: "أداء المودريتورز", path: "/moderator-performance" },
+    description: "حصر طلبات مودريتور (أو الكل لو الاسم فاضي) في فترة: الحالات (انتظار/تجهيز/شحن/توصيل/ملغي)، المسجّل، صافي المبيعات، متوسط الطلب، الملغي ونسبته، التوصيل، التحصيل (اتحصل / لأ من غير تفاصيل خزنة)، وأعمار المعلّق. مرّري الاسم في moderator. لو رجع error=ambiguous اسألي توضيح بالأسماء. لو not_found قولي الاسم مش موجود.",
+    params: P2M, required: R2,
+    args: (a) => rangeModerator(a),
+  },
+  {
+    name: "moderator_products", rpc: "ai_tool_moderator_products", roles: SALES_OPS,
+    topic: "أصناف مودريتور",
+    source: { label: "أداء المودريتورز", path: "/moderator-performance" },
+    description: "الأصناف اللي باعها مودريتور في الفترة (من غير الملغي والهدايا): كمية، مبيعات، عدد طلبات، والرصيد الحالي (متاح/محجوز/ناقص). حد 1 إلى 20 صنف لكل مودريتور.",
+    params: { ...P2M, limit: { type: "integer", description: "عدد الأصناف لكل مودريتور (1 إلى 20، الافتراضي 15)" } }, required: R2,
+    args: (a) => rangeModerator(a, { _limit: Math.min(20, Math.max(1, Number(a.limit) || 15)) }),
+  },
+  {
+    name: "moderator_ops", rpc: "ai_tool_moderator_ops", roles: SALES_OPS,
+    topic: "تشغيل مودريتور",
+    source: { label: "أداء المودريتورز", path: "/moderator-performance" },
+    description: "تشغيل المودريتور في الفترة: طلبات الموقع المنسوبة ليها (لو الجدول موجود)، الطلبات المكررة ومراجعتها، المرتجع، ومتابعة المكالمات الفايتة (ولو المتابعة غير مقاسة لازم تقولي كده ومتقوليش صفر متابعة).",
+    params: P2M, required: R2,
+    args: (a) => rangeModerator(a),
+  },
+  {
+    name: "moderator_section_report", rpc: "ai_tool_moderator_section_report", roles: SALES_OPS,
+    topic: "تقرير مودريتور",
+    source: { label: "أداء المودريتورز", path: "/moderator-performance" },
+    description: "تقرير قسم كامل لمودريتور (أو الكل): الطلبات والأصناف والتشغيل + كيلو/محادثات/مكالمات. استخدمها لما يطلب «تقرير» أو «بالتفصيل» أو «نزّلي/ابعثي تقرير». حطي for_export=true عشان الملف يوصل في الشات. الرد الصوتي ملخص قصير من غير ما تقري الجدول ولا أرقام الطلبات ولا تليفونات.",
+    params: { ...P2M, for_export: { type: "boolean", description: "true لتنزيل الإكسل (يسمح بفترة أطول حدها 366 يوم). الافتراضي true." }, limit: { type: "integer", description: "عدد الأصناف (1 إلى 20)" } }, required: R2,
+    args: (a) => rangeModerator(a, { _for_export: a.for_export === false ? false : true, _limit: Math.min(20, Math.max(1, Number(a.limit) || 15)) }),
+  },
+
   {
     name: "moderator_ranking", rpc: "ai_tool_moderator_ranking", roles: SALES_OPS,
     topic: "المودريتورز",
@@ -639,6 +681,7 @@ export function systemPrompt(today: string, roles: string[], routed: ToolDef[], 
 - لو data_until أقدم من 14 يوم (جرد، كتاكيت، توريدات، مكالمات) قولي «آخر نشاط/آخر بيانات كان في كذا» ومتقوليش إن الرقم صفر. ولو أكتر من مصدر بتواريخ مختلفة اذكري تاريخ كل مصدر.
 - أي نسبة محسوبة من عدد صغير (أقل من 20) لازم تذكري العدد معاها (مثلًا «100% من محادثة واحدة»)، ومتقوليش «الأحسن» على عدد صغير.
 - «الإلغاء» و«نسبة الإلغاء» و«الملغي» = orders_cancellations. «مصادر الطلبات» = orders_by_source. «حالة الطلبات» = orders_status_summary.
+- أسئلة زي «فاطمة عملت إيه» أو «حصري منى» أو «تقرير المودريتور بالتفصيل»: مرّري الاسم في moderator (اسم أو slug). لو رجّع error=ambiguous اسألي توضيح بالأسماء اللي رجعت. لو error=not_found قولي إن الاسم مش موجود. «بالتفصيل» أو «نزّلي/ابعثي/أبعت تقرير» = moderator_section_report مع for_export=true (ملف إكسل بيتنزّل في الشات، وإنتِ قولي ملخص صوتي قصير من غير ما تقري الجدول). الطلبات والحالات = moderator_orders. الأصناف اللي باعتها = moderator_products. تشغيل الموقع والتكرار والمتابعة والمرتجع = moderator_ops. ممنوع تذكري تليفونات أو عناوين أو أسماء عملاء.
 - لو النتيجة فيها قايمة طويلة اذكري أهم 3 بس والعدد الكلي.
 - «إمتى الردود بتتأخر» = slowest_hours (أبطأ الساعات)، مش busiest_hours. لو slowest_hours فاضية قولي إن مفيش ساعات فيها محادثات كفاية.
 - المرتجعات: كل مصدر لوحده، ممنوع تجمعي المصادر على بعض.
@@ -699,6 +742,27 @@ async function speak(key: string, text: string) {
   return { audio: String(j?.audio ?? ""), cost: num(j?.providerMetadata?.gateway?.cost) };
 }
 
+
+export type VoiceWorkbookSheet = { name: string; headers: string[]; rows: unknown[][]; note?: string };
+export type VoiceWorkbook = { filename: string; sheets: VoiceWorkbookSheet[] };
+
+/** يشيل ورقة الإكسل من ناتج الأداة قبل ما يتبعت للنموذج، ويحتفظ بيها للتنزيل. */
+export function detachWorkbook(data: unknown): { result: unknown; workbook: VoiceWorkbook | null } {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return { result: data, workbook: null };
+  const rec = data as Record<string, unknown>;
+  const wb = rec.workbook;
+  if (!wb || typeof wb !== "object" || Array.isArray(wb)) return { result: data, workbook: null };
+  const book = wb as Record<string, unknown>;
+  const filename = String(book.filename ?? "تقرير-مودريتور.xlsx");
+  const sheets = Array.isArray(book.sheets) ? book.sheets as VoiceWorkbookSheet[] : [];
+  const { workbook: _drop, ...rest } = rec;
+  const stub = {
+    ...rest,
+    workbook: { attached: true, filename, sheets: sheets.map((s) => ({ name: s?.name, rows: Array.isArray(s?.rows) ? s.rows.length : 0 })) },
+  };
+  return { result: stub, workbook: { filename, sheets } };
+}
+
 function collectNumbers(v: unknown, out: Set<number>) {
   if (v == null) return;
   if (typeof v === "number") { out.add(v); return; }
@@ -734,7 +798,7 @@ export const TOOL_GROUPS: Record<string, { label: string; keywords: RegExp; tool
   sales: {
     label: "المبيعات والطلبات",
     keywords: /مبيع|طلب|أوردر|اوردر|بعنا|بيع|إلغاء|الغاء|ملغي|اتلغ|مكرر|الموقع|ويب|شركات|b2b|كتاكيت|كتكوت|معلق|متعلق/i,
-    tools: ["sales_summary", "orders_status_summary", "orders_by_source", "orders_cancellations", "pending_orders", "top_products", "moderator_ranking", "orders_duplicates", "website_b2b_summary", "chick_orders_summary"],
+    tools: ["moderator_section_report", "moderator_orders", "moderator_products", "moderator_ops", "moderator_ranking", "sales_summary", "orders_status_summary", "orders_by_source", "orders_cancellations", "pending_orders", "top_products", "orders_duplicates", "website_b2b_summary", "chick_orders_summary"],
   },
   shipping: {
     label: "الشحن وزودكس والتحصيل والمرتجعات",
@@ -768,8 +832,8 @@ export const TOOL_GROUPS: Record<string, { label: string; keywords: RegExp; tool
   },
   team: {
     label: "أداء الفريق",
-    keywords: /مودريتور|موديريتور|الفريق|البنات|الموظف|أداء|اداء|مين أحسن|مين احسن|مين أكتر|مين اكتر|ترتيب/,
-    tools: ["moderator_ranking", "chat_response_by_moderator", "chat_conversion", "calls_ratings", "chat_quality", "calls_missed", "chat_shift_coverage"],
+    keywords: /مودريتور|موديريتور|الفريق|البنات|الموظف|أداء|اداء|مين أحسن|مين احسن|مين أكتر|مين اكتر|ترتيب|تقرير|حصر|بالتفصيل|عملت ايه|عملت إيه/,
+    tools: ["moderator_section_report", "moderator_orders", "moderator_products", "moderator_ops", "moderator_ranking", "chat_response_by_moderator", "chat_conversion", "calls_ratings", "chat_quality", "calls_missed", "chat_shift_coverage"],
   },
   // ── تغطية كل الأقسام (28-11-2026) ──
   farm: {
@@ -1057,6 +1121,7 @@ export async function handleVoice(opts: {
   timing.route_ms = Date.now() - tl;
   const untils: Array<{ topic: string; date: string }> = [];
   const mustSay: MustSay[] = [];
+  let report: VoiceWorkbook | null = null;
   const messages: any[] = [{ role: "system", content: systemPrompt(today, roles, routed, mode, history, vague) }, { role: "user", content: transcript }];
   const tools = routed.map((t) => ({
     type: "function",
@@ -1093,13 +1158,15 @@ export async function handleVoice(opts: {
             result = forbidden ? { error: "forbidden", message: "المعلومة دي مش ضمن صلاحيات حسابك" } : { error: "tool_failed" };
             toolLog.push({ tool: def.name, args, status: forbidden ? "forbidden" : "error", detail: error.message.slice(0, 200) });
           } else {
-            result = data;
-            collectNumbers(data, facts);
-            const ms = (data as any)?.must_say;
+            const detached = detachWorkbook(data);
+            if (detached.workbook) report = detached.workbook;
+            result = detached.result;
+            collectNumbers(detached.result, facts);
+            const ms = (detached.result as any)?.must_say;
             if (Array.isArray(ms)) for (const m of ms) if (m && typeof m.text === "string") mustSay.push(m as MustSay);
-            const du = (data as any)?.data_until;
+            const du = (detached.result as any)?.data_until;
             if (du) untils.push({ topic: def.topic, date: String(du).slice(0, 10) });
-            const p = (data as any)?.period;
+            const p = (detached.result as any)?.period;
             citations.push({ tool: def.name, label: def.source.label, path: def.source.path, period: p?.from ? formatPeriod(String(p.from), String(p.to)) : asOf ? `لحد ${formatPeriod(today, today)}` : "الوضع الحالي" });
             toolLog.push({ tool: def.name, args, status: "ok" });
           }
@@ -1154,6 +1221,7 @@ export async function handleVoice(opts: {
     audio_mime: "audio/mpeg",
     citations,
     unverified_numbers: unverified,
+    report,
     today,
     route: { groups, by: routedBy, mode, history_turns: history.length, tools: routed.map((t) => t.name) },
     data_until: untils,

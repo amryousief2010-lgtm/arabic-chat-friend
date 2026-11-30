@@ -93,7 +93,7 @@ describe("voice router and data date (behaviour)", () => {
 
   it("every tool belongs to a group, every group tool exists, and any two groups give at most 12 tools", () => {
     const names = v.TOOLS.map((t: any) => t.name);
-    expect(names.length).toBe(64);
+    expect(names.length).toBe(68);
     const grouped = new Set(Object.values(v.TOOL_GROUPS).flatMap((g: any) => g.tools));
     for (const n of names) expect(grouped.has(n), n).toBe(true);
     for (const n of grouped) expect(names).toContain(n);
@@ -121,6 +121,9 @@ describe("voice router and data date (behaviour)", () => {
     expect(v.keywordGroups("من الخامس والعشرين لواحد وثلاثين أكتوبر، امتى الردود على الواتساب بتتأخر؟")).toEqual(["chats"]);
     expect(v.keywordGroups("مشتريات الخام الشهر ده")).toContain("factories");
     expect(v.keywordGroups("مبيعات الواتساب والمكالمات والمخزن").length).toBe(2);
+    expect(v.keywordGroups("فاطمة عملت إيه الشهر ده بالتفصيل")).toContain("team");
+    expect(v.keywordGroups("نزّلي تقرير فاطمة عن الطلبات في أكتوبر")).toEqual(expect.arrayContaining(["team", "sales"]));
+    expect(v.keywordGroups("حصري أصناف منى")).toContain("team");
   });
 
   it("appends the data date of each source when the answer does not mention it (max 3 dates, stalest first)", () => {
