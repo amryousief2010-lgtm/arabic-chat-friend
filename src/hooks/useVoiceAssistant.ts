@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { pickRecorderMime, VOICE_MAX_SECONDS, HANDS_FREE_SEGMENT_ROTATE_MS, HANDS_FREE_RETRY_BACKOFF_MS, HANDS_FREE_UTTERANCE_RETRIES, HANDS_FREE_HEALTH_CHECK_MS, HANDS_FREE_STALL_MS, HANDS_FREE_RECOVER_RETRY_MS } from "@/config/voiceAssistant";
 import { VadEngine, rmsOf } from "@/lib/voiceActivity";
+import type { VoiceWorkbook } from "@/lib/voiceModeratorWorkbook";
 
 export type VoiceCitation = { tool: string; label: string; path: string; period: string | null };
 export type VoiceTurn = {
@@ -13,6 +14,7 @@ export type VoiceTurn = {
   unverified: number[];
   costUsd: number | null;
   totalMs: number | null;
+  report?: VoiceWorkbook | null;
 };
 /** listening = وضع الاستماع المستمر مفتوح وبيستنى كلامك؛ recording = بيسمعك دلوقتي (أو تسجيل الضغط). */
 export type VoicePhase = "idle" | "listening" | "recording" | "thinking" | "speaking";
@@ -575,6 +577,7 @@ export function useVoiceAssistant() {
     unverified_numbers?: number[];
     usage?: { cost_usd?: number; timing?: { total_ms?: number } };
     limits?: { remaining?: number };
+    report?: VoiceWorkbook | null;
   }) => {
     const turn: VoiceTurn = {
       id: crypto.randomUUID(),
@@ -585,6 +588,7 @@ export function useVoiceAssistant() {
       unverified: data.unverified_numbers ?? [],
       costUsd: data.usage?.cost_usd ?? null,
       totalMs: data.usage?.timing?.total_ms ?? null,
+      report: data.report ?? null,
     };
     // آخر 20 ردّ بس بصوتهم (حد أقصى للذاكرة في الجلسات الطويلة)
     setTurns((t) => [turn, ...t].slice(0, 20));
