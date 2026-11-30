@@ -4,6 +4,7 @@ import {
   fetchEveryOrderPage,
   isStaleOrderFetch,
   loadMatchingOrdersFromPages,
+  loadOrderPageWithItems,
   MATCHING_ORDER_PAGE_SIZE,
   STALE_ORDER_FETCH,
 } from "@/lib/fetchOrderPages";
@@ -133,5 +134,28 @@ describe("moderator and October order pages", () => {
     await expect(fetchEveryOrderPage(async () => ({ data: stuck, error: null }))).rejects.toThrow(
       "Order page did not advance",
     );
+  });
+});
+
+describe("loadOrderPageWithItems", () => {
+  it("fetches items only for the visible page and reports hasMore", async () => {
+    const orders = octoberOrders();
+    const storedItems = itemsFor(orders);
+    const fetchItems = vi.fn(async (orderIds: readonly string[]) =>
+      storedItems.filter((item) => orderIds.includes(item.order_id)),
+    );
+    const loaded = await loadOrderPageWithItems({
+      fetchOrderPage: pageByRange(orders),
+      fetchItems,
+      pageSize: 100,
+      from: 0,
+    });
+    expect(isStaleOrderFetch(loaded)).toBe(false);
+    if (isStaleOrderFetch(loaded)) return;
+    expect(loaded.orders).toHaveLength(100);
+    expect(loaded.hasMore).toBe(true);
+    expect(fetchItems).toHaveBeenCalledTimes(1);
+    expect(fetchItems.mock.calls[0][0]).toHaveLength(100);
+    expect(Object.keys(loaded.itemsByOrderId)).toHaveLength(100);
   });
 });

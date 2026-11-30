@@ -17,10 +17,11 @@ export function yearCountsFromOrders(
 export type CountResult = { count: number | null; error: { message?: string } | null };
 
 /**
- * HEAD `count=exact` over the full orders table is a different query than the
- * month-scoped list. When it times out or RLS returns a null count, the UI
- * used `count || 0` and the year tabs stayed at (0) while the heading showed
- * the loaded list length.
+ * HEAD `count=planned` over the full orders table is a different query than the
+ * month-scoped list. Planned counts are planner estimates, so year-tab numerals
+ * may differ slightly from an exact COUNT. When the request fails or RLS
+ * returns a null count, the UI used `count || 0` and the year tabs stayed at
+ * (0) while the heading showed the loaded list length.
  */
 export function resolveYearGroupCounts(args: {
   remote: { all: CountResult; y2026: CountResult; pre2026: CountResult } | null;

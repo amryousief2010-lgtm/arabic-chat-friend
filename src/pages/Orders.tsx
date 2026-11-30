@@ -89,7 +89,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchReviewedOrderIdsForUser, mergeFetchedReviewMarks } from "@/lib/fetchReviewedOrderIds";
 import { fetchOrderItemsForOrderIds, groupOrderItemsByOrderId } from "@/lib/fetchOrderItemsForOrders";
-import { isStaleOrderFetch, loadMatchingOrdersWithItems } from "@/lib/fetchOrderPages";
+import { isStaleOrderFetch, loadOrderPageWithItems } from "@/lib/fetchOrderPages";
 import { itemsFromSearchPayload } from "@/lib/searchOrderItems";
 import {
   orderMatchesProductFilter,
@@ -676,7 +676,10 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     startDate: string | null;
     endDate: string | null;
     pageSize: number;
-  }>({ nextPage: 1, startDate: null, endDate: null, pageSize: 100 });
+    mode: "date" | "product" | "moderator";
+    leftoverIds?: string[];
+    moderatorOr?: string;
+  }>({ nextPage: 1, startDate: null, endDate: null, pageSize: 100, mode: "date" });
   const requestSeq = useRef(0);
   const clearSearch = () => {
     if (searchBusy) return;
@@ -1155,43 +1158,61 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         }));
         foundSets.forEach((ids) => ids.forEach((id) => matchedIds.add(id)));
         const allIds = Array.from(matchedIds);
-        const CHUNK = 200;
-        const idChunks: string[][] = [];
-        for (let i = 0; i < allIds.length; i += CHUNK) idChunks.push(allIds.slice(i, i + CHUNK));
-        let acc: Order[] = [];
-        const SELECT_WITH_REL = `${ORDER_COLS}, customers (name, phone, phone2, governorate), order_offer_instances (offer_name, quantity)`;
-        for (let g = 0; g < idChunks.length; g += 4) {
-          const group = idChunks.slice(g, g + 4);
-          const parts = await Promise.all(group.map(async (chunk) => {
-            let q = supabase
-              .from('orders')
-              .select(SELECT_WITH_REL)
-              .in('id', chunk)
-              .order('created_at', { ascending: false });
-            if (startDate) q = q.gte('created_at', startDate);
-            if (endDate) q = q.lt('created_at', endDate);
-            const { data: ordsData, error: ordsErr } = await q;
-            if (ordsErr) throw ordsErr;
-            const ords = (ordsData || []) as any[];
-            if (ords.length === 0) return { formatted: [] as Order[], items: [] as any[] };
-            const orderIds = ords.map((o) => o.id);
-            const [itemsData] = await Promise.all([
-              fetchOrderItemsForOrderIds(orderIds),
-              loadLookups(ords, []),
-            ]);
-            await loadLookups([], itemsData);
-            const byOrder = groupOrderItemsByOrderId(orderIds, itemsData);
-            return { formatted: formatBatch(ords, byOrder), items: itemsData };
-          }));
-          for (const part of parts) {
-            acc = acc.concat(part.formatted);
-            part.items.forEach((it: any) => { if (it.product_name) productNamesSet.add(it.product_name); });
-          }
+        const HEADER_CHUNK = 200;
+        const headers: { id: string; created_at: string }[] = [];
+        for (let i = 0; i < allIds.length; i += HEADER_CHUNK) {
+          const chunk = allIds.slice(i, i + HEADER_CHUNK);
+          let hq = supabase.from('orders').select('id, created_at').in('id', chunk);
+          if (startDate) hq = hq.gte('created_at', startDate);
+          if (endDate) hq = hq.lt('created_at', endDate);
+          const { data: headerRows, error: headerErr } = await hq;
+          if (headerErr) throw headerErr;
+          (headerRows || []).forEach((row: any) => headers.push({ id: String(row.id), created_at: row.created_at }));
         }
-        acc.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+        headers.sort((a, b) => {
+          const dt = new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+          if (dt !== 0) return dt;
+          return String(b.id).localeCompare(String(a.id));
+        });
+        const mobileProduct = typeof window !== 'undefined' && window.innerWidth < 768;
+        const PRODUCT_PAGE = mobileProduct ? 30 : 100;
+        const pageHeaders = headers.slice(0, PRODUCT_PAGE);
+        const leftoverIds = headers.slice(PRODUCT_PAGE).map((row) => row.id);
+        const SELECT_WITH_REL = `${ORDER_COLS}, customers (name, phone, phone2, governorate), order_offer_instances (offer_name, quantity)`;
+        let acc: Order[] = [];
+        if (pageHeaders.length > 0) {
+          const pageIds = pageHeaders.map((row) => row.id);
+          const { data: ordsData, error: ordsErr } = await supabase
+            .from('orders')
+            .select(SELECT_WITH_REL)
+            .in('id', pageIds);
+          if (ordsErr) throw ordsErr;
+          const ords = (ordsData || []) as any[];
+          ords.sort((a, b) => {
+            const dt = new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+            if (dt !== 0) return dt;
+            return String(b.id).localeCompare(String(a.id));
+          });
+          const orderIds = ords.map((o) => o.id);
+          const [itemsData] = await Promise.all([
+            fetchOrderItemsForOrderIds(orderIds),
+            loadLookups(ords, []),
+          ]);
+          await loadLookups([], itemsData);
+          itemsData.forEach((it: any) => { if (it.product_name) productNamesSet.add(it.product_name); });
+          acc = formatBatch(ords, groupOrderItemsByOrderId(orderIds, itemsData));
+        }
         if (seq !== requestSeq.current) return;
+        paginationRef.current = {
+          nextPage: 1,
+          startDate,
+          endDate,
+          pageSize: PRODUCT_PAGE,
+          mode: "product",
+          leftoverIds,
+        };
         setOrders(applyStatusOverrides(acc));
-        setHasMorePages(false);
+        setHasMorePages(leftoverIds.length > 0);
         setLoading(false);
         return;
       }
@@ -1214,9 +1235,13 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         const orParts = aliases.map((a) => `moderator.ilike.%${a}%`);
         if (creatorIds.length > 0) orParts.push(`created_by.in.(${creatorIds.join(',')})`);
         const selectWithRel = `${ORDER_COLS}, customers (name, phone, phone2, governorate), order_offer_instances (offer_name, quantity)`;
-        const loaded = await loadMatchingOrdersWithItems({
+        const mobileMod = typeof window !== 'undefined' && window.innerWidth < 768;
+        const MOD_PAGE = mobileMod ? 30 : 100;
+        const loaded = await loadOrderPageWithItems({
           isStale: () => seq !== requestSeq.current,
           fetchItems: fetchOrderItemsForOrderIds,
+          pageSize: MOD_PAGE,
+          from: 0,
           fetchOrderPage: async ({ from, to }) => {
             let q = supabase
               .from('orders')
@@ -1238,9 +1263,17 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         const byOrder = loaded.itemsByOrderId;
         items.forEach((it: any) => { if (it.product_name) productNamesSet.add(it.product_name); });
         if (seq !== requestSeq.current) return;
+        paginationRef.current = {
+          nextPage: 1,
+          startDate,
+          endDate,
+          pageSize: MOD_PAGE,
+          mode: "moderator",
+          moderatorOr: orParts.join(','),
+        };
         setOrders(applyStatusOverrides(formatBatch(ords, byOrder)));
         setAvailableProducts(Array.from(productNamesSet).sort((a, b) => a.localeCompare(b, 'ar')));
-        setHasMorePages(false);
+        setHasMorePages(loaded.hasMore);
         setLoading(false);
         return;
       }
@@ -1296,6 +1329,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         startDate,
         endDate,
         pageSize: ORDERS_PAGE,
+        mode: "date",
       };
       const morePossible = firstBatch.length === ORDERS_PAGE;
       setHasMorePages(morePossible);
@@ -1323,14 +1357,9 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     if (loadingMore || !hasMorePages) return;
     const epoch = requestSeq.current;
     setLoadingMore(true);
-    let stillHasMore = true;
     try {
-      while (stillHasMore) {
-      if (epoch !== requestSeq.current) {
-        stillHasMore = false;
-        break;
-      }
-      const { nextPage, startDate, endDate, pageSize } = paginationRef.current;
+      if (epoch !== requestSeq.current) return;
+      const { nextPage, startDate, endDate, pageSize, mode, leftoverIds, moderatorOr } = paginationRef.current;
       const ORDER_COLS = [
         'id','order_number','customer_id','status','payment_method','payment_status',
         'collection_status','subtotal','discount','delivery_fee','total','notes',
@@ -1340,21 +1369,45 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         'collection_method','courier_cash_due','collection_updated_at',
         'vodafone_cash_amount','instapay_amount','free_amount','shipping_bill_no',
       ].join(',');
-      let q = supabase
-        .from('orders')
-        .select(`${ORDER_COLS}, customers (name, phone, phone2, governorate), order_offer_instances (offer_name, quantity)`)
-        .order('created_at', { ascending: false })
-        .order('id', { ascending: false })
-        .range(nextPage * pageSize, (nextPage + 1) * pageSize - 1);
-      if (startDate) q = q.gte('created_at', startDate);
-      if (endDate) q = q.lt('created_at', endDate);
-      const { data, error } = await q;
-      if (error) throw error;
-      const ords = (data || []) as any[];
+      const selectWithRel = `${ORDER_COLS}, customers (name, phone, phone2, governorate), order_offer_instances (offer_name, quantity)`;
+      let ords: any[] = [];
+      if (mode === "product") {
+        const pageIds = (leftoverIds || []).slice(0, pageSize);
+        if (pageIds.length === 0) {
+          setHasMorePages(false);
+          return;
+        }
+        const { data, error } = await supabase.from('orders').select(selectWithRel).in('id', pageIds);
+        if (error) throw error;
+        ords = ((data || []) as any[]).slice().sort((a, b) => {
+          const dt = new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+          if (dt !== 0) return dt;
+          return String(b.id).localeCompare(String(a.id));
+        });
+        paginationRef.current.leftoverIds = (leftoverIds || []).slice(pageSize);
+      } else {
+        let q = supabase
+          .from('orders')
+          .select(selectWithRel)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(nextPage * pageSize, (nextPage + 1) * pageSize - 1);
+        if (mode === "moderator") {
+          if (!moderatorOr) {
+            setHasMorePages(false);
+            return;
+          }
+          q = q.or(moderatorOr);
+        }
+        if (startDate) q = q.gte('created_at', startDate);
+        if (endDate) q = q.lt('created_at', endDate);
+        const { data, error } = await q;
+        if (error) throw error;
+        ords = (data || []) as any[];
+      }
       if (ords.length === 0) {
         setHasMorePages(false);
-        stillHasMore = false;
-        break;
+        return;
       }
       const ids = ords.map((o) => o.id);
       const newWarehouses = Array.from(new Set(ords.map((o: any) => o.source_warehouse_id).filter(Boolean)));
@@ -1436,16 +1489,13 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         collection_updated_at: o.collection_updated_at,
         shipping_bill_no: o.shipping_bill_no,
       }));
-      if (epoch !== requestSeq.current) {
-        stillHasMore = false;
-        break;
-      }
+      if (epoch !== requestSeq.current) return;
       setOrders((prev) => [...prev, ...appended]);
-      paginationRef.current.nextPage = nextPage + 1;
-      if (ords.length < pageSize) {
-        setHasMorePages(false);
-        stillHasMore = false;
-      }
+      if (mode === "product") {
+        setHasMorePages((paginationRef.current.leftoverIds || []).length > 0);
+      } else {
+        paginationRef.current.nextPage = nextPage + 1;
+        setHasMorePages(ords.length === pageSize);
       }
     } catch (e) {
       console.error('loadMoreOrders error', e);
@@ -1815,13 +1865,15 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     (async () => {
       try {
         const cutoff = cairoYearStartUTC(2026).toISOString();
+        // Planned counts use the planner estimate (cheap) instead of an exact
+        // full-table COUNT. Year tabs may be off by a small amount vs exact.
         const [allRes, y2026Res, preRes] = await withTimeout(
           Promise.all([
-            supabase.from('orders').select('id', { count: 'exact', head: true }),
-            supabase.from('orders').select('id', { count: 'exact', head: true }).gte('created_at', cutoff),
-            supabase.from('orders').select('id', { count: 'exact', head: true }).lt('created_at', cutoff),
+            supabase.from('orders').select('id', { count: 'planned', head: true }),
+            supabase.from('orders').select('id', { count: 'planned', head: true }).gte('created_at', cutoff),
+            supabase.from('orders').select('id', { count: 'planned', head: true }).lt('created_at', cutoff),
           ]),
-          12_000,
+          4_000,
           'order-year-counts',
         );
         if (cancelled) return;
