@@ -118,3 +118,27 @@ export function loadMatchingOrdersFromPages<T extends { id: string }>(
     maxPages: options?.maxPages,
   });
 }
+
+export async function loadOrderPageWithItems<T extends { id: string }>(args: {
+  fetchOrderPage: FetchOrderPage<T>;
+  fetchItems: (orderIds: readonly string[]) => Promise<OrderItemListRow[]>;
+  isStale?: () => boolean;
+  pageSize?: number;
+  from?: number;
+}): Promise<{ orders: T[]; itemsByOrderId: Record<string, OrderItemListRow[]>; hasMore: boolean } | StaleOrderFetch> {
+  const pageSize = clampInt(args.pageSize, MATCHING_ORDER_PAGE_SIZE, 1, 1000);
+  const from = Math.max(0, Math.floor(args.from ?? 0));
+  const to = from + pageSize - 1;
+  if (args.isStale?.()) return STALE_ORDER_FETCH;
+  const { data, error } = await args.fetchOrderPage({ from, to });
+  if (error) throw new Error(error.message || "Failed to load orders");
+  const orders = data ?? [];
+  if (args.isStale?.()) return STALE_ORDER_FETCH;
+  const items = orders.length === 0 ? [] : await args.fetchItems(orders.map((order) => order.id));
+  if (args.isStale?.()) return STALE_ORDER_FETCH;
+  return {
+    orders,
+    itemsByOrderId: groupOrderItemsByOrderId(orders.map((order) => order.id), items),
+    hasMore: orders.length === pageSize,
+  };
+}
