@@ -83,6 +83,21 @@ export const MODERATORS: ModeratorConfig[] = [
     gradient: "from-chart-5 to-chart-5/70",
     iconBg: "bg-chart-5",
   },
+  {
+    // TODO(م. عمرو): تاريخ البداية والمرتب الأساسي والتارجت لسه مش معتمدين.
+    // startDate أدناه سقف مؤقت فقط عشان ما تتتحسبش في شهور قبل ديسمبر 2026؛ غيّره لتاريخ البداية الرسمي لما يتحدد.
+    // baseSalary = DEFAULT_BASE_SALARY (2500) placeholder يتبع الأساسي العام القابل للتعديل — مش مرتب معتمد.
+    // التارجت: ما اتسجلش في sales_targets ولا هنا إلى أن يحدد م. عمرو الرقم.
+    slug: "eman",
+    displayName: "إيمان",
+    canonicalModerator: "إيمان",
+    payrollKey: "إيمان",
+    startDate: "2026-12-01", // TODO: official start date pending Amr
+    baseSalary: 2500, // TODO: official base salary pending Amr (shared default placeholder)
+    aliases: ["إيمان", "ايمان"],
+    gradient: "from-chart-1 to-chart-1/70",
+    iconBg: "bg-chart-1",
+  },
 ];
 
 // هل المسوقة كانت على رأس العمل خلال شهر معيّن؟ (month = 1..12)
