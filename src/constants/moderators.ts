@@ -83,6 +83,19 @@ export const MODERATORS: ModeratorConfig[] = [
     gradient: "from-chart-5 to-chart-5/70",
     iconBg: "bg-chart-5",
   },
+  {
+    // من سجل الموظفين (hr_employees، 2026-12-01): البداية 2026-12-01، الأساسي 2500 (نفس DEFAULT_BASE_SALARY، يتبع الإعداد العام).
+    // لا صف في sales_targets لديسمبر 2026 — التارجت الشهري مش متسجل، ومش هنخترع رقم هنا.
+    slug: "eman",
+    displayName: "إيمان",
+    canonicalModerator: "إيمان",
+    payrollKey: "إيمان",
+    startDate: "2026-12-01",
+    baseSalary: 2500,
+    aliases: ["إيمان", "ايمان"],
+    gradient: "from-chart-1 to-chart-1/70",
+    iconBg: "bg-chart-1",
+  },
 ];
 
 // هل المسوقة كانت على رأس العمل خلال شهر معيّن؟ (month = 1..12)
