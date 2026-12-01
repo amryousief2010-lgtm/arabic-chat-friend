@@ -9,7 +9,10 @@ import {
   canRecordOfferInstances,
   customerPayable,
   deliveryFeeForItemEdit,
+  formatOfferTotalsLine,
   includedShippingFromBoxes,
+  orderHasOffer,
+  persistedOfferDeliveryFee,
   instancesAfterAddingBox,
   instancesAfterRemovingOne,
   instancesAfterSwap,
@@ -185,6 +188,42 @@ describe("add, remove, and swap a box on an existing order", () => {
         remainingBoxes: [box1500(1)],
       }),
     ).toBe(50);
+  });
+
+  it("never persists a zero fee while remaining boxes still include shipping", () => {
+    expect(persistedOfferDeliveryFee(0, 120)).toBe(120);
+    expect(persistedOfferDeliveryFee(50, 120)).toBe(50);
+    expect(persistedOfferDeliveryFee(0, 0)).toBe(0);
+
+    expect(
+      deliveryFeeForItemEdit({
+        shippingTouched: true,
+        typedFee: 0,
+        previousFee: 120,
+        previousOfferNames: [BOX_1500],
+        nextOfferNames: [BOX_1500],
+        remainingBoxes: [box1500(1)],
+      }),
+    ).toBe(120);
+
+    // Swapped contents, header was left at 0 (the 1010-card bug): restore 120.
+    expect(
+      deliveryFeeForItemEdit({
+        shippingTouched: false,
+        typedFee: 0,
+        previousFee: 0,
+        previousOfferNames: [BOX_1500],
+        nextOfferNames: [BOX_1500],
+        remainingBoxes: [box1500(1)],
+      }),
+    ).toBe(120);
+  });
+
+  it("formats the offer breakdown with Latin numerals", () => {
+    expect(formatOfferTotalsLine(1010, 120)).toBe("1,010 منتجات + 120 شحن");
+    expect(formatOfferTotalsLine(960, 120)).toBe("960 منتجات + 120 شحن");
+    expect(orderHasOffer({ offer_instances: [{ offer_name: "بوكس التوفير 1080" }] })).toBe(true);
+    expect(orderHasOffer({ items: [{ offer_name: null }] })).toBe(false);
   });
 });
 
