@@ -12,7 +12,7 @@ import {
   moderatorKeysForMonth,
 } from "../../constants/moderators";
 
-describe("إيمان as a payroll moderator (placeholders pending Amr)", () => {
+describe("إيمان as a payroll moderator (HR start 2026-12-01, base 2500)", () => {
   const eman = () => MODERATORS.find((m) => m.slug === "eman")!;
 
   it("is in MODERATORS, not EXTRA_MARKETERS, and is found by both spellings", () => {
@@ -30,7 +30,7 @@ describe("إيمان as a payroll moderator (placeholders pending Amr)", () => {
     expect(displayModeratorName("إيمان")).toBe("إيمان");
   });
 
-  it("uses the shared default salary placeholder and is not back-filled before Dec 2026", () => {
+  it("uses the shared default base salary from HR and is not back-filled before Dec 2026", () => {
     expect(eman().baseSalary).toBe(DEFAULT_BASE_SALARY);
     expect(baseSalaryForKey("إيمان", 2800)).toBe(2800);
     expect(moderatorKeysForMonth(2026, 11)).not.toContain("إيمان");
