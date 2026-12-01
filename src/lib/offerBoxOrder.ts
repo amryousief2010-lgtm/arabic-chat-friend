@@ -178,9 +178,36 @@ export function liveOfferNames(
 }
 
 /**
- * Price edits and «بدون عرض» keep the header fee.
+ * Persist the shipping that belongs on an offer order.
+ * A positive typed fee (manual adjustment) is kept.
+ * A zero or empty fee is never saved when the boxes still include shipping.
+ */
+export function persistedOfferDeliveryFee(typedFee: number, includedShipping: number): number {
+  const typed = finite(Number(typedFee));
+  const included = finite(Number(includedShipping));
+  if (included > 0 && !(typed > 0)) return included;
+  return typed;
+}
+
+export function formatOfferTotalsLine(subtotal: number, deliveryFee: number): string {
+  const products = Number(subtotal || 0).toLocaleString("en-US");
+  const shipping = Number(deliveryFee || 0).toLocaleString("en-US");
+  return `${products} منتجات + ${shipping} شحن`;
+}
+
+export function orderHasOffer(order: {
+  offer_instances?: Array<{ offer_name?: string | null }>;
+  items?: Array<{ offer_name?: string | null }>;
+}): boolean {
+  if ((order.offer_instances || []).some((row) => String(row.offer_name || "").trim())) return true;
+  return (order.items || []).some((row) => String(row.offer_name || "").trim());
+}
+
+/**
+ * Price edits and «بدون عرض» keep a positive header fee.
  * A box name that disappeared is repriced from the boxes still on the order.
- * A typed shipping value replaces that fee.
+ * A typed positive shipping value replaces that fee.
+ * A typed or stored 0 is restored from remaining box shipping when it is > 0.
  */
 export function deliveryFeeForItemEdit(args: {
   shippingTouched: boolean;
@@ -191,12 +218,14 @@ export function deliveryFeeForItemEdit(args: {
   nextOfferNames: string[];
   remainingBoxes: OfferBoxCount[];
 }): number {
-  if (args.shippingTouched) return finite(Number(args.typedFee));
+  const included = includedShippingFromBoxes(args.remainingBoxes);
+  if (args.shippingTouched) return persistedOfferDeliveryFee(args.typedFee, included);
   const prev = new Set(args.previousOfferNames.map((name) => name.trim()).filter(Boolean));
   const next = new Set(args.nextOfferNames.map((name) => name.trim()).filter(Boolean));
   const disappeared = [...prev].some((name) => !next.has(name));
-  if (disappeared) return Math.max(0, includedShippingFromBoxes(args.remainingBoxes));
-  return resolveOrderShipping(args.previousFee, args.legacyLineShipping ?? 0, false);
+  if (disappeared) return Math.max(0, included);
+  const kept = resolveOrderShipping(args.previousFee, args.legacyLineShipping ?? 0, false);
+  return persistedOfferDeliveryFee(kept, included);
 }
 
 export function buildOfferInstanceRows(

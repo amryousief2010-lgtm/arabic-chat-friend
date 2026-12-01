@@ -337,9 +337,8 @@ const EditOrderItemsDialog = ({ open, onOpenChange, orderId, initialItems, initi
       const safeHeader = Number.isFinite(headerFee) ? headerFee : 0;
       const previousNames = liveOfferNames(initialItems);
       const nextNames = liveOfferNames(items);
-      const disappeared = previousNames.some((name) => !nextNames.includes(name));
       let remainingBoxes: Array<{ name: string; quantity: number; shipping_cost: number | null }> = [];
-      if (!deliveryFeeTouched && disappeared) {
+      if (nextNames.length > 0) {
         const { data: inst, error: instErr } = await supabase
           .from("order_offer_instances")
           .select("offer_name, quantity")
@@ -638,7 +637,7 @@ const EditOrderItemsDialog = ({ open, onOpenChange, orderId, initialItems, initi
           <div className="pt-2 border-t space-y-3">
             {hasOfferItems && (
               <div className="rounded-md border border-amber-300 bg-amber-50 text-amber-900 text-xs p-2">
-                الشحن داخل سعر البوكس ويُحسب من البوكسات الموجودة. حذف بوكس يعيد حساب الشحن. تغيير الكمية داخل البوكس أو إضافة منتج «بدون عرض» لا يضيف شحنًا. خانة الشحن تظل قابلة للتعديل اليدوي.
+                الشحن داخل سعر البوكس ويُحسب من البوكسات الموجودة. حذف بوكس يعيد حساب الشحن. تغيير الكمية داخل البوكس أو إضافة منتج «بدون عرض» لا يضيف شحنًا. يمكن تعديل قيمة الشحن طالما بقيت أكبر من صفر، ولا تُمسَح شحن البوكس.
               </div>
             )}
 
@@ -667,11 +666,22 @@ const EditOrderItemsDialog = ({ open, onOpenChange, orderId, initialItems, initi
               <label className="text-muted-foreground whitespace-nowrap">الشحن</label>
               <Input
                 type="number"
-                min={0}
+                min={hasOfferItems && (Number(initialDeliveryFee) > 0 || Number(deliveryFee) > 0) ? 0.01 : 0}
                 value={Number(deliveryFee) === 0 ? "" : deliveryFee}
                 onChange={(e) => {
+                  const raw = e.target.value;
+                  const included = Number(initialDeliveryFee) > 0 ? Number(initialDeliveryFee) : 0;
+                  if (raw === "" || !(Number(raw) > 0)) {
+                    if (hasOfferItems && included > 0) {
+                      setDeliveryFee(included);
+                      return;
+                    }
+                    setDeliveryFeeTouched(true);
+                    setDeliveryFee(0);
+                    return;
+                  }
                   setDeliveryFeeTouched(true);
-                  setDeliveryFee(e.target.value === "" ? 0 : Number(e.target.value) || 0);
+                  setDeliveryFee(Number(raw));
                 }}
                 className="max-w-[160px] text-end"
                 placeholder="0"

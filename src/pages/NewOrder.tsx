@@ -42,7 +42,7 @@ import {
 } from '@/components/ui/table';
 import { supabase } from '@/integrations/supabase/client';
 import { mergeOrderItemRows } from '@/lib/mergeOrderItemRows';
-import { buildOfferInstanceRows } from '@/lib/offerBoxOrder';
+import { buildOfferInstanceRows, persistedOfferDeliveryFee } from '@/lib/offerBoxOrder';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import { 
@@ -1093,14 +1093,22 @@ const NewOrder = () => {
   // بعد أي تعديل يدوي تبقى القيمة كما هي ولا تُصفَّر عند تغيير مكان الاستلام
   // أو شركة الشحن أو أي اختيار آخر.
   useEffect(() => {
+    if (hasOfferInCart && offerShippingTotal > 0 && !(Number(deliveryFee) > 0)) {
+      setDeliveryFee(offerShippingTotal);
+      return;
+    }
     if (hasOfferInCart && !deliveryFeeTouched) {
       setDeliveryFee(offerShippingTotal);
     }
-  }, [hasOfferInCart, offerShippingTotal, deliveryFeeTouched]);
+  }, [hasOfferInCart, offerShippingTotal, deliveryFeeTouched, deliveryFee]);
 
   // For offer orders, the offer's bundled shipping stays inside the total.
+  // A zero fee is never kept when the boxes still include shipping (including pickup).
   // For regular orders, shipping is tracked separately and not added to the total.
-  const total = subtotal - discount + Number(extraCharge || 0) + (hasOfferInCart ? Number(deliveryFee || 0) : 0);
+  const offerDeliveryFee = hasOfferInCart
+    ? persistedOfferDeliveryFee(Number(deliveryFee || 0), offerShippingTotal)
+    : 0;
+  const total = subtotal - discount + Number(extraCharge || 0) + offerDeliveryFee;
 
   const handleAddCustomer = async () => {
     const normalizedPhone = normalizePhone(newCustomerPhone);
@@ -1390,7 +1398,7 @@ const NewOrder = () => {
           payment_method: paymentMethod,
           subtotal,
           discount,
-          delivery_fee: hasOfferInCart ? deliveryFee : 0,
+          delivery_fee: offerDeliveryFee,
           total,
           notes: notes.trim() || null,
           delivery_address: deliveryAddress.trim() || selectedCustomer.address,
@@ -2552,23 +2560,27 @@ const NewOrder = () => {
                           <div className="flex gap-2">
                             <Input
                               type="number"
-                              placeholder="0"
+                              placeholder={offerShippingTotal > 0 ? String(offerShippingTotal) : "0"}
+                              min={offerShippingTotal > 0 ? 0.01 : 0}
                               value={Number(deliveryFee) === 0 ? "" : deliveryFee}
-                              onChange={(e) => { setDeliveryFeeTouched(true); setDeliveryFee(e.target.value === "" ? 0 : Number(e.target.value)); }}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                if (raw === "" || !(Number(raw) > 0)) {
+                                  if (offerShippingTotal > 0) {
+                                    setDeliveryFee(offerShippingTotal);
+                                    return;
+                                  }
+                                  setDeliveryFeeTouched(true);
+                                  setDeliveryFee(0);
+                                  return;
+                                }
+                                setDeliveryFeeTouched(true);
+                                setDeliveryFee(Number(raw));
+                              }}
                             />
-
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              title="مسح رسوم الشحن"
-                              onClick={() => { setDeliveryFeeTouched(true); setDeliveryFee(0); }}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
                           </div>
                           <p className="text-xs text-muted-foreground">
-                            العرض يشمل رسوم الشحن — يمكنك تعديل الرسوم يدويًا إن لزم الأمر.
+                            العرض يشمل رسوم الشحن، ولا تُمسَح حتى لو كان الطلب استلامًا. يمكن تعديل القيمة طالما بقيت أكبر من صفر.
                           </p>
                         </div>
                       )}
@@ -3049,7 +3061,7 @@ const NewOrder = () => {
                       moderator: moderatorName,
                       note: notes.trim() || null,
                       discount: Number(discount) || 0,
-                      delivery_fee: hasOfferInCart ? (Number(deliveryFee) || 0) : 0,
+                      delivery_fee: offerDeliveryFee,
                       extra_charge: Number(extraCharge) || 0,
                       extra_charge_reason: extraChargeReason.trim() || null,
                       source_warehouse_id: (fulfillmentKey.endsWith('_agouza') ? agouzaWh?.id : mainWh?.id) || null,

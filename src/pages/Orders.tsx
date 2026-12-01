@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { summarizeOrderItems } from "@/lib/orderItemSummary";
+import { formatOfferTotalsLine, orderHasOffer } from "@/lib/offerBoxOrder";
 import ModeratorQuickAccessCards from "@/components/sales/ModeratorQuickAccessCards";
 import ModeratorsAggregateSummary from "@/components/sales/ModeratorsAggregateSummary";
 import DashboardLayout from "@/components/layout/DashboardLayout";
@@ -2991,8 +2992,15 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                           {getStatusIcon(order.status)}
                           {statusLabels[order.status]}
                         </Badge>
-                        <span className="font-bold text-primary text-sm sm:text-base whitespace-nowrap">
-                          {order.total.toLocaleString()} ج.م
+                        <span className="flex flex-col items-end shrink-0">
+                          <span className="font-bold text-primary text-sm sm:text-base whitespace-nowrap">
+                            {order.total.toLocaleString("en-US")} ج.م
+                          </span>
+                          {orderHasOffer(order) && (
+                            <span className="text-[10px] text-muted-foreground whitespace-nowrap" dir="rtl">
+                              {formatOfferTotalsLine(order.subtotal, order.delivery_fee)}
+                            </span>
+                          )}
                         </span>
                       </div>
                     </div>
@@ -3573,7 +3581,16 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                         );
                       })()}
                     </TableCell>
-                    <TableCell className="font-bold">{order.total.toLocaleString()} ج.م</TableCell>
+                    <TableCell className="font-bold">
+                      <div className="flex flex-col items-end text-right">
+                        <span>{order.total.toLocaleString("en-US")} ج.م</span>
+                        {orderHasOffer(order) && (
+                          <span className="text-[10px] font-normal text-muted-foreground whitespace-nowrap" dir="rtl">
+                            {formatOfferTotalsLine(order.subtotal, order.delivery_fee)}
+                          </span>
+                        )}
+                      </div>
+                    </TableCell>
                     <TableCell>
                       <Badge variant="outline">
                         {paymentLabels[order.payment_method] || order.payment_method}
