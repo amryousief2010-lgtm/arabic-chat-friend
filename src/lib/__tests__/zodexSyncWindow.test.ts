@@ -8,6 +8,7 @@ import {
   shouldRunWeeklyFullReview,
   resolveScheduledMode,
   OVERLAP_HOURS,
+  BOOTSTRAP_DAYS,
   mapBalanceCells,
   phonesMatchLoose,
   looksLikeEgyptianMobile,
@@ -35,11 +36,26 @@ describe("resolveWindow", () => {
     expect(OVERLAP_HOURS).toBe(48);
   });
 
-  it("falls back to a full review on the first run", () => {
+  it("first scheduled run bootstraps a 7-day window (30 days never completes)", () => {
     const w = resolveWindow({ mode: "quick", lastSuccessAt: null, cycleStart: CYCLE });
     expect(w.mode).toBe("full");
     expect(w.first_run).toBe(true);
-    expect(w.from).toBe("2026-08-16T22:00:00.000Z"); // 30 days
+    expect(w.from).toBe("2026-09-08T22:00:00.000Z"); // BOOTSTRAP_DAYS = 7
+    expect(BOOTSTRAP_DAYS).toBe(7);
+  });
+
+  it("a manual full review without state still defaults to 30 days", () => {
+    const w = resolveWindow({ mode: "full", lastSuccessAt: null, cycleStart: CYCLE });
+    expect(w.first_run).toBe(true);
+    expect(w.from).toBe("2026-08-16T22:00:00.000Z");
+  });
+
+  it("after the bootstrap completes the quick window is last success minus 48h", () => {
+    const boot = resolveWindow({ mode: "quick", lastSuccessAt: null, cycleStart: CYCLE });
+    const next = resolveWindow({ mode: "quick", lastSuccessAt: boot.to, cycleStart: "2026-09-15T22:05:00.000Z" });
+    expect(next.mode).toBe("quick");
+    expect(next.first_run).toBe(false);
+    expect(next.from).toBe("2026-09-13T22:00:00.000Z");
   });
 
   it("full review honours the user-chosen period", () => {
