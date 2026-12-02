@@ -3,6 +3,11 @@ import { AI_REPORTS_PATH, AI_REPORTS_ROLES } from "@/config/aiReports";
 import { WEBSITE_ORDERS_PATH, WEBSITE_ORDERS_ROLES } from "@/config/websiteOrders";
 import { B2B_QUOTES_PATH, B2B_QUOTES_VIEW_ROLES } from "@/config/b2bQuotes";
 import { WEBSITE_PRODUCTS_PATH, WEBSITE_PRODUCTS_ROLES } from "@/config/websiteProducts";
+import {
+  COSTS_AND_MARGINS_PATH,
+  COSTS_AND_MARGINS_ROLES,
+  type CostsAndMarginsTabId,
+} from "@/config/costsAndMargins";
 import { Routes, Route, useLocation, Navigate } from "react-router-dom";
 import { AnimatePresence } from "framer-motion";
 import ProtectedRoute from "@/components/ProtectedRoute";
@@ -54,9 +59,7 @@ const ChatAdSpend = lazy(() => import("@/pages/ChatAdSpend"));
 const ChatCalls = lazy(() => import("@/pages/ChatCalls"));
 const AiReports = lazy(() => import("@/pages/AiReports"));
 const Products = lazy(() => import("@/pages/Products"));
-const ProductCosts = lazy(() => import("@/pages/ProductCosts"));
-const BoxCosts = lazy(() => import("@/pages/BoxCosts"));
-const MeatCostVariance = lazy(() => import("@/pages/MeatCostVariance"));
+const CostsAndMargins = lazy(() => import("@/pages/CostsAndMargins"));
 
 const OrderStatusAudit = lazy(() => import("@/pages/OrderStatusAudit"));
 const SendMessage = lazy(() => import("@/pages/SendMessage"));
@@ -278,6 +281,18 @@ const SocialMediaExpenses = lazy(() => import("@/pages/social-media/SocialMediaE
 const RedirectWithQuery = ({ to }: { to: string }) => {
   const location = useLocation();
   return <Navigate to={{ pathname: to, search: location.search, hash: location.hash }} replace />;
+};
+
+const RedirectToCostsTab = ({ tab }: { tab: CostsAndMarginsTabId }) => {
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  params.set("tab", tab);
+  return (
+    <Navigate
+      to={{ pathname: COSTS_AND_MARGINS_PATH, search: `?${params.toString()}`, hash: location.hash }}
+      replace
+    />
+  );
 };
 
 const RouteFallback = () => (
@@ -868,19 +883,24 @@ const AnimatedRoutes = () => {
               <PageTransition><OrderHalfKgReport /></PageTransition>
             </ProtectedRoute>
           } />
+          <Route path={COSTS_AND_MARGINS_PATH} element={
+            <ProtectedRoute allowedRoles={COSTS_AND_MARGINS_ROLES}>
+              <PageTransition><CostsAndMargins /></PageTransition>
+            </ProtectedRoute>
+          } />
           <Route path="/product-costs" element={
-            <ProtectedRoute allowedRoles={['general_manager', 'executive_manager', 'accountant', 'financial_manager']}>
-              <PageTransition><ProductCosts /></PageTransition>
+            <ProtectedRoute allowedRoles={COSTS_AND_MARGINS_ROLES}>
+              <RedirectToCostsTab tab="products" />
             </ProtectedRoute>
           } />
           <Route path="/box-costs" element={
-            <ProtectedRoute allowedRoles={['general_manager', 'executive_manager', 'accountant', 'financial_manager', 'sales_manager', 'marketing_sales_manager', 'meat_factory_manager']}>
-              <PageTransition><BoxCosts /></PageTransition>
+            <ProtectedRoute allowedRoles={COSTS_AND_MARGINS_ROLES}>
+              <RedirectToCostsTab tab="boxes" />
             </ProtectedRoute>
           } />
           <Route path="/meat-cost-variance" element={
-            <ProtectedRoute allowedRoles={['general_manager', 'executive_manager', 'accountant', 'financial_manager', 'meat_factory_manager']}>
-              <PageTransition><MeatCostVariance /></PageTransition>
+            <ProtectedRoute allowedRoles={COSTS_AND_MARGINS_ROLES}>
+              <RedirectToCostsTab tab="variance" />
             </ProtectedRoute>
           } />
 

@@ -393,7 +393,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: "meat_cost_variance", rpc: "ai_tool_meat_cost_variance", roles: MGR,
-    source: { label: "فرق تكلفة اللحوم", path: "/meat-cost-variance" }, topic: "فرق تكلفة اللحوم",
+    source: { label: "فرق تكلفة اللحوم", path: "/costs-and-margins?tab=variance" }, topic: "فرق تكلفة اللحوم",
     description: "فرق التكلفة الفعلية لمنتجات اللحوم عن سعر التكلفة المسجّل، وأكبر الفروق.",
     params: {}, required: [], args: () => ({}),
   },

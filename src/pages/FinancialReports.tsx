@@ -18,6 +18,7 @@ import {
   toCairoDateString,
 } from "@/lib/cairoDate";
 import { applySalesNetFilter, SALES_NET_LABEL_AR } from "@/lib/orderSalesFilters";
+import { costsAndMarginsHref } from "@/config/costsAndMargins";
 
 interface OrderRow {
   id: string;
@@ -185,7 +186,7 @@ const FinancialReports = () => {
           </SelectContent>
         </Select>
         <Button asChild variant="outline" className="gap-2">
-          <Link to="/product-costs">
+          <Link to={costsAndMarginsHref("products")}>
             <Calculator className="w-4 h-4" />
             صفحة تكاليف المنتجات وهامش الربح
             <ArrowLeft className="w-4 h-4" />

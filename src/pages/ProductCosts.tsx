@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, type ReactNode } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import DashboardLayout from "@/components/layout/DashboardLayout";
@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Calculator, Save, Search, TrendingUp, Package, Info, ExternalLink } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { costsAndMarginsHref } from "@/config/costsAndMargins";
 
 interface ProductCost {
   id: string;
@@ -22,7 +23,7 @@ interface ProductCost {
   cost_price: number | null;
 }
 
-const ProductCosts = () => {
+const ProductCosts = ({ embedded = false }: { embedded?: boolean }) => {
   const { role } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -36,6 +37,8 @@ const ProductCosts = () => {
     role === "general_manager" ||
     role === "executive_manager" ||
     role === "financial_manager";
+
+  const wrap = (node: ReactNode) => (embedded ? <>{node}</> : <DashboardLayout>{node}</DashboardLayout>);
 
   const { data: products = [], isLoading } = useQuery({
     queryKey: ["products-costs"],
@@ -175,20 +178,20 @@ const ProductCosts = () => {
   }, [products]);
 
   if (!canEdit) {
-    return (
-      <DashboardLayout>
+    return wrap(
+      <>
         <Header title="تكاليف المنتجات" subtitle="غير مصرح" />
         <Card className="glass-card">
           <CardContent className="py-10 text-center text-muted-foreground">
             هذه الصفحة متاحة للمحاسب والإدارة فقط.
           </CardContent>
         </Card>
-      </DashboardLayout>
+      </>
     );
   }
 
-  return (
-    <DashboardLayout>
+  return wrap(
+    <>
       <Header
         title="تكاليف المنتجات وهامش الربح"
         subtitle="تسجيل التكلفة الفعلية فقط — سعر البيع يُعدَّل من صفحة المنتجات"
@@ -310,7 +313,7 @@ const ProductCosts = () => {
                         {fromInvoices ? (
                           <div>
                             <Link
-                              to={`/meat-cost-variance?product=${encodeURIComponent(p.name)}`}
+                              to={costsAndMarginsHref("variance", { product: p.name })}
                               className="inline-flex items-center gap-1"
                             >
                               <Badge className="text-xs cursor-pointer hover:opacity-80">
@@ -391,7 +394,7 @@ const ProductCosts = () => {
           )}
         </CardContent>
       </Card>
-    </DashboardLayout>
+    </>
   );
 };
 
