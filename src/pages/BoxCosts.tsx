@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import DashboardLayout from "@/components/layout/DashboardLayout";
@@ -47,7 +47,8 @@ type LineRow = {
 const n = (v: unknown) => Number(v ?? 0);
 const money = (v: unknown) => n(v).toLocaleString("ar-EG", { maximumFractionDigits: 2 }) + " ج";
 
-export default function BoxCosts() {
+export default function BoxCosts({ embedded = false }: { embedded?: boolean }) {
+  const wrap = (node: ReactNode) => (embedded ? <>{node}</> : <DashboardLayout>{node}</DashboardLayout>);
   const [search, setSearch] = useState("");
   const [onlyLow, setOnlyLow] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -94,8 +95,8 @@ export default function BoxCosts() {
     };
   }, [boxes]);
 
-  return (
-    <DashboardLayout>
+  return wrap(
+    <>
       <Header
         title="تكلفة وربح البوكسات"
         subtitle="التكلفة محسوبة من فواتير تصنيع مصنع اللحوم المعتمدة (خامات + توابل + تغليف + مصاريف)"
@@ -240,6 +241,6 @@ export default function BoxCosts() {
           )}
         </CardContent>
       </Card>
-    </DashboardLayout>
+    </>
   );
 }

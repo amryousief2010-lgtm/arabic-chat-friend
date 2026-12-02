@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -38,7 +38,8 @@ type Row = {
 const n = (v: unknown) => Number(v ?? 0);
 const money = (v: unknown) => n(v).toLocaleString("ar-EG", { maximumFractionDigits: 2 }) + " ج";
 
-export default function MeatCostVariance() {
+export default function MeatCostVariance({ embedded = false }: { embedded?: boolean }) {
+  const wrap = (node: ReactNode) => (embedded ? <>{node}</> : <DashboardLayout>{node}</DashboardLayout>);
   const [params] = useSearchParams();
   const [search, setSearch] = useState(params.get("product") ?? "");
   const [invoicesFor, setInvoicesFor] = useState<string | null>(null);
@@ -87,8 +88,8 @@ export default function MeatCostVariance() {
     };
   }, [rows]);
 
-  return (
-    <DashboardLayout>
+  return wrap(
+    <>
       <Header
         title="فروقات تكلفة الصنف التام"
         subtitle="مقارنة متوسط تكلفة المنتج التام المسجّل بالتكلفة الفعلية من فواتير التصنيع المعتمدة"
@@ -233,8 +234,7 @@ export default function MeatCostVariance() {
           )}
         </DialogContent>
       </Dialog>
-    </DashboardLayout>
-
+    </>
   );
 }
 

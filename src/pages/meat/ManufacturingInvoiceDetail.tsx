@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ArrowRight, Factory, Package } from "lucide-react";
 import { parseServiceCostsFromNotes, userNotesFromInvoice } from "@/lib/meatServiceCosts";
 import { formatDate } from "@/lib/dateFormat";
+import { costsAndMarginsHref } from "@/config/costsAndMargins";
 
 const n = (v: unknown) => Number(v ?? 0);
 const money = (v: unknown) => n(v).toLocaleString("ar-EG", { maximumFractionDigits: 2 }) + " ج";
@@ -75,7 +76,7 @@ export default function ManufacturingInvoiceDetail() {
         <Button variant="outline" size="sm" onClick={() => navigate("/meat-factory/manufacturing")}>
           <ArrowRight className="w-4 h-4 ml-1" /> فواتير التصنيع
         </Button>
-        <Button variant="outline" size="sm" onClick={() => navigate(`/meat-cost-variance?product=${encodeURIComponent(invoice.product_name || "")}`)}>
+        <Button variant="outline" size="sm" onClick={() => navigate(costsAndMarginsHref("variance", { product: invoice.product_name || "" }))}>
           <Package className="w-4 h-4 ml-1" /> تفاصيل تكلفة الصنف التام
         </Button>
         <Badge variant={invoice.status === "cancelled" ? "destructive" : "secondary"}>

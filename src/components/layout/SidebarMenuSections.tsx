@@ -77,6 +77,7 @@ import { AI_REPORTS_PATH, AI_REPORTS_ROLES } from "@/config/aiReports";
 import { WEBSITE_ORDERS_PATH, WEBSITE_ORDERS_ROLES } from "@/config/websiteOrders";
 import { B2B_QUOTES_LABEL, B2B_QUOTES_PATH, B2B_QUOTES_VIEW_ROLES } from "@/config/b2bQuotes";
 import { WEBSITE_PRODUCTS_PATH, WEBSITE_PRODUCTS_ROLES } from "@/config/websiteProducts";
+import { COSTS_AND_MARGINS_LABEL, COSTS_AND_MARGINS_PATH, COSTS_AND_MARGINS_ROLES } from "@/config/costsAndMargins";
 import { useCmFeatureGate } from "@/hooks/useCmFeatureGate";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -136,12 +137,10 @@ export const moduleSections: ModuleSection[] = [
     id: "sales",
     icon: Megaphone,
     label: "1. المبيعات والطلبات",
-    roles: ['general_manager', 'executive_manager', 'sales_manager', 'sales_moderator', 'accountant', 'warehouse_supervisor', 'marketing_sales_manager', 'financial_manager', 'quality_manager','marketing_sales_viewer'],
+    roles: ['general_manager', 'executive_manager', 'sales_manager', 'sales_moderator', 'accountant', 'warehouse_supervisor', 'marketing_sales_manager', 'financial_manager', 'quality_manager', 'meat_factory_manager','marketing_sales_viewer'],
     items: [
       { icon: Package, label: "المنتجات", path: "/products", roles: ['general_manager', 'executive_manager', 'sales_manager', 'warehouse_supervisor', 'marketing_sales_manager', 'quality_manager','marketing_sales_viewer'] },
-      { icon: Calculator, label: "تكاليف المنتجات وهامش الربح", path: "/product-costs", roles: ['general_manager', 'executive_manager', 'accountant', 'financial_manager'] },
-      { icon: Gift, label: "تكلفة وربح البوكسات", path: "/box-costs", roles: ['general_manager', 'executive_manager', 'accountant', 'financial_manager', 'sales_manager', 'marketing_sales_manager', 'meat_factory_manager'] },
-      { icon: Calculator, label: "فروقات تكلفة الصنف التام", path: "/meat-cost-variance", roles: ['general_manager', 'executive_manager', 'accountant', 'financial_manager', 'meat_factory_manager'] },
+      { icon: Calculator, label: COSTS_AND_MARGINS_LABEL, path: COSTS_AND_MARGINS_PATH, roles: COSTS_AND_MARGINS_ROLES },
 
       { icon: ShoppingCart, label: "الطلبات", path: "/orders", roles: ['general_manager', 'executive_manager', 'sales_manager', 'sales_moderator', 'accountant', 'warehouse_supervisor', 'marketing_sales_manager', 'financial_manager', 'quality_manager','marketing_sales_viewer'] },
       { icon: Phone, label: "استعلام عن متصل", path: CALLER_LOOKUP_PATH, roles: CALLER_LOOKUP_ROLES },
