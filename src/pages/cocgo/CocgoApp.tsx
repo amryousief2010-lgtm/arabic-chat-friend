@@ -3,7 +3,7 @@ import type { Session } from "@supabase/supabase-js";
 import { toast } from "sonner";
 import { Phone, MapPin, Package, Truck, CheckCircle2, Clock, XCircle, Wallet, User, LogOut, RefreshCw, Eye } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { cocgoApi, type CocgoOrder, type CocgoSummary } from "@/lib/cocgo/api";
+import { cocgoApi, FEE_BLOCKS_DELIVERY, type CocgoOrder, type CocgoSummary } from "@/lib/cocgo/api";
 import {
   COCGO_COLORS as C, GOLDEN as G, STATUS_LABEL, courierLoginEmail, formatEGP, formatKg, rpcErrorMessage, toLatinDigits,
 } from "@/lib/cocgo/format";
@@ -76,6 +76,73 @@ function Login() {
   );
 }
 
+// ---------------------------------------------------------------- delivery-fee confirmation
+function FeeBox({ o, onDone }: { o: CocgoOrder; onDone: () => void }) {
+  const [mode, setMode] = useState<"view" | "propose">("view");
+  const base = Number(o.delivery_fee || 0);
+  const prefill = base > 0 ? base : Number(o.suggested_fee ?? 0);
+  const [fee, setFee] = useState(prefill ? String(prefill) : "");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const go = async (fn: () => Promise<unknown>, ok: string) => {
+    setBusy(true);
+    try { await fn(); toast.success(ok); setMode("view"); onDone(); } catch (e) { toast.error(rpcErrorMessage(e)); } finally { setBusy(false); }
+  };
+  const st = o.fee_status;
+  if (st === "not_required") return null;
+  const wrap = (color: string, children: React.ReactNode) => (
+    <div className="rounded-xl" style={{ marginTop: G.sm, padding: G.sm, background: "#FAF5FC", border: `1.5px solid ${color}` }}>{children}</div>
+  );
+  if (st === "proposed" || st === "box_higher_proposed")
+    return wrap(C.orange, <div style={{ fontSize: 14 }}>
+      <b style={{ color: C.orange }}>بانتظار قرار المبيعات</b> — اقترحت {formatEGP(o.fee_proposed ?? 0)}
+      {o.fee_is_box && <> (شحن البوكس {formatEGP(o.box_shipping)} + فرق {formatEGP((o.fee_proposed ?? 0) - base)})</>}
+    </div>);
+  if (st === "confirmed" || st === "accepted" || st === "customer_agreed" || st === "customer_refused")
+    return wrap(C.purple, <div style={{ fontSize: 14, color: C.purple }}>
+      <b>مبلغ التوصيل مؤكَّد:</b> {formatEGP(base + Number(o.courier_diff || 0))}
+      {Number(o.courier_diff) > 0 && <> (شحن البوكس {formatEGP(base)} + فرق توصيل مندوب خاص {formatEGP(o.courier_diff)})</>}
+      {st === "customer_refused" && <div style={{ color: C.orange }}>العميل رفض الفرق — التوصيل بسعر البوكس{o.fee_decision_note ? ` (${o.fee_decision_note})` : ""}</div>}
+    </div>);
+  // pending_courier | rejected
+  return wrap(C.magenta, <div>
+    {o.auto_assigned && st === "pending_courier" && <div className="font-extrabold" style={{ color: C.magenta, fontSize: G.md }}>طلب جديد للتوصيل</div>}
+    {st === "rejected" && <div style={{ fontSize: 13, color: "#B42318" }}>المبيعات رفضت المبلغ المقترح{o.fee_decision_note ? `: ${o.fee_decision_note}` : ""}</div>}
+    <div style={{ fontSize: 14 }}>
+      {o.fee_is_box
+        ? <>شحن البوكس ثابت: <b>{formatEGP(o.box_shipping)}</b> — يمكنك تحديد مبلغ أعلى فقط</>
+        : base > 0 ? <>مبلغ التوصيل المسجّل من المبيعات: <b>{formatEGP(base)}</b></> : <>لا يوجد مبلغ توصيل مسجّل</>}
+    </div>
+    {o.suggested_fee != null && (
+      <div style={{ fontSize: 12, color: "#6b5b78" }}>
+        السعر المقترح لمنطقة {o.area}: {formatEGP(o.suggested_fee)} ({o.suggested_source === "cocgo" ? "من تأكيداتك السابقة" : "من أسعار قديمة"})
+      </div>
+    )}
+    {mode === "view" ? (
+      <div className="grid grid-cols-2 gap-2" style={{ marginTop: G.sm }}>
+        <Btn tone="orange" disabled={busy || (!o.fee_is_box && base <= 0)} onClick={() => go(() => cocgoApi.confirmFee(o.assignment_id), "تم تأكيد مبلغ التوصيل")}>
+          تأكيد {base > 0 ? formatEGP(base) : ""}
+        </Btn>
+        <Btn tone="ghost" disabled={busy} onClick={() => setMode("propose")}>{o.fee_is_box ? "مبلغ أعلى" : "اقتراح مبلغ آخر"}</Btn>
+      </div>
+    ) : (
+      <div style={{ marginTop: G.sm }}>
+        <Field label={o.fee_is_box ? "المبلغ الكلي للتوصيل (أعلى من شحن البوكس)" : "مبلغ التوصيل المقترح"}>
+          <input className={inputCls} style={inputStyle} inputMode="decimal" dir="ltr" value={fee} onChange={(e) => setFee(toLatinDigits(e.target.value))} />
+        </Field>
+        {o.fee_is_box && Number(fee) > base && <div style={{ fontSize: 13, color: C.orange, marginBottom: G.xs }}>الفرق على العميل: {formatEGP(Number(fee) - base)} — المبيعات ستسأله</div>}
+        <Field label="ملاحظة (إجباري)">
+          <input className={inputCls} style={inputStyle} value={note} onChange={(e) => setNote(e.target.value)} placeholder="مثال: المكان بعيد" />
+        </Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Btn tone="orange" disabled={busy || !fee || !note.trim()} onClick={() => go(() => cocgoApi.proposeFee(o.assignment_id, Number(fee), note.trim()), "تم الإرسال للمبيعات")}>إرسال</Btn>
+          <Btn tone="ghost" onClick={() => setMode("view")}>رجوع</Btn>
+        </div>
+      </div>
+    )}
+  </div>);
+}
+
 // ---------------------------------------------------------------- order card + actions
 type Action = null | "deliver" | "postpone" | "cancel";
 
@@ -128,8 +195,9 @@ function OrderCard({ o, onDone }: { o: CocgoOrder; onDone: () => void }) {
         <span>المطلوب تحصيله</span><span style={{ color: C.purple }}>{formatEGP(o.expected_amount)}</span>
       </div>
       <div className="flex justify-between" style={{ fontSize: 13, color: "#6b5b78" }}>
-        <span>منها مصاريف الشحن (لك)</span><span>{formatEGP(o.delivery_fee)}</span>
+        <span>منها مصاريف الشحن (لك)</span><span>{formatEGP(Number(o.delivery_fee) + Number(o.courier_diff || 0))}</span>
       </div>
+      <FeeBox o={o} onDone={onDone} />
       {o.reason && <div style={{ fontSize: 13, color: C.orange, marginTop: G.xs }}>آخر سبب: {o.reason}{o.postponed_until ? ` — حتى ${o.postponed_until}` : ""}</div>}
 
       {action === null && (
@@ -139,7 +207,8 @@ function OrderCard({ o, onDone }: { o: CocgoOrder; onDone: () => void }) {
               <span className="inline-flex items-center gap-1"><Truck size={18} />بدء التوصيل</span>
             </Btn>
           )}
-          <Btn tone="orange" onClick={() => setAction("deliver")}><CheckCircle2 size={18} className="inline" /> تسليم</Btn>
+          <Btn tone="orange" disabled={FEE_BLOCKS_DELIVERY.includes(o.fee_status)} title={FEE_BLOCKS_DELIVERY.includes(o.fee_status) ? "أكّد مبلغ التوصيل أولاً" : undefined}
+            onClick={() => { setAmount(String(o.expected_amount ?? 0)); setAction("deliver"); }}><CheckCircle2 size={18} className="inline" /> تسليم</Btn>
           <Btn tone="ghost" onClick={() => setAction("postpone")}><Clock size={18} className="inline" /> تأجيل</Btn>
           <Btn tone="ghost" onClick={() => setAction("cancel")} style={{ color: "#B42318", borderColor: "#B42318" }}><XCircle size={18} className="inline" /> لم يُسلَّم</Btn>
         </div>

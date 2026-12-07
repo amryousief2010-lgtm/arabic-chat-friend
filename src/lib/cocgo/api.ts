@@ -23,6 +23,30 @@ export interface CocgoOrder {
   reason: string | null;
   assigned_at: string;
   delivered_at: string | null;
+  /** delivery-fee confirmation (flow B) */
+  fee_status: CocgoFeeStatus;
+  fee_is_box: boolean;
+  box_shipping: number;
+  fee_proposed: number | null;
+  fee_note: string | null;
+  fee_decision_note: string | null;
+  courier_diff: number;
+  suggested_fee: number | null;
+  suggested_source: "cocgo" | "legacy" | "none" | null;
+  auto_assigned: boolean;
+}
+export type CocgoFeeStatus =
+  | "not_required" | "pending_courier" | "confirmed" | "proposed" | "accepted" | "rejected"
+  | "box_higher_proposed" | "customer_agreed" | "customer_refused";
+
+/** Fee states that still block delivery. */
+export const FEE_BLOCKS_DELIVERY: CocgoFeeStatus[] = ["pending_courier", "proposed", "box_higher_proposed", "rejected"];
+
+export interface CocgoFeeBadge {
+  order_id: string; assignment_id: string; courier_name: string; assignment_status: string;
+  fee_status: CocgoFeeStatus; badge: string | null; tone: "ok" | "warn" | "wait" | "none";
+  fee_is_box: boolean; fee_base: number | null; fee_proposed: number | null; difference: number | null;
+  fee_note: string | null; fee_decision_note: string | null; can_decide: boolean;
 }
 export interface CocgoSummary {
   full_name: string;
@@ -54,6 +78,15 @@ export const cocgoApi = {
   postponed: (id: string, reason: string, until: string | null) =>
     call("cocgo_mark_postponed", { p_assignment_id: id, p_reason: reason, p_until: until }),
   cancelled: (id: string, reason: string) => call("cocgo_mark_cancelled", { p_assignment_id: id, p_reason: reason }),
+  confirmFee: (id: string) => call("cocgo_confirm_fee", { p_assignment_id: id }),
+  proposeFee: (id: string, fee: number, note: string) =>
+    call<{ ok: boolean; fee_status: CocgoFeeStatus; difference: number | null }>("cocgo_propose_fee", {
+      p_assignment_id: id, p_fee: fee, p_note: note,
+    }),
+  /** sales: accept | reject (non-box) — customer_agreed | customer_refused (box higher) */
+  decideFee: (id: string, decision: "accept" | "reject" | "customer_agreed" | "customer_refused", note: string | null) =>
+    call("cocgo_decide_fee", { p_assignment_id: id, p_decision: decision, p_note: note }),
+  feeBadges: (orderIds: string[]) => call<CocgoFeeBadge[]>("cocgo_order_fee_badges", { p_order_ids: orderIds }),
   declareHandover: (amount: number, note: string | null) =>
     call<{ ok: boolean; handover_id: string; expected_cash: number; orders: number }>("cocgo_declare_handover", {
       p_declared_amount: amount, p_note: note,
