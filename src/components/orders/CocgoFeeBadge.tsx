@@ -28,7 +28,7 @@ export function CocgoFeeBadge({ orderId, onChanged }: { orderId: string; onChang
     try { const rows = await cocgoApi.feeBadges([orderId]); setB(rows?.[0] ?? null); } catch { setB(null); }
   }, [orderId]);
   useEffect(() => { void load(); }, [load]);
-  if (!b || !b.badge) return null;
+  if (!b || (!b.badge && !b.courier_state_label)) return null;
 
   const decide = async (d: "accept" | "reject" | "customer_agreed" | "customer_refused") => {
     setBusy(true);
@@ -45,6 +45,9 @@ export function CocgoFeeBadge({ orderId, onChanged }: { orderId: string; onChang
         <Badge variant="outline" className={TONE[b.tone]}>{b.badge}</Badge>
         <span className="text-xs text-muted-foreground">المندوب: {b.courier_name}</span>
       </div>
+      {b.courier_state_label && (
+        <div className="text-sm"><span className="text-muted-foreground">حالة المندوب: </span><b style={{ color: "#662D8C" }}>{b.courier_state_label}</b></div>
+      )}
       {b.fee_proposed != null && (
         <div className="text-sm">
           {b.fee_is_box

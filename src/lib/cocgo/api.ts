@@ -47,7 +47,24 @@ export interface CocgoFeeBadge {
   fee_status: CocgoFeeStatus; badge: string | null; tone: "ok" | "warn" | "wait" | "none";
   fee_is_box: boolean; fee_base: number | null; fee_proposed: number | null; difference: number | null;
   fee_note: string | null; fee_decision_note: string | null; can_decide: boolean;
+  courier_state: string | null; courier_state_label: string | null;
 }
+export interface CocgoNotice { id: string; title: string; description: string | null; type: string; is_read: boolean; created_at: string }
+
+export interface CocgoSalesQueueRow {
+  order_id: string; order_number: string; assignment_id: string; courier_name: string; fee_status: CocgoFeeStatus; badge: string;
+  fee_is_box: boolean; fee_base: number | null; fee_proposed: number | null; difference: number | null; fee_note: string | null;
+  courier_at: string | null; area: string | null;
+}
+
+export interface CocgoStaffHandover {
+  handover_id: string; courier_name: string; status: "pending" | "confirmed" | "rejected";
+  declared_amount: number; cash_collected: number; shipping_kept: number; expected_cash: number;
+  received_amount: number | null; variance: number | null; orders_count: number; order_numbers: string | null;
+  declared_at: string; declare_note: string | null; confirmed_at: string | null; confirm_note: string | null;
+  rejection_reason: string | null; posted_to_treasury: boolean;
+}
+
 export interface CocgoSummary {
   full_name: string;
   active: number;
@@ -86,6 +103,13 @@ export const cocgoApi = {
   /** sales: accept | reject (non-box) — customer_agreed | customer_refused (box higher) */
   decideFee: (id: string, decision: "accept" | "reject" | "customer_agreed" | "customer_refused", note: string | null) =>
     call("cocgo_decide_fee", { p_assignment_id: id, p_decision: decision, p_note: note }),
+  currentCourier: () => call<string | null>("cocgo_current_courier"),
+  myNotifications: () => call<CocgoNotice[]>("cocgo_my_notifications"),
+  salesQueue: () => call<CocgoSalesQueueRow[]>("cocgo_sales_fee_queue"),
+  staffHandovers: (status: string | null = null) => call<CocgoStaffHandover[]>("cocgo_staff_handovers", { p_status: status }),
+  confirmHandover: (id: string, received: number, note: string | null, postTreasury: boolean) =>
+    call("cocgo_confirm_handover", { p_handover_id: id, p_received_amount: received, p_note: note, p_post_treasury: postTreasury }),
+  rejectHandover: (id: string, reason: string) => call("cocgo_reject_handover", { p_handover_id: id, p_reason: reason }),
   feeBadges: (orderIds: string[]) => call<CocgoFeeBadge[]>("cocgo_order_fee_badges", { p_order_ids: orderIds }),
   declareHandover: (amount: number, note: string | null) =>
     call<{ ok: boolean; handover_id: string; expected_cash: number; orders: number }>("cocgo_declare_handover", {

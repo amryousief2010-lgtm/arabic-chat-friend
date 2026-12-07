@@ -40,9 +40,11 @@ interface Notification {
 // System-generated types that are informational only — anything else attached
 // to an order is treated as a manual note that requires an immediate reply.
 const INFORMATIONAL_TYPES = new Set(["low_stock", "production_needed"]);
+/** cocgo (private courier) events are informational: decisions happen in «الطلبات» / «تقرير التحصيل». */
+const isCocgoType = (t: string) => t.startsWith("cocgo");
 
 export const requiresImmediateReply = (n: Pick<Notification, "type" | "order_id">) =>
-  !!n.order_id && !INFORMATIONAL_TYPES.has(n.type);
+  !!n.order_id && !INFORMATIONAL_TYPES.has(n.type) && !isCocgoType(n.type);
 
 const PAGE_SIZE = 30;
 

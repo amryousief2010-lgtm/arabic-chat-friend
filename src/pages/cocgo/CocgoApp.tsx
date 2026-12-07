@@ -3,7 +3,7 @@ import type { Session } from "@supabase/supabase-js";
 import { toast } from "sonner";
 import { Phone, MapPin, Package, Truck, CheckCircle2, Clock, XCircle, Wallet, User, LogOut, RefreshCw, Eye } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { cocgoApi, FEE_BLOCKS_DELIVERY, type CocgoOrder, type CocgoSummary } from "@/lib/cocgo/api";
+import { cocgoApi, FEE_BLOCKS_DELIVERY, type CocgoNotice, type CocgoOrder, type CocgoSummary } from "@/lib/cocgo/api";
 import {
   COCGO_COLORS as C, GOLDEN as G, STATUS_LABEL, courierLoginEmail, formatEGP, formatKg, rpcErrorMessage, toLatinDigits,
 } from "@/lib/cocgo/format";
@@ -313,6 +313,24 @@ function CashTab({ s, onDone }: { s: CocgoSummary | null; onDone: () => void }) 
   );
 }
 
+function CourierNotices() {
+  const [rows, setRows] = useState<CocgoNotice[]>([]);
+  useEffect(() => { cocgoApi.myNotifications().then((r) => setRows(r ?? [])).catch(() => setRows([])); }, []);
+  if (rows.length === 0) return null;
+  return (
+    <div className="bg-white rounded-2xl" style={{ padding: G.md, marginTop: G.md }}>
+      <div className="font-bold" style={{ color: C.purple, marginBottom: G.sm }}>رسائل من coceg</div>
+      {rows.map((n) => (
+        <div key={n.id} style={{ padding: "6px 0", borderBottom: "1px solid #eee5f2", fontSize: 14 }}>
+          <div className="font-semibold">{n.title}</div>
+          {n.description && <div style={{ color: "#4b3d57" }}>{n.description}</div>}
+          <div dir="ltr" style={{ fontSize: 11, color: "#8a7a96", textAlign: "end" }}>{new Date(n.created_at).toLocaleString("en-GB", { timeZone: "Africa/Cairo" })}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function MeTab({ s }: { s: CocgoSummary | null }) {
   if (!s) return null;
   const row = (k: string, v: string) => (
@@ -326,6 +344,7 @@ function MeTab({ s }: { s: CocgoSummary | null }) {
         {row("كيلوهات محسوبة (لحوم/مصنعات/أحشاء)", formatKg(s.eligible_kg_accrued))}
         {row("مستحق لك من الشركة (5 ج/كجم)", formatEGP(s.company_fee_accrued))}
       </div>
+      <CourierNotices />
       <Btn tone="ghost" className="w-full" style={{ marginTop: G.lg }} onClick={() => supabase.auth.signOut()}>
         <span className="inline-flex items-center gap-1"><LogOut size={18} />تسجيل الخروج</span>
       </Btn>
@@ -402,6 +421,34 @@ function Portal() {
   );
 }
 
+/** /go is for the private courier only (م. عمرو t706u). Everyone else works inside coceg. */
+function CourierOnly({ children }: { children: React.ReactNode }) {
+  const [ok, setOk] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    cocgoApi.currentCourier()
+      .then((id) => { if (alive) setOk(!!id); })
+      .catch(() => { if (alive) setOk(false); });
+    return () => { alive = false; };
+  }, []);
+  if (ok === null) return null;
+  if (ok) return <>{children}</>;
+  return (
+    <div className="mx-auto text-center" style={{ maxWidth: 420, padding: G.lg }}>
+      <img src="/cocgo-192.png" alt="cocgo" style={{ width: G.xxl + G.lg, margin: "0 auto", borderRadius: G.md }} />
+      <h1 className="font-extrabold" style={{ fontSize: G.lg, color: C.purple, marginTop: G.md }}>النافذة دي للمندوب الخاص فقط</h1>
+      <p style={{ fontSize: G.md, color: "#4b3d57", marginTop: G.sm }}>
+        حسابك مش حساب مندوب. المبيعات والمحاسب بيتابعوا المندوب من داخل تطبيق coceg نفسه.
+      </p>
+      <div className="grid gap-2" style={{ marginTop: G.lg }}>
+        <a href="https://coceg.net" className="rounded-xl font-bold inline-flex items-center justify-center"
+          style={{ background: C.orange, color: "#fff", minHeight: G.xl, fontSize: G.md }}>الذهاب إلى coceg.net</a>
+        <Btn tone="ghost" onClick={() => supabase.auth.signOut()}>تسجيل الخروج</Btn>
+      </div>
+    </div>
+  );
+}
+
 const CocgoApp = () => {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   useEffect(() => {
@@ -411,7 +458,7 @@ const CocgoApp = () => {
   }, []);
   return (
     <div dir="rtl" lang="ar" className="min-h-screen" style={{ ...font, background: "#F7F2FA", color: "#2b1f36" }}>
-      {session === undefined ? null : session ? <Portal key={session.user.id} /> : <Login />}
+      {session === undefined ? null : session ? <CourierOnly key={session.user.id}><Portal key={session.user.id} /></CourierOnly> : <Login />}
     </div>
   );
 };
