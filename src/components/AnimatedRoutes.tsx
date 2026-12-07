@@ -50,6 +50,7 @@ const lazy: typeof reactLazy = ((factory: any) =>
 // All page components are lazy-loaded to dramatically reduce initial bundle size.
 // Each route's JS chunk is only fetched when the user navigates to it.
 const Index = lazy(() => import("@/pages/Index"));
+const CocgoApp = lazy(() => import("@/pages/cocgo/CocgoApp"));
 const ChatManagementShifts = lazy(() => import("@/pages/ChatManagementShifts"));
 const ChatInbox = lazy(() => import("@/pages/ChatInbox"));
 const ChatSupervisor = lazy(() => import("@/pages/ChatSupervisor"));
@@ -308,6 +309,8 @@ const AnimatedRoutes = () => {
     <AnimatePresence mode="wait">
       <Suspense fallback={<RouteFallback />}>
         <Routes location={location} key={location.pathname}>
+          {/* cocgo: external courier portal, standalone mobile layout (own login, RPC-only data) */}
+          <Route path="/go/*" element={<CocgoApp />} />
           <Route path="/auth" element={
             <PageTransition><Auth /></PageTransition>
           } />

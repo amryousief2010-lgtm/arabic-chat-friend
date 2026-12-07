@@ -31,7 +31,8 @@ export type AppRole =
   | 'slaughterhouse_custody_keeper'
   | 'social_media_manager'
   | 'marketing_sales_viewer'
-  | 'lab_treasury_viewer';
+  | 'lab_treasury_viewer'
+  | 'cocgo_courier';
 
 interface UserProfile {
   id: string;

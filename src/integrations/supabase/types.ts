@@ -30403,6 +30403,7 @@ export type Database = {
         | "social_media_manager"
         | "marketing_sales_viewer"
         | "lab_treasury_viewer"
+        | "cocgo_courier"
       brooding_batch_status:
         | "active"
         | "completed"
@@ -30729,6 +30730,7 @@ export const Constants = {
         "social_media_manager",
         "marketing_sales_viewer",
         "lab_treasury_viewer",
+        "cocgo_courier",
       ],
       brooding_batch_status: [
         "active",
