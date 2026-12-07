@@ -38,8 +38,10 @@ import { cairoYearStartUTC, cairoTodayStartUTC, toCairoDateString } from "@/lib/
 import {
   ALL_YEARS_VALUE,
   currentCairoMonthLabel,
+  currentMonthSearchBadge,
   hasOrderListOperationalFilters,
   implicitOperationalFilterUsesCurrentMonth,
+  orderMatchesListDateScope,
   resolveEffectiveOrderListYear,
   resolveOrderListDateBounds,
   shouldRestrictOrdersToCurrentMonth,
@@ -92,6 +94,8 @@ import { fetchReviewedOrderIdsForUser, mergeFetchedReviewMarks } from "@/lib/fet
 import { fetchOrderItemsForOrderIds, groupOrderItemsByOrderId } from "@/lib/fetchOrderItemsForOrders";
 import { isStaleOrderFetch, loadOrderPageWithItems } from "@/lib/fetchOrderPages";
 import { itemsFromSearchPayload } from "@/lib/searchOrderItems";
+import { isLatestOrderSearch } from "@/lib/orderListSearch";
+import { useOrderListSearch } from "@/hooks/useOrderListSearch";
 import {
   orderMatchesProductFilter,
   productFilterLookups,
@@ -661,10 +665,24 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
   }, [rawChannelParam]);
   // فتح نافذة ضبط التحصيل تلقائيًا عند وجود ?mixed=<orderId>
   const mixedParam = searchParams.get("mixed");
-  const [draftSearch, setDraftSearch] = useState("");
-  const [appliedSearch, setAppliedSearch] = useState("");
   const [searchTruncated, setSearchTruncated] = useState(false);
   const [searchBusy, setSearchBusy] = useState(false);
+  // الكتابة تشغّل search_orders بعد هدوء قصير. الزر وEnter يبحثان فورًا.
+  // الاستجابة الأقدم تُهمل لو بدأ استعلام أحدث (requestSeq).
+  const fetchOrdersRef = useRef<(searchOverride?: string) => void>(() => {});
+  const {
+    draft: draftSearch,
+    setDraft: setDraftSearch,
+    applied: appliedSearch,
+    applyNow: triggerSearchNow,
+    clear: clearOrderSearch,
+  } = useOrderListSearch((query) => {
+    void fetchOrdersRef.current(query);
+  });
+  const clearSearch = () => {
+    setSearchTruncated(false);
+    clearOrderSearch();
+  };
   const [quickDeliveryOpen, setQuickDeliveryOpen] = useState(false);
   const [modDailyReportOpen, setModDailyReportOpen] = useState(false);
   const isMobile = useIsMobile();
@@ -682,20 +700,6 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     moderatorOr?: string;
   }>({ nextPage: 1, startDate: null, endDate: null, pageSize: 100, mode: "date" });
   const requestSeq = useRef(0);
-  const clearSearch = () => {
-    if (searchBusy) return;
-    setDraftSearch("");
-    setAppliedSearch("");
-    setSearchTruncated(false);
-    void fetchOrders("");
-  };
-  const triggerSearchNow = () => {
-    if (searchBusy) return;
-    const nextSearch = draftSearch.trim();
-    setAppliedSearch(nextSearch);
-    // Empty query reloads the normal filtered list (no error toast).
-    void fetchOrders(nextSearch);
-  };
   const now = new Date();
   const operationalFiltersActive = hasOrderListOperationalFilters({
     status: filterStatus,
@@ -728,7 +732,8 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
   } | null>(null);
 
   // افتراضياً نحمّل طلبات الشهر الحالي فقط لتسريع الواجهة.
-  // عند البحث أو اختيار شهر/سنة محددة يتم تجاوز هذا التقييد لجلب كل المطابقات.
+  // البحث — حتى مع شهر أو سنة أو فترة محددة — يجلب المطابقات من كل الشهور والسنوات.
+  // مسح مربع البحث يعيد عرض النطاق الافتراضي (الشهر الحالي).
   // شركات الشحن قد لا يكون لديها طلبات في الشهر الحالي (مثلاً زودكس آخر طلب لها في 2025)
   // لتفادي ظهور صفحة فارغة افتراضياً، نحمّل لهم كل الطلبات المسموح بها بدلاً من تقييد الشهر الحالي.
   // فلتر تشغيلي بلا شهر أو فترة أو سنة يثبّت الشهر الحالي (القاهرة)، لا سنة 2026 كلها.
@@ -908,7 +913,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     });
 
     const seq = ++requestSeq.current;
-    // searchOverride provided => explicit بحث / Enter / مسح (not mount/refresh).
+    // searchOverride: بحث فوري أو كتابة متأخرة أو مسح. تحميل الصفحة وتغيير الفلاتر لا يمرّرانه.
     const fromSearchUi = searchOverride !== undefined;
     // A search keeps the current cards on screen. The full-page spinner stays
     // for the first load, when there is nothing to keep visible.
@@ -925,6 +930,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         yearGroup,
         restrictToCurrentMonth: restrictToCurrentMonthForFetch,
         scopeImplicitYearToCurrentMonth,
+        hasSearch: !!activeSearch,
         now,
       });
 
@@ -1053,8 +1059,9 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
 
       // ====== فرع البحث: استدعاء واحد بدل سلسلة الطلبات الخمسة ======
       if (activeSearch) {
-        // أثناء البحث تتجاهل الصفحة فلاتر الحالة والمخزن والمنتج وغيرها
-        // (تبقى على العميل). لا نمرّرها هنا حتى لا تختفي صفوف كان البحث يُظهرها.
+        // البحث يمتد لكل الشهور والسنوات حتى مع شهر أو سنة أو فترة محددة:
+        // p_from و p_to يبقيان فارغين. لا نمرّر فلاتر الحالة والمخزن والمنتج
+        // حتى لا تختفي صفوف كان البحث يظهرها. صلاحيات الحساب (RLS و created_by) كما هي.
         // PostgREST returns at most 1000 rows per call. Asking for more is
         // silently truncated, so request the cap and tell the user when it fills.
         const SEARCH_RESULT_CAP = 1000;
@@ -1062,9 +1069,11 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
           p_query: activeSearch,
           p_limit: SEARCH_RESULT_CAP,
           p_offset: 0,
+          p_from: startDate ?? undefined,
+          p_to: endDate ?? undefined,
         });
         if (searchErr) throw searchErr;
-        if (seq !== requestSeq.current) return;
+        if (!isLatestOrderSearch(seq, requestSeq.current)) return;
         const searchList = (searchRows || []) as any[];
         setSearchTruncated(searchList.length >= SEARCH_RESULT_CAP);
         const ords = searchList.map((row) => {
@@ -1203,7 +1212,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
           itemsData.forEach((it: any) => { if (it.product_name) productNamesSet.add(it.product_name); });
           acc = formatBatch(ords, groupOrderItemsByOrderId(orderIds, itemsData));
         }
-        if (seq !== requestSeq.current) return;
+        if (!isLatestOrderSearch(seq, requestSeq.current)) return;
         paginationRef.current = {
           nextPage: 1,
           startDate,
@@ -1239,7 +1248,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         const mobileMod = typeof window !== 'undefined' && window.innerWidth < 768;
         const MOD_PAGE = mobileMod ? 30 : 100;
         const loaded = await loadOrderPageWithItems({
-          isStale: () => seq !== requestSeq.current,
+          isStale: () => !isLatestOrderSearch(seq, requestSeq.current),
           fetchItems: fetchOrderItemsForOrderIds,
           pageSize: MOD_PAGE,
           from: 0,
@@ -1257,13 +1266,13 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
             return { data: (data as any[] | null) ?? null, error };
           },
         });
-        if (isStaleOrderFetch(loaded) || seq !== requestSeq.current) return;
+        if (isStaleOrderFetch(loaded) || !isLatestOrderSearch(seq, requestSeq.current)) return;
         const ords = loaded.orders as any[];
         const items = Object.values(loaded.itemsByOrderId).flat();
         await loadLookups(ords, items);
         const byOrder = loaded.itemsByOrderId;
         items.forEach((it: any) => { if (it.product_name) productNamesSet.add(it.product_name); });
-        if (seq !== requestSeq.current) return;
+        if (!isLatestOrderSearch(seq, requestSeq.current)) return;
         paginationRef.current = {
           nextPage: 1,
           startDate,
@@ -1319,7 +1328,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
       firstBatch.forEach((o: any) => { itemsByOrder1[o.id] = (o.order_items as any[]) || []; });
       accumulated = formatBatch(firstBatch, itemsByOrder1);
       firstItems.forEach((it: any) => { if (it.product_name) productNamesSet.add(it.product_name); });
-      if (seq !== requestSeq.current) return;
+      if (!isLatestOrderSearch(seq, requestSeq.current)) return;
       setOrders(applyStatusOverrides(accumulated));
       setAvailableProducts(Array.from(productNamesSet).sort((a, b) => a.localeCompare(b, 'ar')));
       setLoading(false);
@@ -1341,9 +1350,11 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
 
     } catch (error) {
       console.error('Error fetching orders:', error);
-      toast.error('حدث خطأ أثناء جلب الطلبات');
+      if (isLatestOrderSearch(seq, requestSeq.current)) {
+        toast.error('حدث خطأ أثناء جلب الطلبات');
+      }
     } finally {
-      if (seq === requestSeq.current) {
+      if (isLatestOrderSearch(seq, requestSeq.current)) {
         setLoading(false);
         // Always release the search UI lock on the latest completed fetch
         // so a later non-search refresh cannot leave the controls stuck.
@@ -1351,6 +1362,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
       }
     }
   };
+  fetchOrdersRef.current = fetchOrders;
 
   // تحميل صفحة إضافية عند الضغط على "تحميل المزيد" (يستخدم على الموبايل بشكل أساسي)
   // يحمّل كل الطلبات المتبقية ضمن نطاق التاريخ الحالي (مثلاً كل طلبات الشهر) دفعة واحدة عبر التصفح الداخلي.
@@ -1359,7 +1371,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     const epoch = requestSeq.current;
     setLoadingMore(true);
     try {
-      if (epoch !== requestSeq.current) return;
+      if (!isLatestOrderSearch(epoch, requestSeq.current)) return;
       const { nextPage, startDate, endDate, pageSize, mode, leftoverIds, moderatorOr } = paginationRef.current;
       const ORDER_COLS = [
         'id','order_number','customer_id','status','payment_method','payment_status',
@@ -1490,7 +1502,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         collection_updated_at: o.collection_updated_at,
         shipping_bill_no: o.shipping_bill_no,
       }));
-      if (epoch !== requestSeq.current) return;
+      if (!isLatestOrderSearch(epoch, requestSeq.current)) return;
       setOrders((prev) => [...prev, ...appended]);
       if (mode === "product") {
         setHasMorePages((paginationRef.current.leftoverIds || []).length > 0);
@@ -1598,15 +1610,19 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     const cairoYMD = toCairoDateString(order.created_at); // YYYY-MM-DD
     const year = parseInt(cairoYMD.slice(0, 4), 10);
     const month = parseInt(cairoYMD.slice(5, 7), 10);
-    // عند وجود بحث نتجاهل فلاتر السنة/الشهر لكى يظهر العميل حتى لو مسجل فى شهر آخر
+    // عند وجود بحث نتجاهل الشهر والسنة والفترة حتى لو كانت محددة،
+    // فتظهر النتائج من كل الشهور والسنوات. قيود صلاحية الحساب تبقى كما هي.
     const searchActive = q.length > 0;
-    const matchesYearGroup =
-      searchActive ||
-      yearGroup === "all" ||
-      (yearGroup === "2026" && year >= 2026) ||
-      (yearGroup === "pre2026" && year < 2026);
-    const matchesMonth = searchActive || filterMonth === "all" || String(month) === filterMonth;
-    const matchesYear = searchActive || effectiveYear === "all" || String(year) === effectiveYear;
+    const matchesDateScope = orderMatchesListDateScope({
+      hasSearch: searchActive,
+      filterMonth,
+      effectiveYear,
+      yearGroup,
+      orderYear: year,
+      orderMonth: month,
+      orderYMD: cairoYMD,
+      activePeriod,
+    });
     const matchesProduct = orderMatchesProductFilter(
       order.items,
       filterProduct,
@@ -1625,13 +1641,6 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
       (filterGovernorate.startsWith("raw:")
         ? (order.governorate || "").trim() === filterGovernorate.slice(4)
         : governorateId(order.governorate) === filterGovernorate);
-    // مطابقة الفترة الزمنية حسب تاريخ تسجيل الأوردر بتوقيت القاهرة
-    const matchesPeriod =
-      !activePeriod ||
-      (() => {
-        const d = toCairoDateString(new Date(order.created_at));
-        return d >= activePeriod.fromYMD && d <= activePeriod.toYMD;
-      })();
     // مصدر التنفيذ: تصنيف موحّد يجمع نوع التنفيذ والمخزن أو شركة الشحن
     const fulfillmentKey = (() => {
       const ft = order.fulfillment_type;
@@ -1713,8 +1722,8 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     // حتى لا يختفي الطلب المطابق لمجرد أن فلترًا كان مفعّلًا قبل البحث.
     // تبقى قيود الصلاحيات (نطاق مشرف المخزن) كما هي.
     const baseMatchNoStatus = searchActive
-      ? matchesSearch && matchesWarehouseScope
-      : matchesSearch && matchesYearGroup && matchesMonth && matchesYear && matchesProduct && matchesModerator && matchesGovernorate && matchesPeriod && matchesFulfillment && matchesRoute && matchesCollectionMethod && matchesWarehouseScope && matchesOperationalStart && matchesDashboardToday && matchesDashboardChannel && matchesRange3d && matchesProductParam;
+      ? matchesSearch && matchesDateScope && matchesWarehouseScope
+      : matchesSearch && matchesDateScope && matchesProduct && matchesModerator && matchesGovernorate && matchesFulfillment && matchesRoute && matchesCollectionMethod && matchesWarehouseScope && matchesOperationalStart && matchesDashboardToday && matchesDashboardChannel && matchesRange3d && matchesProductParam;
     const baseMatch = searchActive
       ? baseMatchNoStatus
       : matchesStatus && baseMatchNoStatus;
@@ -2498,7 +2507,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
             قائمة الطلبات ({filteredOrders.length})
             {restrictToCurrentMonth && (
               <Badge variant="outline" className="text-xs font-normal">
-                عرض طلبات {monthNames[now.getMonth()]} فقط — اكتب فى البحث لرؤية كل الشهور
+                {currentMonthSearchBadge(monthNames[now.getMonth()])}
               </Badge>
             )}
             {(todayParam || channelParam || rangeParam || productIdParam || productNameParam) && (
@@ -2526,15 +2535,14 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                 value={draftSearch}
                 onChange={(e) => setDraftSearch(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); triggerSearchNow(); } }}
-                disabled={searchBusy}
                 className="w-72 input-modern"
               />
-              <Button size="sm" variant="outline" onClick={triggerSearchNow} title="بحث" disabled={searchBusy}>
+              <Button size="sm" variant="outline" onClick={triggerSearchNow} title="بحث">
                 <Search className="w-4 h-4" />
                 <span className="mr-1">بحث</span>
               </Button>
               {draftSearch && (
-                <Button size="sm" variant="ghost" onClick={clearSearch} title="مسح" disabled={searchBusy}>
+                <Button size="sm" variant="ghost" onClick={clearSearch} title="مسح">
                   <XCircle className="w-4 h-4" />
                 </Button>
               )}
@@ -2547,11 +2555,11 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
             </div>
             {appliedSearch && (
               <div className="flex items-center gap-2 text-xs bg-muted/60 border rounded-md px-3 py-1.5">
-                <span>نتائج البحث — الفلاتر متجاهلة مؤقتًا</span>
+                <span>نتائج البحث من كل الشهور والسنوات — الفلاتر متجاهلة مؤقتًا</span>
                 {searchTruncated && (
                   <span>تم عرض أول 1000 نتيجة فقط. ضيّق البحث لرؤية الباقي.</span>
                 )}
-                <Button size="sm" variant="ghost" className="h-6 px-2" onClick={clearSearch} disabled={searchBusy}>
+                <Button size="sm" variant="ghost" className="h-6 px-2" onClick={clearSearch}>
                   إلغاء البحث
                 </Button>
               </div>

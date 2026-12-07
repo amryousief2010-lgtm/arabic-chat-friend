@@ -14,6 +14,10 @@
  * Default unfiltered view keeps year = "all" so the existing current-month
  * prefetch can stay fast. Period presets and year-group tabs keep owning their
  * own date window. Cairo and Asia/Riyadh share the same civil month.
+ *
+ * A non-empty search ignores that date window. Results come from every month
+ * and year even when a month, a year, a year-group tab, or a period is
+ * selected. Clearing the search restores the date window.
  */
 
 import {
@@ -114,6 +118,40 @@ export function currentCairoMonthLabel(now: Date = new Date()): string {
   return `${MONTHS_AR[monthIndex0]} ${year}`;
 }
 
+/** Default current-month badge. Standard Arabic: typing a search spans every month and year. */
+export function currentMonthSearchBadge(monthName: string): string {
+  return `عرض طلبات ${monthName} فقط. عند الكتابة في البحث تُعرض النتائج من كل الشهور والسنوات.`;
+}
+
+/**
+ * Client-side month / year / year-group / period check.
+ * A search term matches every date, including rows outside the selected month.
+ */
+export function orderMatchesListDateScope(args: {
+  hasSearch: boolean;
+  filterMonth: string;
+  effectiveYear: string;
+  yearGroup: string;
+  orderYear: number;
+  orderMonth: number;
+  orderYMD: string;
+  activePeriod?: { fromYMD: string; toYMD: string } | null;
+}): boolean {
+  if (args.hasSearch) return true;
+  const matchesYearGroup =
+    args.yearGroup === ALL_YEARS_VALUE ||
+    (args.yearGroup === "2026" && args.orderYear >= 2026) ||
+    (args.yearGroup === "pre2026" && args.orderYear < 2026);
+  const matchesMonth =
+    args.filterMonth === ALL_YEARS_VALUE || String(args.orderMonth) === args.filterMonth;
+  const matchesYear =
+    args.effectiveYear === ALL_YEARS_VALUE || String(args.orderYear) === args.effectiveYear;
+  const period = args.activePeriod;
+  const matchesPeriod =
+    !period || (args.orderYMD >= period.fromYMD && args.orderYMD <= period.toYMD);
+  return matchesYearGroup && matchesMonth && matchesYear && matchesPeriod;
+}
+
 export function shouldRestrictOrdersToCurrentMonth(args: {
   hasSearch: boolean;
   hasPeriod: boolean;
@@ -144,8 +182,11 @@ export function resolveOrderListDateBounds(args: {
   restrictToCurrentMonth: boolean;
   /** Warehouse/status/… with no explicit month, year, or period. */
   scopeImplicitYearToCurrentMonth?: boolean;
+  /** Search spans every month and year, even when a date filter is selected. */
+  hasSearch?: boolean;
   now?: Date;
 }): { startDate: string | null; endDate: string | null } {
+  if (args.hasSearch) return { startDate: null, endDate: null };
   const now = args.now ?? new Date();
   let startDate: string | null = null;
   let endDate: string | null = null;
