@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { cairoMonthStartUTC, cairoYearStartUTC } from "../cairoDate";
+import { cairoMonthStartUTC, cairoWallClockToUTC, cairoYearStartUTC } from "../cairoDate";
 import {
   ALL_YEARS_VALUE,
   currentAppCalendarYear,
   currentCairoMonthLabel,
+  currentMonthSearchBadge,
   hasOrderListOperationalFilters,
   implicitOperationalFilterUsesCurrentMonth,
+  orderMatchesListDateScope,
   resolveEffectiveOrderListYear,
   resolveOrderListDateBounds,
   shouldRestrictOrdersToCurrentMonth,
@@ -155,6 +157,10 @@ describe("shouldRestrictOrdersToCurrentMonth", () => {
       shouldRestrictOrdersToCurrentMonth({ ...base, product: "فخدة  بالعظم" }),
     ).toBe(false);
   });
+
+  it("does not restrict to the current month while a search term is present", () => {
+    expect(shouldRestrictOrdersToCurrentMonth({ ...base, hasSearch: true })).toBe(false);
+  });
 });
 
 describe("resolveOrderListDateBounds", () => {
@@ -218,6 +224,139 @@ describe("resolveOrderListDateBounds", () => {
     });
     expect(bounds.startDate).toBe(cairoMonthStartUTC(2026, 8).toISOString());
     expect(bounds.endDate).toBe(cairoMonthStartUTC(2026, 9).toISOString());
+  });
+
+  it("keeps an explicit period when there is no search", () => {
+    const bounds = resolveOrderListDateBounds({
+      activePeriod: { fromYMD: "2026-01-05", toYMD: "2026-01-07" },
+      effectiveYear: "2026",
+      filterMonth: "11",
+      yearGroup: ALL_YEARS_VALUE,
+      restrictToCurrentMonth: false,
+      hasSearch: false,
+      now: now2026,
+    });
+    expect(bounds.startDate).toBe(cairoWallClockToUTC(2026, 0, 5, 0, 0, 0).toISOString());
+    expect(bounds.endDate).toBe(
+      new Date(cairoWallClockToUTC(2026, 0, 7, 0, 0, 0).getTime() + 26 * 60 * 60 * 1000).toISOString(),
+    );
+  });
+
+  it("ignores a selected month, year, year-group, and date range while searching", () => {
+    const selected = {
+      activePeriod: { fromYMD: "2026-03-01", toYMD: "2026-03-31" },
+      effectiveYear: "2025",
+      filterMonth: "11",
+      yearGroup: "pre2026",
+      restrictToCurrentMonth: true,
+      scopeImplicitYearToCurrentMonth: true,
+      now: now2026,
+    };
+    expect(resolveOrderListDateBounds({ ...selected, hasSearch: true })).toEqual({
+      startDate: null,
+      endDate: null,
+    });
+    const withoutSearch = resolveOrderListDateBounds({ ...selected, hasSearch: false });
+    expect(withoutSearch.startDate).toBe(cairoWallClockToUTC(2026, 2, 1, 0, 0, 0).toISOString());
+    expect(withoutSearch.endDate).not.toBeNull();
+  });
+});
+
+describe("order list search date scope", () => {
+  it("states that typing a search shows results from every month and year", () => {
+    expect(currentMonthSearchBadge("ديسمبر")).toBe(
+      "عرض طلبات ديسمبر فقط. عند الكتابة في البحث تُعرض النتائج من كل الشهور والسنوات.",
+    );
+  });
+
+  it("does not clamp operational filters to the current month while searching", () => {
+    expect(
+      implicitOperationalFilterUsesCurrentMonth({
+        operationalFiltersActive: true,
+        yearPin: "implicit",
+        hasSearch: true,
+        filterMonth: ALL_YEARS_VALUE,
+        yearGroup: ALL_YEARS_VALUE,
+      }),
+    ).toBe(false);
+  });
+
+  const outsideNovember = {
+    filterMonth: "11",
+    effectiveYear: "2026",
+    yearGroup: "2026",
+    orderYear: 2024,
+    orderMonth: 1,
+    orderYMD: "2024-01-15",
+    activePeriod: { fromYMD: "2026-11-01", toYMD: "2026-11-30" },
+  };
+
+  it("keeps an order from another month and year when a search term is present", () => {
+    expect(orderMatchesListDateScope({ ...outsideNovember, hasSearch: true })).toBe(true);
+  });
+
+  it("hides that order when the same month, year, and period are selected and search is empty", () => {
+    expect(orderMatchesListDateScope({ ...outsideNovember, hasSearch: false })).toBe(false);
+  });
+
+  it("drops October's window while searching and restores it when the search is cleared", () => {
+    const now = new Date("2026-11-06T15:00:00+02:00");
+    const filterMonth = "10";
+    const operational = hasOrderListOperationalFilters({ month: filterMonth });
+    const effectiveYear = resolveEffectiveOrderListYear({
+      filterYear: ALL_YEARS_VALUE,
+      yearPin: "implicit",
+      operationalFiltersActive: operational,
+      now,
+    });
+    const shared = {
+      effectiveYear,
+      filterMonth,
+      yearGroup: ALL_YEARS_VALUE,
+      now,
+    };
+    const searching = resolveOrderListDateBounds({
+      ...shared,
+      hasSearch: true,
+      restrictToCurrentMonth: shouldRestrictOrdersToCurrentMonth({
+        hasSearch: true,
+        hasPeriod: false,
+        filterMonth,
+        effectiveYear,
+        yearPin: "implicit",
+        yearGroup: ALL_YEARS_VALUE,
+        isShippingCompany: false,
+      }),
+      scopeImplicitYearToCurrentMonth: implicitOperationalFilterUsesCurrentMonth({
+        operationalFiltersActive: operational,
+        yearPin: "implicit",
+        hasSearch: true,
+        filterMonth,
+      }),
+    });
+    expect(searching).toEqual({ startDate: null, endDate: null });
+
+    const cleared = resolveOrderListDateBounds({
+      ...shared,
+      hasSearch: false,
+      restrictToCurrentMonth: shouldRestrictOrdersToCurrentMonth({
+        hasSearch: false,
+        hasPeriod: false,
+        filterMonth,
+        effectiveYear,
+        yearPin: "implicit",
+        yearGroup: ALL_YEARS_VALUE,
+        isShippingCompany: false,
+      }),
+      scopeImplicitYearToCurrentMonth: implicitOperationalFilterUsesCurrentMonth({
+        operationalFiltersActive: operational,
+        yearPin: "implicit",
+        hasSearch: false,
+        filterMonth,
+      }),
+    });
+    expect(cleared.startDate).toBe(cairoMonthStartUTC(2026, 9).toISOString());
+    expect(cleared.endDate).toBe(cairoMonthStartUTC(2026, 10).toISOString());
   });
 });
 
