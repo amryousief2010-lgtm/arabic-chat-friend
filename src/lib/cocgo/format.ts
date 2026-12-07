@@ -58,9 +58,9 @@ export type CocgoStatus = "assigned" | "out_for_delivery" | "delivered" | "postp
 export const STATUS_LABEL: Record<CocgoStatus, string> = {
   assigned: "مُسنَد إليك",
   out_for_delivery: "في الطريق",
-  delivered: "تم التسليم",
-  postponed: "مؤجَّل",
-  cancelled: "لم يُسلَّم",
+  delivered: "تم التوصيل",
+  postponed: "مؤجل",
+  cancelled: "مرتجع",
   returned: "مرتجع",
   unassigned: "سُحب الإسناد",
 };

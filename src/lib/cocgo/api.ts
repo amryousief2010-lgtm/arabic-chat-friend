@@ -5,7 +5,17 @@ import type { CocgoStatus } from "./format";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const rpc = (fn: string, args?: Record<string, unknown>) => (supabase as any).rpc(fn, args);
 
-export interface CocgoItem { name: string; qty: number; unit: string | null }
+export interface CocgoItem {
+  name: string; qty: number; unit: string | null;
+  unit_price?: number | null; line_total?: number | null; offer?: string | null; kg?: number | null;
+  is_diff?: boolean; is_gift?: boolean;
+}
+export interface CocgoOffer { name: string; qty: number }
+/** Dropdown «حالة الطلب» — code = coceg orders.status value, label = coceg Arabic label (sales Orders page). */
+export interface CocgoStatusOption {
+  code: string; label: string; assignment_status: "delivered" | "postponed" | "cancelled";
+  requires_note: boolean; requires_date_or_note: boolean;
+}
 export interface CocgoOrder {
   assignment_id: string;
   order_number: string;
@@ -34,6 +44,25 @@ export interface CocgoOrder {
   suggested_fee: number | null;
   suggested_source: "cocgo" | "legacy" | "none" | null;
   auto_assigned: boolean;
+  /** full details of the courier's own orders (t713u) */
+  order_date: string;
+  customer_name: string | null;
+  customer_phone: string | null;
+  customer_phone2: string | null;
+  governorate: string | null;
+  order_notes: string | null;
+  customer_notes: string | null;
+  offers: CocgoOffer[];
+  subtotal: number;
+  discount: number;
+  extra_charge: number;
+  order_total: number;
+  order_payment_method: string | null;
+  payment_status: string | null;
+  order_status: string;
+  shipping_amount: number;
+  outcome_code: string | null;
+  outcome_label: string | null;
 }
 export type CocgoFeeStatus =
   | "not_required" | "pending_courier" | "confirmed" | "proposed" | "accepted" | "rejected"
@@ -104,6 +133,12 @@ export const cocgoApi = {
   decideFee: (id: string, decision: "accept" | "reject" | "customer_agreed" | "customer_refused", note: string | null) =>
     call("cocgo_decide_fee", { p_assignment_id: id, p_decision: decision, p_note: note }),
   currentCourier: () => call<string | null>("cocgo_current_courier"),
+  statusOptions: () => call<CocgoStatusOption[]>("cocgo_status_options_list"),
+  /** one dropdown «حالة الطلب»: delivered (collection flow) | pending = مؤجل (date or note) | cancelled = مرتجع (note) */
+  setStatus: (id: string, code: string, x: { note: string | null; until: string | null; amount: number | null; method: string }) =>
+    call<{ ok: boolean; outcome: string; outcome_label: string }>("cocgo_set_status", {
+      p_assignment_id: id, p_code: code, p_note: x.note, p_until: x.until, p_amount_collected: x.amount, p_payment_method: x.method,
+    }),
   myNotifications: () => call<CocgoNotice[]>("cocgo_my_notifications"),
   salesQueue: () => call<CocgoSalesQueueRow[]>("cocgo_sales_fee_queue"),
   staffHandovers: (status: string | null = null) => call<CocgoStaffHandover[]>("cocgo_staff_handovers", { p_status: status }),

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { toast } from "sonner";
-import { Phone, MapPin, Package, Truck, CheckCircle2, Clock, XCircle, Wallet, User, LogOut, RefreshCw, Eye } from "lucide-react";
+import { Phone, MapPin, Package, Truck, Wallet, User, LogOut, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { cocgoApi, FEE_BLOCKS_DELIVERY, type CocgoNotice, type CocgoOrder, type CocgoSummary } from "@/lib/cocgo/api";
+import { cocgoApi, FEE_BLOCKS_DELIVERY, type CocgoNotice, type CocgoOrder, type CocgoStatusOption, type CocgoSummary } from "@/lib/cocgo/api";
 import {
-  COCGO_COLORS as C, GOLDEN as G, STATUS_LABEL, courierLoginEmail, formatEGP, formatKg, rpcErrorMessage, toLatinDigits,
+  COCGO_COLORS as C, GOLDEN as G, STATUS_LABEL, courierLoginEmail, normalizeEgyptMobile, formatEGP, formatKg, rpcErrorMessage, toLatinDigits,
 } from "@/lib/cocgo/format";
 
 /**
@@ -143,125 +143,216 @@ function FeeBox({ o, onDone }: { o: CocgoOrder; onDone: () => void }) {
   </div>);
 }
 
-// ---------------------------------------------------------------- order card + actions
-type Action = null | "deliver" | "postpone" | "cancel";
+// ---------------------------------------------------------------- order card + status dropdown
+/** Same values/labels as the sales Orders page status dropdown (src/pages/Orders.tsx statusLabels; pending = «مؤجل» for the private delivery rep). */
+const FALLBACK_STATUS_OPTIONS: CocgoStatusOption[] = [
+  { code: "delivered", label: "تم التوصيل", assignment_status: "delivered", requires_note: false, requires_date_or_note: false },
+  { code: "pending", label: "مؤجل", assignment_status: "postponed", requires_note: false, requires_date_or_note: true },
+  { code: "cancelled", label: "مرتجع", assignment_status: "cancelled", requires_note: true, requires_date_or_note: false },
+];
 
-function OrderCard({ o, onDone }: { o: CocgoOrder; onDone: () => void }) {
-  const [action, setAction] = useState<Action>(null);
-  const [phone, setPhone] = useState<string | null>(null);
+const PAYMENT_LABEL: Record<string, string> = {
+  cash: "نقدي", online: "إلكتروني", vodafone_cash: "فودافون كاش", instapay: "إنستاباي", prepaid: "مدفوع مسبقاً",
+};
+
+function waLink(phone: string): string | null {
+  const core = normalizeEgyptMobile(phone);
+  return core ? "https://wa.me/20" + core : null;
+}
+
+function PhoneRow({ phone, label }: { phone: string | null; label: string }) {
+  if (!phone) return null;
+  const wa = waLink(phone);
+  return (
+    <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: G.xs }}>
+      <Phone size={16} color={C.purple} />
+      <span style={{ fontSize: 13, color: "#6b5b78" }}>{label}</span>
+      <a href={"tel:" + phone} dir="ltr" className="font-bold" style={{ fontSize: G.md, color: C.purple }}>{phone}</a>
+      <a href={"tel:" + phone} className="rounded-lg font-bold" style={{ background: C.orange, color: "#fff", padding: "3px 10px", fontSize: 13 }}>اتصال</a>
+      {wa && (
+        <a href={wa} target="_blank" rel="noreferrer" className="rounded-lg font-bold"
+          style={{ background: "#25D366", color: "#fff", padding: "3px 10px", fontSize: 13 }}>واتساب</a>
+      )}
+    </div>
+  );
+}
+
+function MoneyRow({ k, v, bold, color }: { k: string; v: string; bold?: boolean; color?: string }) {
+  return (
+    <div className={"flex justify-between" + (bold ? " font-bold" : "")} style={{ fontSize: bold ? G.md : 14, color: color ?? "#4b3d57", marginTop: 2 }}>
+      <span>{k}</span><span>{v}</span>
+    </div>
+  );
+}
+
+function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatusOption[]; onDone: () => void }) {
+  const [choice, setChoice] = useState("");
   const [amount, setAmount] = useState(String(o.expected_amount ?? 0));
   const [method, setMethod] = useState("cash");
   const [note, setNote] = useState("");
   const [until, setUntil] = useState("");
   const [busy, setBusy] = useState(false);
   const differs = Math.abs(Number(amount || 0) - Number(o.expected_amount || 0)) > 0.01;
+  const opt = options.find((s) => s.code === choice) ?? null;
+  const afterStart = o.status === "out_for_delivery" || o.status === "postponed";
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);
-    try { await fn(); toast.success(ok); setAction(null); onDone(); }
+    try { await fn(); toast.success(ok); setChoice(""); onDone(); }
     catch (e) { toast.error(rpcErrorMessage(e)); }
     finally { setBusy(false); }
   };
-  const reveal = async () => {
-    try { setPhone(await cocgoApi.revealPhone(o.assignment_id)); } catch (e) { toast.error(rpcErrorMessage(e)); }
+
+  const noteRequired = !!opt?.requires_note;
+  const dateOrNote = !!opt?.requires_date_or_note;
+  const isDelivered = opt?.assignment_status === "delivered";
+  const feeBlocked = isDelivered && FEE_BLOCKS_DELIVERY.includes(o.fee_status);
+  const canSubmit = !!opt && !busy && !feeBlocked
+    && (!noteRequired || !!note.trim())
+    && (!dateOrNote || !!until || !!note.trim())
+    && (!isDelivered || (amount !== "" && (!differs || !!note.trim())));
+
+  const submit = () => {
+    if (!opt) return;
+    void run(
+      () => cocgoApi.setStatus(o.assignment_id, opt.code, {
+        note: note.trim() || null, until: until || null,
+        amount: isDelivered ? Number(amount) : null, method,
+      }),
+      "تم تسجيل: " + opt.label,
+    );
   };
 
+  const date = o.order_date ? new Date(o.order_date).toLocaleString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+
   return (
-    <article className="bg-white rounded-2xl shadow-sm" style={{ padding: G.md, marginBottom: G.md, borderInlineStart: `6px solid ${o.status === "postponed" ? C.orange : C.magenta}` }}>
+    <article className="bg-white rounded-2xl shadow-sm" style={{ padding: G.md, marginBottom: G.md, borderInlineStart: "6px solid " + (o.status === "postponed" ? C.orange : C.magenta) }}>
       <header className="flex items-center justify-between" style={{ marginBottom: G.sm }}>
         <span className="font-bold" dir="ltr" style={{ fontSize: 14, color: "#6b5b78" }}>{o.order_number}</span>
-        <span className="rounded-full font-semibold" style={{ fontSize: 12, padding: `2px ${G.sm}px`, background: o.status === "postponed" ? "#FDE7DD" : "#F3E3EF", color: o.status === "postponed" ? C.orange : C.magenta }}>
+        <span className="rounded-full font-semibold" style={{ fontSize: 12, padding: "2px " + G.sm + "px", background: o.status === "postponed" ? "#FDE7DD" : "#F3E3EF", color: o.status === "postponed" ? C.orange : C.magenta }}>
           {STATUS_LABEL[o.status]}
         </span>
       </header>
-      <div className="font-extrabold" style={{ fontSize: G.lg - 6, color: C.purple }}>{o.customer_first_name || "عميل"}</div>
-      {o.area && <div className="flex items-center gap-1" style={{ fontSize: 14, color: "#4b3d57" }}><MapPin size={16} />{o.area}</div>}
-      {o.address && <div style={{ fontSize: 14, color: "#4b3d57", marginTop: G.xs }}>{o.address}</div>}
-      <div className="flex items-center gap-2" style={{ marginTop: G.sm }}>
-        <Phone size={16} color={C.purple} />
-        <span dir="ltr" style={{ fontSize: G.md }}>{phone ?? o.phone_masked ?? "—"}</span>
-        {phone ? (
-          <a href={`tel:${phone}`} className="rounded-lg font-bold" style={{ background: C.orange, color: "#fff", padding: `4px ${G.sm}px`, fontSize: 14 }}>اتصال</a>
-        ) : (
-          <button onClick={reveal} className="flex items-center gap-1 font-semibold" style={{ color: C.magenta, fontSize: 14 }}><Eye size={16} />إظهار الرقم</button>
-        )}
-      </div>
-      <ul style={{ marginTop: G.sm, fontSize: 14, color: "#4b3d57" }}>
-        {o.items.map((it, i) => (
-          <li key={i} className="flex items-center gap-1"><Package size={14} />{it.name} — <span dir="ltr">{it.qty}</span> {it.unit ?? ""}</li>
-        ))}
-      </ul>
-      <div className="flex justify-between font-bold" style={{ marginTop: G.sm, fontSize: G.md }}>
-        <span>المطلوب تحصيله</span><span style={{ color: C.purple }}>{formatEGP(o.expected_amount)}</span>
-      </div>
-      <div className="flex justify-between" style={{ fontSize: 13, color: "#6b5b78" }}>
-        <span>منها مصاريف الشحن (لك)</span><span>{formatEGP(Number(o.delivery_fee) + Number(o.courier_diff || 0))}</span>
-      </div>
-      <FeeBox o={o} onDone={onDone} />
-      {o.reason && <div style={{ fontSize: 13, color: C.orange, marginTop: G.xs }}>آخر سبب: {o.reason}{o.postponed_until ? ` — حتى ${o.postponed_until}` : ""}</div>}
+      {date && <div style={{ fontSize: 12, color: "#8a7a96" }} dir="ltr">{date}</div>}
 
-      {action === null && (
-        <div className="grid grid-cols-3 gap-2" style={{ marginTop: G.md }}>
-          {o.status === "assigned" && (
-            <Btn tone="ghost" className="col-span-3" disabled={busy} onClick={() => run(() => cocgoApi.start(o.assignment_id), "تم: في الطريق")}>
-              <span className="inline-flex items-center gap-1"><Truck size={18} />بدء التوصيل</span>
-            </Btn>
-          )}
-          <Btn tone="orange" disabled={FEE_BLOCKS_DELIVERY.includes(o.fee_status)} title={FEE_BLOCKS_DELIVERY.includes(o.fee_status) ? "أكّد مبلغ التوصيل أولاً" : undefined}
-            onClick={() => { setAmount(String(o.expected_amount ?? 0)); setAction("deliver"); }}><CheckCircle2 size={18} className="inline" /> تسليم</Btn>
-          <Btn tone="ghost" onClick={() => setAction("postpone")}><Clock size={18} className="inline" /> تأجيل</Btn>
-          <Btn tone="ghost" onClick={() => setAction("cancel")} style={{ color: "#B42318", borderColor: "#B42318" }}><XCircle size={18} className="inline" /> لم يُسلَّم</Btn>
+      {/* customer */}
+      <div className="font-extrabold" style={{ fontSize: G.lg - 6, color: C.purple, marginTop: G.xs }}>{o.customer_name || o.customer_first_name || "عميل"}</div>
+      <PhoneRow phone={o.customer_phone} label="الموبايل" />
+      <PhoneRow phone={o.customer_phone2} label="موبايل آخر" />
+      {(o.area || o.governorate) && (
+        <div className="flex items-center gap-1" style={{ fontSize: 14, color: "#4b3d57", marginTop: G.xs }}>
+          <MapPin size={16} />{[o.area, o.governorate].filter(Boolean).join(" — ")}
         </div>
       )}
+      {o.address && <div style={{ fontSize: 14, color: "#4b3d57", marginTop: G.xs }}><b>العنوان:</b> {o.address}</div>}
+      {o.order_notes && <div className="rounded-lg" style={{ fontSize: 13, color: "#4b3d57", marginTop: G.xs, padding: G.xs, background: "#FFF7F2" }}><b>ملاحظات الطلب:</b> {o.order_notes}</div>}
+      {o.customer_notes && <div style={{ fontSize: 13, color: "#6b5b78", marginTop: G.xs }}><b>ملاحظات العميل:</b> {o.customer_notes}</div>}
 
-      {action === "deliver" && (
+      {/* items */}
+      {o.offers?.length > 0 && (
+        <div style={{ fontSize: 14, color: C.magenta, marginTop: G.sm, fontWeight: 700 }}>
+          {o.offers.map((f, i) => <span key={i}>{i > 0 ? "، " : ""}{f.name}{f.qty > 1 ? " × " + f.qty : ""}</span>)}
+        </div>
+      )}
+      <table className="w-full" style={{ marginTop: G.sm, fontSize: 13, borderCollapse: "collapse" }}>
+        <thead>
+          <tr style={{ color: C.purple, borderBottom: "1px solid #eee5f2" }}>
+            <th className="text-right" style={{ padding: "4px 2px" }}>الصنف</th>
+            <th style={{ padding: "4px 2px" }}>الكمية</th>
+            <th style={{ padding: "4px 2px" }}>الوزن</th>
+            <th style={{ padding: "4px 2px" }}>السعر</th>
+            <th style={{ padding: "4px 2px" }}>الإجمالي</th>
+          </tr>
+        </thead>
+        <tbody>
+          {o.items.map((it, i) => (
+            <tr key={i} style={{ borderBottom: "1px solid #f4eef7", color: it.is_diff ? C.orange : "#4b3d57" }}>
+              <td style={{ padding: "4px 2px" }}>{it.name}{it.offer && !o.offers?.some((f) => f.name === it.offer) ? " (" + it.offer + ")" : ""}{it.is_gift ? " (هدية)" : ""}</td>
+              <td className="text-center" dir="ltr" style={{ padding: "4px 2px" }}>{it.qty} {it.unit ?? ""}</td>
+              <td className="text-center" dir="ltr" style={{ padding: "4px 2px" }}>{it.kg != null ? formatKg(it.kg) : "—"}</td>
+              <td className="text-center" dir="ltr" style={{ padding: "4px 2px" }}>{formatEGP(it.unit_price)}</td>
+              <td className="text-center" dir="ltr" style={{ padding: "4px 2px" }}>{formatEGP(it.line_total)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {/* totals */}
+      <div style={{ marginTop: G.sm }}>
+        <MoneyRow k="إجمالي الأصناف" v={formatEGP(Number(o.subtotal || 0) - Number(o.courier_diff || 0))} />
+        {Number(o.discount) > 0 && <MoneyRow k="خصم" v={"- " + formatEGP(o.discount)} />}
+        {Number(o.extra_charge) > 0 && <MoneyRow k="رسوم إضافية" v={formatEGP(o.extra_charge)} />}
+        <MoneyRow k="الشحن" v={formatEGP(o.shipping_amount)} />
+        {Number(o.courier_diff) > 0 && <MoneyRow k="فرق توصيل مندوب خاص" v={formatEGP(o.courier_diff)} color={C.orange} />}
+        <MoneyRow k="إجمالي الطلب" v={formatEGP(o.order_total)} />
+        <MoneyRow k="المطلوب تحصيله" v={formatEGP(o.expected_amount)} bold color={C.purple} />
+        <MoneyRow k="طريقة الدفع" v={PAYMENT_LABEL[o.order_payment_method ?? ""] ?? o.order_payment_method ?? "—"} />
+      </div>
+      <div className="flex justify-between" style={{ fontSize: 13, color: "#6b5b78" }}>
+        <span>منها مصاريف الشحن (لك)</span><span>{formatEGP(Number(o.shipping_amount || 0) + Number(o.courier_diff || 0))}</span>
+      </div>
+
+      <FeeBox o={o} onDone={onDone} />
+      {o.reason && <div style={{ fontSize: 13, color: C.orange, marginTop: G.xs }}>آخر سبب: {o.reason}{o.postponed_until ? " — حتى " + o.postponed_until : ""}</div>}
+
+      {o.status === "assigned" && (
+        <Btn tone="ghost" className="w-full" style={{ marginTop: G.md }} disabled={busy} onClick={() => run(() => cocgoApi.start(o.assignment_id), "تم: في الطريق")}>
+          <span className="inline-flex items-center gap-1"><Truck size={18} />بدء التوصيل</span>
+        </Btn>
+      )}
+
+      {afterStart && (
         <div style={{ marginTop: G.md }}>
-          <Field label="المبلغ المحصّل">
-            <input className={inputCls} style={inputStyle} inputMode="decimal" dir="ltr" value={amount} onChange={(e) => setAmount(toLatinDigits(e.target.value))} />
-          </Field>
-          <Field label="طريقة الدفع">
-            <select className={inputCls} style={inputStyle} value={method} onChange={(e) => setMethod(e.target.value)}>
-              <option value="cash">كاش</option><option value="vodafone_cash">فودافون كاش (للشركة)</option>
-              <option value="instapay">إنستاباي (للشركة)</option><option value="prepaid">مدفوع مسبقاً</option>
+          <Field label="حالة الطلب">
+            <select className={inputCls} style={inputStyle} value={choice} onChange={(e) => { setChoice(e.target.value); setNote(""); setUntil(""); setAmount(String(o.expected_amount ?? 0)); }}>
+              <option value="">اختر حالة الطلب</option>
+              {options.map((s) => <option key={s.code} value={s.code}>{s.label}</option>)}
             </select>
           </Field>
-          {differs && (
-            <Field label="سبب اختلاف المبلغ (إجباري)">
+
+          {isDelivered && (
+            <>
+              {feeBlocked && <div style={{ fontSize: 13, color: "#B42318", marginBottom: G.xs }}>أكّد مبلغ التوصيل أولاً</div>}
+              <Field label="المبلغ المحصّل">
+                <input className={inputCls} style={inputStyle} inputMode="decimal" dir="ltr" value={amount} onChange={(e) => setAmount(toLatinDigits(e.target.value))} />
+              </Field>
+              <Field label="طريقة التحصيل">
+                <select className={inputCls} style={inputStyle} value={method} onChange={(e) => setMethod(e.target.value)}>
+                  <option value="cash">كاش</option><option value="vodafone_cash">فودافون كاش (للشركة)</option>
+                  <option value="instapay">إنستاباي (للشركة)</option><option value="prepaid">مدفوع مسبقاً</option>
+                </select>
+              </Field>
+              {differs && (
+                <Field label="سبب اختلاف المبلغ (إجباري)">
+                  <input className={inputCls} style={inputStyle} value={note} onChange={(e) => setNote(e.target.value)} />
+                </Field>
+              )}
+            </>
+          )}
+
+          {opt && opt.assignment_status === "postponed" && (
+            <>
+              <Field label="موعد جديد">
+                <input type="date" className={inputCls} style={inputStyle} dir="ltr" value={until} onChange={(e) => setUntil(e.target.value)} />
+              </Field>
+              <Field label="ملاحظة">
+                <input className={inputCls} style={inputStyle} value={note} onChange={(e) => setNote(e.target.value)} placeholder="الموعد الجديد أو ملاحظة (أحدهما إجباري)" />
+              </Field>
+            </>
+          )}
+
+          {opt && opt.assignment_status === "cancelled" && (
+            <Field label="ملاحظة (إجباري)">
               <input className={inputCls} style={inputStyle} value={note} onChange={(e) => setNote(e.target.value)} />
             </Field>
           )}
-          <div className="grid grid-cols-2 gap-2">
-            <Btn tone="orange" disabled={busy || amount === "" || (differs && !note.trim())}
-              onClick={() => run(() => cocgoApi.delivered(o.assignment_id, Number(amount), method, note.trim() || null), "تم تسجيل التسليم")}>تأكيد التسليم</Btn>
-            <Btn tone="ghost" onClick={() => setAction(null)}>رجوع</Btn>
-          </div>
-        </div>
-      )}
 
-      {(action === "postpone" || action === "cancel") && (
-        <div style={{ marginTop: G.md }}>
-          <Field label={action === "postpone" ? "سبب التأجيل (إجباري)" : "سبب عدم التسليم (إجباري)"}>
-            <select className={inputCls} style={inputStyle} value={note} onChange={(e) => setNote(e.target.value)}>
-              <option value="">اختر السبب</option>
-              {(action === "postpone"
-                ? ["العميل طلب موعد آخر", "العميل لا يرد", "العنوان غير واضح", "خارج وقت التوصيل"]
-                : ["العميل رفض الاستلام", "العميل ألغى الطلب", "رقم خطأ / لا يمكن الوصول", "العميل غير موجود بالعنوان"]
-              ).map((r) => <option key={r} value={r}>{r}</option>)}
-            </select>
-          </Field>
-          {action === "postpone" && (
-            <Field label="موعد جديد (اختياري)">
-              <input type="date" className={inputCls} style={inputStyle} dir="ltr" value={until} onChange={(e) => setUntil(e.target.value)} />
-            </Field>
+          {opt && (
+            <div className="grid grid-cols-2 gap-2">
+              <Btn tone={opt.assignment_status === "cancelled" ? "danger" : "orange"} disabled={!canSubmit} onClick={submit}>تأكيد «{opt.label}»</Btn>
+              <Btn tone="ghost" onClick={() => setChoice("")}>رجوع</Btn>
+            </div>
           )}
-          <div className="grid grid-cols-2 gap-2">
-            <Btn tone={action === "cancel" ? "danger" : "purple"} disabled={busy || !note}
-              onClick={() => run(
-                () => action === "postpone" ? cocgoApi.postponed(o.assignment_id, note, until || null) : cocgoApi.cancelled(o.assignment_id, note),
-                action === "postpone" ? "تم التأجيل" : "تم الإبلاغ — المبيعات ستتابع",
-              )}>تأكيد</Btn>
-            <Btn tone="ghost" onClick={() => { setAction(null); setNote(""); }}>رجوع</Btn>
-          </div>
         </div>
       )}
     </article>
@@ -356,6 +447,7 @@ function MeTab({ s }: { s: CocgoSummary | null }) {
 function Portal() {
   const [tab, setTab] = useState<Tab>("orders");
   const [orders, setOrders] = useState<CocgoOrder[]>([]);
+  const [options, setOptions] = useState<CocgoStatusOption[]>(FALLBACK_STATUS_OPTIONS);
   const [summary, setSummary] = useState<CocgoSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState<string | null>(null);
@@ -363,8 +455,8 @@ function Portal() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [s, o] = await Promise.all([cocgoApi.summary(), cocgoApi.orders("active")]);
-      setSummary(s); setOrders(o ?? []); setDenied(null);
+      const [s, o, st] = await Promise.all([cocgoApi.summary(), cocgoApi.orders("active"), cocgoApi.statusOptions().catch(() => null)]);
+      setSummary(s); setOrders(o ?? []); if (st && st.length) setOptions(st); setDenied(null);
     } catch (e) { setDenied(rpcErrorMessage(e)); }
     finally { setLoading(false); }
   }, []);
@@ -401,7 +493,7 @@ function Portal() {
       {tab === "orders" && (
         <section style={{ padding: G.md }}>
           {!loading && orders.length === 0 && <p className="text-center" style={{ marginTop: G.xl, color: "#6b5b78" }}>لا توجد طلبات مسندة إليك الآن</p>}
-          {orders.map((o) => <OrderCard key={o.assignment_id} o={o} onDone={load} />)}
+          {orders.map((o) => <OrderCard key={o.assignment_id} o={o} options={options} onDone={load} />)}
         </section>
       )}
       {tab === "cash" && <CashTab s={summary} onDone={load} />}
