@@ -15,11 +15,19 @@ describe("deliveryGate", () => {
     expect(deliveryGate(mk({ delivery_fee: 0, suggested_fee: 90, suggested_source: "approved" }))).toEqual({ blocked: true, kind: "enter", price: 90 });
     expect(deliveryGate(mk({ fee_status: "rejected", delivery_fee: 0, suggested_fee: 90, suggested_source: "approved" }))).toEqual({ blocked: true, kind: "enter", price: 90 });
   });
-  it("no fee recorded and NO approved area price (suggestion only / none) → propose + sales approval", () => {
-    expect(deliveryGate(mk({ delivery_fee: 0 }))).toEqual({ blocked: true, kind: "propose" });
-    expect(deliveryGate(mk({ delivery_fee: 0, suggested_fee: 120, suggested_source: "cocgo" }))).toEqual({ blocked: true, kind: "propose" });
-    expect(deliveryGate(mk({ delivery_fee: 0, suggested_fee: 130, suggested_source: "legacy" }))).toEqual({ blocked: true, kind: "propose" });
-    expect(deliveryGate(mk({ fee_status: "rejected", delivery_fee: 0 }))).toEqual({ blocked: true, kind: "propose" });
+  it("no fee recorded and NO current area price (suggestion only / none) → courier sets the area price inline (t755u)", () => {
+    expect(deliveryGate(mk({ delivery_fee: 0 }))).toEqual({ blocked: true, kind: "set_price" });
+    expect(deliveryGate(mk({ delivery_fee: 0, suggested_fee: 120, suggested_source: "cocgo" }))).toEqual({ blocked: true, kind: "set_price" });
+    expect(deliveryGate(mk({ delivery_fee: 0, suggested_fee: 130, suggested_source: "legacy" }))).toEqual({ blocked: true, kind: "set_price" });
+    expect(deliveryGate(mk({ fee_status: "rejected", delivery_fee: 0 }))).toEqual({ blocked: true, kind: "set_price" });
+  });
+  it("old proposal on a regular order (no recorded shipping) → courier resolves it, no sales wait (t755u)", () => {
+    expect(deliveryGate(mk({ fee_status: "proposed", delivery_fee: 0 }))).toEqual({ blocked: true, kind: "set_price" });
+    expect(deliveryGate(mk({ fee_status: "proposed", delivery_fee: 0, suggested_fee: 90, suggested_source: "approved" }))).toEqual({ blocked: true, kind: "enter", price: 90 });
+  });
+  it("proposed with a recorded fee, and box_higher_proposed → still waiting for sales", () => {
+    expect(deliveryGate(mk({ fee_status: "proposed", delivery_fee: 120 }))).toEqual({ blocked: true, kind: "waiting_sales" });
+    expect(deliveryGate(mk({ fee_status: "proposed", fee_is_box: true, delivery_fee: 0 }))).toEqual({ blocked: true, kind: "waiting_sales" });
   });
   it("box orders never use the area-price path (box shipping is registered; higher fee needs sales)", () => {
     expect(deliveryGate(mk({ fee_is_box: true, delivery_fee: 120, suggested_fee: 90, suggested_source: "approved" }))).toMatchObject({ kind: "confirm", fee: 120 });
@@ -29,7 +37,7 @@ describe("deliveryGate", () => {
   it("rejected with a recorded fee → one-press confirm of the recorded fee", () => {
     expect(deliveryGate(mk({ fee_status: "rejected" }))).toEqual({ blocked: true, kind: "confirm", fee: 120, oneStep: true });
   });
-  it("proposed / box_higher_proposed → waiting for sales", () => {
+  it("proposed with recorded fee / box_higher_proposed → waiting for sales", () => {
     expect(deliveryGate(mk({ fee_status: "proposed" }))).toEqual({ blocked: true, kind: "waiting_sales" });
     expect(deliveryGate(mk({ fee_status: "box_higher_proposed" }))).toEqual({ blocked: true, kind: "waiting_sales" });
   });
@@ -47,9 +55,9 @@ describe("one-step fee confirm + deliver (t739u)", () => {
   it("deliver stays enabled only for pending_courier with a recorded fee", () => {
     expect(deliverAllowed(deliveryGate(mk({})))).toBe(true);
     expect(deliverAllowed(deliveryGate(mk({ fee_is_box: true, delivery_fee: 0 })))).toBe(true);
-    expect(deliverAllowed(deliveryGate(mk({ delivery_fee: 0 })))).toBe(false);            // no approved area price → propose + sales
+    expect(deliverAllowed(deliveryGate(mk({ delivery_fee: 0 })))).toBe(true);             // no area price → courier sets it inline (t755u)
     expect(deliverAllowed(deliveryGate(mk({ delivery_fee: 0, suggested_fee: 90, suggested_source: "approved" })))).toBe(true); // registered area price (t752u)
-    expect(deliverAllowed(deliveryGate(mk({ fee_status: "proposed" })))).toBe(false);     // waiting sales
+    expect(deliverAllowed(deliveryGate(mk({ fee_status: "proposed" })))).toBe(false);     // recorded fee + proposal → waiting sales
     expect(deliverAllowed(deliveryGate(mk({ fee_status: "rejected" })))).toBe(true);      // confirm recorded fee in one press
     expect(deliverAllowed(deliveryGate(mk({ fee_status: "confirmed" })))).toBe(true);
   });

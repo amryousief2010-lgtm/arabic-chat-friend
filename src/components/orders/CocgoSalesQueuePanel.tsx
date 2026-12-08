@@ -67,7 +67,7 @@ export function CocgoSalesQueuePanel({ onChanged }: { onChanged?: () => void }) 
       <button type="button" onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between p-3">
         <span className="flex items-center gap-2 font-bold" style={{ color: "#662D8C" }}>
           <Truck className="w-5 h-5" style={{ color: "#A4288A" }} />
-          اقتراحات المندوب الخاص بانتظار المبيعات
+          مبالغ توصيل المندوب الخاص (البوكسات للقرار — العادي للمعرفة فقط)
           <span className="rounded-full text-white text-xs px-2" style={{ background: "#F37346" }}>{rows.length}</span>
         </span>
         <span className="text-xs text-muted-foreground">{open ? "إخفاء" : "عرض"}</span>
@@ -95,9 +95,7 @@ export function CocgoSalesQueuePanel({ onChanged }: { onChanged?: () => void }) 
                       : "المندوب سجّل التسليم من غير مصاريف توصيل — ماتحصّلش شحن من العميل. الطلب نفسه ماتغيّرش."}
                   </div>
                 </div>
-                <input className="w-full rounded-md border px-2 py-1 text-sm" value={note}
-                  onChange={(e) => setNotes((n) => ({ ...n, [r.assignment_id]: e.target.value }))} placeholder="ملاحظة المراجعة (اختياري)" />
-                <Button size="sm" disabled={busy === r.assignment_id} onClick={() => review(r)}>تمت المراجعة</Button>
+                <div className="text-xs text-muted-foreground" data-testid="queue-info-only">للمعرفة فقط — مفيش موافقة مطلوبة.</div>
               </div>
             );
             return (
@@ -129,10 +127,9 @@ export function CocgoSalesQueuePanel({ onChanged }: { onChanged?: () => void }) 
                       <Button size="sm" variant="outline" disabled={busy === r.assignment_id || !note.trim()} onClick={() => decide(r, "customer_refused")}>العميل رفض</Button>
                     </>
                   ) : (
-                    <>
-                      <Button size="sm" disabled={busy === r.assignment_id} onClick={() => decide(r, "accept")}>موافقة على {egp(r.fee_proposed)}</Button>
-                      <Button size="sm" variant="outline" disabled={busy === r.assignment_id || !note.trim()} onClick={() => decide(r, "reject")}>رفض</Button>
-                    </>
+                    <div className="text-xs text-muted-foreground" data-testid="queue-regular-info">
+                      اقتراح قديم لطلب عادي — للمعرفة فقط. المندوب بيسجّل مبلغ الشحن حسب سعر المنطقة بنفسه من غير موافقة المبيعات.
+                    </div>
                   )}
                 </div>
               </div>
