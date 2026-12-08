@@ -74,6 +74,9 @@ export interface CocgoOrder {
   handover_status: "pending" | "confirmed" | "rejected" | null;
   shipping_kept: number;
   net_due: number;
+  /** المودريتور اللي سجّل الطلب + موبايل خطه (cm_lines) — null لو غير متوفر */
+  moderator_name: string | null;
+  moderator_phone: string | null;
 }
 export type CocgoFeeStatus =
   | "not_required" | "pending_courier" | "confirmed" | "proposed" | "accepted" | "rejected"

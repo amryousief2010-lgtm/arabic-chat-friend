@@ -1,0 +1,158 @@
+import type { CocgoOrder, CocgoRouteRow } from "./api";
+import { normalizeEgyptMobile, toLatinDigits } from "./format";
+
+/**
+ * cocgo «طلباتي» — pure view logic (grouping by route, due-date rule, search, filters).
+ * No React / no network here so it can be unit-tested.
+ *
+ * DUE-DATE RULE (assumption — coceg has NO scheduled/promised delivery date on orders):
+ *   due day = assignment.postponed_until (when set)  else  Cairo calendar day of order_date + DUE_AFTER_DAYS.
+ *   An order is «عاجل» when its due day is today or earlier (Cairo time).
+ *   DUE_AFTER_DAYS = 3 (Amr, t734s3586: «عاجل لو عدّى 3 أيام من التسجيل»): orders registered today / 1 / 2 days ago are NOT urgent;
+ *   registered 3 or more calendar days ago (Cairo) are urgent. postponed_until still overrides.
+ */
+export const DUE_AFTER_DAYS = 3;
+export const UNCLASSIFIED = "غير مصنّف";
+export const UNKNOWN_AREA = "منطقة غير محددة";
+
+/** 'YYYY-MM-DD' of an instant in Cairo time. */
+export function cairoDay(d: Date | string | number): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(d));
+}
+/** Pure calendar arithmetic on 'YYYY-MM-DD'. */
+export function addDays(day: string, n: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+export function diffDays(a: string, b: string): number {
+  const f = (s: string) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.round((f(a) - f(b)) / 86400000);
+}
+
+export function dueDay(o: Pick<CocgoOrder, "order_date" | "postponed_until">): string | null {
+  if (o.postponed_until) return String(o.postponed_until).slice(0, 10);
+  if (!o.order_date) return null;
+  return addDays(cairoDay(o.order_date), DUE_AFTER_DAYS);
+}
+/** Days overdue (0 = due today, >0 = overdue, <0 = not due yet, null = unknown). */
+export function overdueDays(o: Pick<CocgoOrder, "order_date" | "postponed_until">, today: string): number | null {
+  const d = dueDay(o);
+  return d ? diffDays(today, d) : null;
+}
+export function isUrgent(o: Pick<CocgoOrder, "order_date" | "postponed_until">, today: string): boolean {
+  const n = overdueDays(o, today);
+  return n !== null && n >= 0;
+}
+export function urgencyLabel(n: number): string {
+  return n <= 0 ? "عاجل — مستحق اليوم" : n === 1 ? "عاجل — متأخر يوم" : `عاجل — متأخر ${n} أيام`;
+}
+
+// ------------------------------------------------------------------ routes (خط السير)
+export interface AreaInfo { gov: string; area: string; key: string; classified: boolean }
+
+/**
+ * Same identity as «خط السير»: area_key / area_governorate come from cocgo_my_orders (same RPC helper
+ * functions + alias table as cocgo_my_routes). When cocgo_my_routes is available its row decides
+ * (is_aliased=false → غير مصنّف); orders without an area key or governorate are غير مصنّف.
+ */
+export function areaInfo(o: CocgoOrder, routes?: Map<string, CocgoRouteRow>): AreaInfo {
+  const key = (o.area_key ?? "").trim();
+  const route = key ? routes?.get(key) : undefined;
+  const gov = ((route?.is_aliased === false ? "" : route?.governorate) ?? o.area_governorate ?? "").trim();
+  const area = (route?.area ?? o.area ?? "").trim() || UNKNOWN_AREA;
+  const aliased = route ? route.is_aliased : true;
+  const classified = !!key && !!gov && gov !== "غير محدد" && aliased;
+  return classified ? { gov, area, key, classified } : { gov: UNCLASSIFIED, area, key: key || "~" + area, classified: false };
+}
+
+// ------------------------------------------------------------------ search
+const AR_DIACRITICS = /[\u064B-\u0652\u0640]/g;
+export function normText(s: string | null | undefined): string {
+  return toLatinDigits(String(s ?? "")).toLowerCase().replace(AR_DIACRITICS, "")
+    .replace(/[إأآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ").trim();
+}
+function phoneForms(p: string | null | undefined): string[] {
+  if (!p) return [];
+  const digits = toLatinDigits(p).replace(/\D/g, "");
+  const core = normalizeEgyptMobile(p);
+  return core ? [digits, core] : [digits];
+}
+export function matchesSearch(o: CocgoOrder, rawQuery: string): boolean {
+  const q = normText(rawQuery);
+  if (!q) return true;
+  const hay = normText([o.order_number, o.customer_name, o.customer_first_name, o.area, o.governorate, o.area_governorate].filter(Boolean).join(" "));
+  if (hay.includes(q)) return true;
+  const qd = q.replace(/\D/g, "");
+  if (qd.length >= 2 && qd.length === q.replace(/[\s+-]/g, "").length) {
+    const forms = [...phoneForms(o.customer_phone), ...phoneForms(o.customer_phone2)];
+    const qs = qd.replace(/^0020|^20(?=1)|^0/, "");
+    if (forms.some((f) => f.includes(qd) || (qs.length >= 2 && f.includes(qs)))) return true;
+  }
+  return false;
+}
+
+// ------------------------------------------------------------------ filters
+export type DateFilter = "all" | "today" | "yesterday" | "older" | "pick";
+export type FeeFilter = "all" | "need_fee" | "wait_sales" | "confirmed";
+export interface OrderFilters {
+  query: string; gov: string | null; areaKey: string | null; fee: FeeFilter; date: DateFilter; pickedDay: string; urgentOnly: boolean; todayOnly: boolean;
+}
+export const EMPTY_FILTERS: OrderFilters = { query: "", gov: null, areaKey: null, fee: "all", date: "all", pickedDay: "", urgentOnly: false, todayOnly: false };
+
+export const FEE_FILTER_LABEL: Record<FeeFilter, string> = {
+  all: "كل الحالات", need_fee: "بانتظار تأكيدك", wait_sales: "بانتظار المبيعات", confirmed: "مبلغ التوصيل مؤكَّد",
+};
+export function feeBucket(o: Pick<CocgoOrder, "fee_status">): Exclude<FeeFilter, "all"> | "none" {
+  switch (o.fee_status) {
+    case "pending_courier": case "rejected": return "need_fee";
+    case "proposed": case "box_higher_proposed": return "wait_sales";
+    case "confirmed": case "accepted": case "customer_agreed": case "customer_refused": return "confirmed";
+    default: return "none";
+  }
+}
+
+export function applyFilters(rows: CocgoOrder[], f: OrderFilters, today: string, routes?: Map<string, CocgoRouteRow>): CocgoOrder[] {
+  const yesterday = addDays(today, -1);
+  return rows.filter((o) => {
+    if (!matchesSearch(o, f.query)) return false;
+    const info = areaInfo(o, routes);
+    if (f.gov && info.gov !== f.gov) return false;
+    if (f.areaKey && info.key !== f.areaKey) return false;
+    if (f.fee !== "all" && feeBucket(o) !== f.fee) return false;
+    const day = o.order_date ? cairoDay(o.order_date) : "";
+    if (f.todayOnly && day !== today) return false;
+    if (f.date === "today" && day !== today) return false;
+    if (f.date === "yesterday" && day !== yesterday) return false;
+    if (f.date === "older" && !(day && day < yesterday)) return false;
+    if (f.date === "pick" && f.pickedDay && day !== f.pickedDay) return false;
+    if (f.urgentOnly && !isUrgent(o, today)) return false;
+    return true;
+  });
+}
+export function hasActiveFilters(f: OrderFilters): boolean {
+  return !!(f.query.trim() || f.gov || f.areaKey || f.fee !== "all" || f.date !== "all" || f.urgentOnly || f.todayOnly);
+}
+
+// ------------------------------------------------------------------ grouping
+export interface AreaGroup { key: string; area: string; orders: CocgoOrder[]; urgent: number }
+export interface GovGroup { gov: string; areas: AreaGroup[]; total: number; urgent: number }
+
+const byOldest = (a: CocgoOrder, b: CocgoOrder) =>
+  (new Date(a.order_date).getTime() || 0) - (new Date(b.order_date).getTime() || 0) || a.order_number.localeCompare(b.order_number);
+
+/** governorate → area → orders (oldest first). Busiest / most urgent groups first; غير مصنّف last. */
+export function groupOrders(rows: CocgoOrder[], today: string, routes?: Map<string, CocgoRouteRow>): GovGroup[] {
+  const govs = new Map<string, Map<string, AreaGroup>>();
+  for (const o of rows) {
+    const info = areaInfo(o, routes);
+    let areas = govs.get(info.gov); if (!areas) { areas = new Map(); govs.set(info.gov, areas); }
+    let a = areas.get(info.key); if (!a) { a = { key: info.key, area: info.area, orders: [], urgent: 0 }; areas.set(info.key, a); }
+    a.orders.push(o); if (isUrgent(o, today)) a.urgent++;
+  }
+  const out: GovGroup[] = [...govs.entries()].map(([gov, areas]) => {
+    const list = [...areas.values()].map((a) => ({ ...a, orders: a.orders.sort(byOldest) }))
+      .sort((x, y) => y.urgent - x.urgent || y.orders.length - x.orders.length || x.area.localeCompare(y.area, "ar"));
+    return { gov, areas: list, total: list.reduce((n, a) => n + a.orders.length, 0), urgent: list.reduce((n, a) => n + a.urgent, 0) };
+  });
+  return out.sort((x, y) => (x.gov === UNCLASSIFIED ? 1 : 0) - (y.gov === UNCLASSIFIED ? 1 : 0) || y.urgent - x.urgent || y.total - x.total || x.gov.localeCompare(y.gov, "ar"));
+}
