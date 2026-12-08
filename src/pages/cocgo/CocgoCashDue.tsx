@@ -40,7 +40,11 @@ function DueRow({ o }: { o: CocgoOrder }) {
 }
 
 /** «المبالغ المستحقة»: every delivered order stays here until the accountant confirms the cash. */
-export function CashDueView({ s, rows, onDone }: { s: CocgoSummary | null; rows: CocgoOrder[]; onDone: () => void }) {
+export function CashDueView({ s, rows, onDone, feeBlockedOnRoad = 0, onOpenRoad }: {
+  s: CocgoSummary | null; rows: CocgoOrder[]; onDone: () => void;
+  /** طلبات في الطريق مبلغ توصيلها لسه مش مؤكَّد (بتمنع تسجيل «تم التوصيل») */
+  feeBlockedOnRoad?: number; onOpenRoad?: () => void;
+}) {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -98,9 +102,23 @@ export function CashDueView({ s, rows, onDone }: { s: CocgoSummary | null; rows:
       {waiting.length === 0 ? <p style={{ fontSize: 14, color: "#6b5b78" }}>لا يوجد توريد بانتظار المحاسب</p> : waiting.map((o) => <DueRow key={o.assignment_id} o={o} />)}
 
       {rows.length === 0 && (
-        <p className="flex items-center justify-center gap-1" style={{ marginTop: G.lg, color: "#2e7d32", fontSize: 14 }}>
-          <CheckCircle2 size={18} />لا توجد مبالغ مستحقة عليك الآن
-        </p>
+        <div data-testid="cash-empty" style={{ marginTop: G.lg }}>
+          {feeBlockedOnRoad > 0 ? (
+            <div className="rounded-2xl" style={{ padding: G.md, background: "#FDE7DD", border: "1.5px solid " + C.orange }}>
+              <div className="font-bold" style={{ color: C.orange, fontSize: G.md }}>
+                لسه ماسجّلتش «تم التوصيل» لأي طلب — عندك <span dir="ltr">{feeBlockedOnRoad}</span> طلب في الطريق مبلغ توصيلهم لسه مش مؤكَّد
+              </div>
+              <div style={{ fontSize: 13, color: "#4b3d57", marginTop: G.xs }}>
+                الطلب بيظهر هنا بعد: «في الطريق» ← تأكيد مبلغ التوصيل ← تسجيل «تم التوصيل».
+              </div>
+              {onOpenRoad && <Btn tone="orange" className="w-full" style={{ marginTop: G.sm }} onClick={onOpenRoad}>افتح «في الطريق»</Btn>}
+            </div>
+          ) : (
+            <p className="flex items-center justify-center gap-1" style={{ color: "#6b5b78", fontSize: 14 }}>
+              <CheckCircle2 size={18} />لا توجد طلبات «تم التوصيل» بانتظار التوريد الآن
+            </p>
+          )}
+        </div>
       )}
     </section>
   );
