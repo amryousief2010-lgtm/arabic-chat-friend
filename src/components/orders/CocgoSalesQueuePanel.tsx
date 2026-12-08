@@ -89,7 +89,11 @@ export function CocgoSalesQueuePanel({ onChanged }: { onChanged?: () => void }) 
                 <div className="text-sm">
                   مفيش مبلغ توصيل مسجّل — المندوب كتب: <b>{Number(r.fee_proposed ?? 0) > 0 ? egp(r.fee_proposed) : "بدون مصاريف توصيل"}</b>
                   {r.fee_note && <div className="text-xs text-muted-foreground">ملاحظة المندوب: {r.fee_note}</div>}
-                  <div className="text-xs text-muted-foreground">المبلغ ده بيتحصّل من العميل فوق إجمالي الطلب ويفضل مع المندوب. الطلب نفسه ماتغيّرش.</div>
+                  <div className="text-xs text-muted-foreground">
+                    {Number(r.fee_proposed ?? 0) > 0
+                      ? "المبلغ ده بيتحصّل من العميل فوق إجمالي الطلب ويفضل مع المندوب. الطلب نفسه ماتغيّرش."
+                      : "المندوب سجّل التسليم من غير مصاريف توصيل — ماتحصّلش شحن من العميل. الطلب نفسه ماتغيّرش."}
+                  </div>
                 </div>
                 <input className="w-full rounded-md border px-2 py-1 text-sm" value={note}
                   onChange={(e) => setNotes((n) => ({ ...n, [r.assignment_id]: e.target.value }))} placeholder="ملاحظة المراجعة (اختياري)" />
