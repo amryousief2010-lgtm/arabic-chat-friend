@@ -39,6 +39,17 @@ export function CocgoSalesQueuePanel({ onChanged }: { onChanged?: () => void }) 
 
   if (rows.length === 0) return null;
 
+  /** t750u: مبلغ كتبه المندوب بنفسه (مفيش مبلغ مسجّل) — مؤكَّد للتسليم، والمبيعات تراجعه بس */
+  const review = async (r: CocgoSalesQueueRow) => {
+    setBusy(r.assignment_id);
+    try {
+      await cocgoApi.reviewCourierFee(r.assignment_id, (notes[r.assignment_id] ?? "").trim() || null);
+      toast.success("تمت المراجعة");
+      await load(); onChanged?.();
+    } catch (e) { toast.error(rpcErrorMessage(e)); }
+    finally { setBusy(null); }
+  };
+
   const decide = async (r: CocgoSalesQueueRow, d: "accept" | "reject" | "customer_agreed" | "customer_refused") => {
     const note = (notes[r.assignment_id] ?? "").trim();
     if ((d === "reject" || d === "customer_refused") && !note) { toast.error("اكتب السبب / رد العميل أولاً"); return; }
@@ -56,7 +67,7 @@ export function CocgoSalesQueuePanel({ onChanged }: { onChanged?: () => void }) 
       <button type="button" onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between p-3">
         <span className="flex items-center gap-2 font-bold" style={{ color: "#662D8C" }}>
           <Truck className="w-5 h-5" style={{ color: "#A4288A" }} />
-          اقتراحات المندوب الخاص بانتظار قرار المبيعات
+          اقتراحات المندوب الخاص بانتظار المبيعات
           <span className="rounded-full text-white text-xs px-2" style={{ background: "#F37346" }}>{rows.length}</span>
         </span>
         <span className="text-xs text-muted-foreground">{open ? "إخفاء" : "عرض"}</span>
@@ -66,6 +77,25 @@ export function CocgoSalesQueuePanel({ onChanged }: { onChanged?: () => void }) 
           {rows.map((r) => {
             const diff = Number(r.difference ?? 0);
             const note = notes[r.assignment_id] ?? "";
+            const entered = r.fee_status === "confirmed"; // المندوب كتب المبلغ بنفسه — للمراجعة
+            if (entered) return (
+              <div key={r.assignment_id} className="rounded-lg bg-white border p-3 space-y-2" data-testid="queue-courier-entered">
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <Link to={"/orders/" + r.order_id} className="font-mono font-bold underline" dir="ltr">{r.order_number}</Link>
+                  <Badge variant="outline" className="bg-[#F3E3EF] text-[#A4288A] border-[#A4288A]">{r.badge}</Badge>
+                  {r.area && <span className="text-muted-foreground">{r.area}</span>}
+                  <span className="text-xs text-muted-foreground">المندوب: {r.courier_name}</span>
+                </div>
+                <div className="text-sm">
+                  مفيش مبلغ توصيل مسجّل — المندوب كتب: <b>{Number(r.fee_proposed ?? 0) > 0 ? egp(r.fee_proposed) : "بدون مصاريف توصيل"}</b>
+                  {r.fee_note && <div className="text-xs text-muted-foreground">ملاحظة المندوب: {r.fee_note}</div>}
+                  <div className="text-xs text-muted-foreground">المبلغ ده بيتحصّل من العميل فوق إجمالي الطلب ويفضل مع المندوب. الطلب نفسه ماتغيّرش.</div>
+                </div>
+                <input className="w-full rounded-md border px-2 py-1 text-sm" value={note}
+                  onChange={(e) => setNotes((n) => ({ ...n, [r.assignment_id]: e.target.value }))} placeholder="ملاحظة المراجعة (اختياري)" />
+                <Button size="sm" disabled={busy === r.assignment_id} onClick={() => review(r)}>تمت المراجعة</Button>
+              </div>
+            );
             return (
               <div key={r.assignment_id} className="rounded-lg bg-white border p-3 space-y-2">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
