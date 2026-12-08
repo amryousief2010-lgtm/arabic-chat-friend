@@ -1,11 +1,21 @@
--- ROLLBACK for 20261208201500_cocgo_my_orders_moderator.sql — restores cocgo_my_orders(text) exactly as deployed (prod == rehearsal at 2026-12-08)
+-- cocgo: اسم المودريتور اللي سجّل الطلب + رقم موبايله (زر اتصال) على كارت الطلب عند المندوب الخاص (طلب م. عمرو يوسف — مكالمة 2026-12-08)
+-- المصدر: orders.moderator_id -> cm_moderators.display_name (احتياطي: orders.moderator نص)، والموبايل = خط واتساب المودريتور (cm_lines.owner_moderator_id.phone_norm).
+-- لا تغيير في أي عمود قائم ولا في الصلاحيات؛ عمودان جديدان في آخر الجدول المُرجَع فقط (يحتاج DROP لأن نوع الإرجاع يتغير).
+-- التراجع: supabase/rollbacks/20261208182404_cocgo_my_orders_moderator_ROLLBACK.sql
 DROP FUNCTION IF EXISTS public.cocgo_my_orders(text);
-CREATE OR REPLACE FUNCTION public.cocgo_my_orders(p_scope text DEFAULT 'active'::text)
- RETURNS TABLE(assignment_id uuid, order_number text, status text, customer_first_name text, area text, phone_masked text, address text, items jsonb, expected_amount numeric, amount_collected numeric, payment_method text, delivery_fee numeric, postponed_until date, reason text, assigned_at timestamp with time zone, delivered_at timestamp with time zone, fee_status text, fee_is_box boolean, box_shipping numeric, fee_proposed numeric, fee_note text, fee_decision_note text, courier_diff numeric, suggested_fee numeric, suggested_source text, auto_assigned boolean, order_date timestamp with time zone, customer_name text, customer_phone text, customer_phone2 text, governorate text, order_notes text, customer_notes text, offers jsonb, subtotal numeric, discount numeric, extra_charge numeric, order_total numeric, order_payment_method text, payment_status text, order_status text, shipping_amount numeric, outcome_code text, outcome_label text, return_status text, return_note text, return_decision_note text, area_key text, area_governorate text, handover_id uuid, handover_status text, shipping_kept numeric, net_due numeric)
- LANGUAGE plpgsql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
+CREATE FUNCTION public.cocgo_my_orders(p_scope text DEFAULT 'active'::text)
+ RETURNS TABLE(assignment_id uuid, order_number text, status text, customer_first_name text, area text, phone_masked text,
+   address text, items jsonb, expected_amount numeric, amount_collected numeric, payment_method text, delivery_fee numeric,
+   postponed_until date, reason text, assigned_at timestamptz, delivered_at timestamptz,
+   fee_status text, fee_is_box boolean, box_shipping numeric, fee_proposed numeric, fee_note text, fee_decision_note text,
+   courier_diff numeric, suggested_fee numeric, suggested_source text, auto_assigned boolean,
+   order_date timestamptz, customer_name text, customer_phone text, customer_phone2 text, governorate text, order_notes text,
+   customer_notes text, offers jsonb, subtotal numeric, discount numeric, extra_charge numeric, order_total numeric,
+   order_payment_method text, payment_status text, order_status text, shipping_amount numeric, outcome_code text, outcome_label text,
+   return_status text, return_note text, return_decision_note text,
+   area_key text, area_governorate text, handover_id uuid, handover_status text, shipping_kept numeric, net_due numeric,
+   moderator_name text, moderator_phone text)
+ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'public' AS $function$
 DECLARE v_c uuid := public.cocgo_current_courier();
 BEGIN
   IF v_c IS NULL THEN RAISE EXCEPTION 'هذا الحساب ليس مندوب cocgo نشط' USING ERRCODE = '42501'; END IF;
@@ -46,11 +56,18 @@ BEGIN
          public.cocgo_area_key(ar.area), ar.governorate,
          a.handover_id, h.status,
          coalesce(f.shipping_fee_kept, 0)::numeric,
-         (CASE WHEN a.payment_method = 'cash' THEN coalesce(a.amount_collected,0) ELSE 0 END - coalesce(f.shipping_fee_kept,0))::numeric
+         (CASE WHEN a.payment_method = 'cash' THEN coalesce(a.amount_collected,0) ELSE 0 END - coalesce(f.shipping_fee_kept,0))::numeric,
+         coalesce(nullif(btrim(mo.display_name),''), nullif(btrim(o.moderator),'')),
+         ml.phone
     FROM public.cocgo_assignments a
     JOIN public.orders o ON o.id = a.order_id
     LEFT JOIN public.customers cu ON cu.id = o.customer_id
     LEFT JOIN public.cocgo_handovers h ON h.id = a.handover_id
+    LEFT JOIN public.cm_moderators mo ON mo.id = o.moderator_id
+    LEFT JOIN LATERAL (
+      SELECT l.phone_norm AS phone FROM public.cm_lines l
+       WHERE l.owner_moderator_id = mo.id AND nullif(btrim(l.phone_norm),'') IS NOT NULL
+       ORDER BY (l.connection_status = 'connected') DESC, l.is_api_line, l.created_at LIMIT 1) ml ON true
     LEFT JOIN public.cocgo_fee_entries f ON f.assignment_id = a.id
     LEFT JOIN LATERAL public.cocgo_order_area(o.id) ar ON true
     LEFT JOIN public.cocgo_area_prices ap ON ap.area_key = public.cocgo_area_key(ar.area)
@@ -67,5 +84,6 @@ BEGIN
          END
    ORDER BY CASE WHEN p_scope = 'cash_due' THEN a.delivered_at END DESC NULLS LAST, a.assigned_at;
 END $function$;
+
 REVOKE ALL ON FUNCTION public.cocgo_my_orders(text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.cocgo_my_orders(text) TO authenticated;
