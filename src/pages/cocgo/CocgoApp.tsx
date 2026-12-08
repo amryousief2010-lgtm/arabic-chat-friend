@@ -421,6 +421,12 @@ function Portal() {
     finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  // شارة الإصدار العائمة تغطي آخر زر في الشريط السفلي → نسخة مصغّرة داخل cocgo فقط
+  useEffect(() => {
+    const prev = document.body.dataset.versionBadge;
+    document.body.dataset.versionBadge = "compact";
+    return () => { if (prev === undefined) delete document.body.dataset.versionBadge; else document.body.dataset.versionBadge = prev; };
+  }, []);
 
   // ① assigned only · ② started (في الطريق + مؤجل + مرتجع بانتظار المبيعات)
   const assigned = useMemo(() => orders.filter((o) => o.status === "assigned" && o.return_status !== "pending_sales"), [orders]);
