@@ -1,4 +1,4 @@
--- ROLLBACK for 20261208202400_cocgo_prepaid_deposit.sql — restores cocgo_my_orders(text) exactly as on prod 2026-12-08 (prod == rehearsal, version 20261208182404)
+-- ROLLBACK for 20261208205105_cocgo_prepaid_deposit.sql — restores cocgo_my_orders(text) exactly as on prod 2026-12-08 (prod == rehearsal, version 20261208182404)
 DROP FUNCTION IF EXISTS public.order_set_prepaid_deposit(uuid, numeric, text, text);
 DROP FUNCTION IF EXISTS public.cocgo_my_orders(text);
 CREATE OR REPLACE FUNCTION public.cocgo_my_orders(p_scope text DEFAULT 'active'::text)
