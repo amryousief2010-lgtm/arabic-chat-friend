@@ -8,10 +8,10 @@ import { normalizeEgyptMobile, toLatinDigits } from "./format";
  * DUE-DATE RULE (assumption — coceg has NO scheduled/promised delivery date on orders):
  *   due day = assignment.postponed_until (when set)  else  Cairo calendar day of order_date + DUE_AFTER_DAYS.
  *   An order is «عاجل» when its due day is today or earlier (Cairo time).
- *   With DUE_AFTER_DAYS = 1: orders registered today are NOT urgent (they are tomorrow's moves);
- *   orders registered yesterday or earlier are urgent.
+ *   DUE_AFTER_DAYS = 3 (Amr, t734s3586: «عاجل لو عدّى 3 أيام من التسجيل»): orders registered today / 1 / 2 days ago are NOT urgent;
+ *   registered 3 or more calendar days ago (Cairo) are urgent. postponed_until still overrides.
  */
-export const DUE_AFTER_DAYS = 1;
+export const DUE_AFTER_DAYS = 3;
 export const UNCLASSIFIED = "غير مصنّف";
 export const UNKNOWN_AREA = "منطقة غير محددة";
 

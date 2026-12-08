@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CocgoOrder, CocgoRouteRow } from "./api";
 import {
-  EMPTY_FILTERS, UNCLASSIFIED, addDays, applyFilters, areaInfo, cairoDay, diffDays, dueDay, groupOrders, isUrgent, matchesSearch, overdueDays,
+  DUE_AFTER_DAYS, EMPTY_FILTERS, UNCLASSIFIED, addDays, applyFilters, areaInfo, cairoDay, diffDays, dueDay, groupOrders, isUrgent, matchesSearch, overdueDays,
 } from "./ordersView";
 
 const TODAY = "2026-12-08";
@@ -20,12 +20,15 @@ describe("dates (Cairo)", () => {
   it("addDays / diffDays", () => { expect(addDays("2026-12-31", 1)).toBe("2027-01-01"); expect(diffDays("2026-12-08", "2026-12-05")).toBe(3); });
 });
 
-describe("urgency rule (order day + 1, or postponed_until)", () => {
-  it("registered today → not urgent; yesterday → due today; older → overdue", () => {
+describe("urgency rule (3 days after registration, or postponed_until)", () => {
+  it("registered today/1/2 days ago → not urgent; 3 days → due today; older → overdue", () => {
+    expect(DUE_AFTER_DAYS).toBe(3);
     expect(isUrgent(mk({ order_date: "2026-12-08T08:00:00+00:00" }), TODAY)).toBe(false);
-    expect(overdueDays(mk({ order_date: "2026-12-07T08:00:00+00:00" }), TODAY)).toBe(0);
-    expect(isUrgent(mk({ order_date: "2026-12-07T08:00:00+00:00" }), TODAY)).toBe(true);
-    expect(overdueDays(mk({ order_date: "2026-12-01T08:00:00+00:00" }), TODAY)).toBe(6);
+    expect(isUrgent(mk({ order_date: "2026-12-07T08:00:00+00:00" }), TODAY)).toBe(false);
+    expect(isUrgent(mk({ order_date: "2026-12-06T08:00:00+00:00" }), TODAY)).toBe(false);
+    expect(overdueDays(mk({ order_date: "2026-12-05T08:00:00+00:00" }), TODAY)).toBe(0);
+    expect(isUrgent(mk({ order_date: "2026-12-05T08:00:00+00:00" }), TODAY)).toBe(true);
+    expect(overdueDays(mk({ order_date: "2026-12-01T08:00:00+00:00" }), TODAY)).toBe(4);
   });
   it("postponed_until wins when present", () => {
     const o = mk({ order_date: "2026-11-01T08:00:00+00:00", postponed_until: "2026-12-09" });
@@ -85,8 +88,8 @@ describe("filters", () => {
     expect(ids({ date: "today" })).toEqual(["T"]); expect(ids({ date: "yesterday" })).toEqual(["Y"]); expect(ids({ date: "older" })).toEqual(["O"]);
     expect(ids({ date: "pick", pickedDay: "2026-12-01" })).toEqual(["O"]);
   });
-  it("«طلبات النهاردة» = registered today; عاجل = due today or overdue", () => {
-    expect(ids({ todayOnly: true })).toEqual(["T"]); expect(ids({ urgentOnly: true })).toEqual(["Y", "O"]);
+  it("«طلبات النهاردة» = registered today; عاجل = 3+ days since registration", () => {
+    expect(ids({ todayOnly: true })).toEqual(["T"]); expect(ids({ urgentOnly: true })).toEqual(["O"]);
   });
   it("route + status chips", () => {
     expect(ids({ gov: "الدقهلية" })).toEqual(["O"]); expect(ids({ gov: "الغربية", areaKey: "طنطا" })).toEqual(["T", "Y"]);
