@@ -12,6 +12,7 @@ import { Btn, Field, inputCls, inputStyle, font } from "./ui";
 import { HomeView, type CocgoView } from "./CocgoHome";
 import { CashDueView } from "./CocgoCashDue";
 import { RoutesView } from "./CocgoRoutes";
+import { OrdersView } from "./CocgoOrdersList";
 
 /**
  * cocgo — بوابة المندوب الخارجي (موبايل أولاً).
@@ -484,7 +485,10 @@ function Portal() {
       </header>
 
       {view === "home" && <HomeView s={summary} onOpen={open} />}
-      {view === "orders" && list(assigned, "لا توجد طلبات مسندة إليك الآن")}
+      {view === "orders" && (
+        <OrdersView rows={assigned} loading={loading} empty="لا توجد طلبات مسندة إليك الآن"
+          renderCard={(o) => <OrderCard key={o.assignment_id} o={o} options={options} onDone={load} />} />
+      )}
       {view === "road" && list(onRoad, "لا توجد طلبات في الطريق — ابدأ التوصيل من «طلباتي»")}
       {view === "cash" && <CashDueView s={summary} rows={cashDue} onDone={load} />}
       {view === "routes" && <RoutesView onChanged={load} />}
