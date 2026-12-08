@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { toast } from "sonner";
-import { Phone, MapPin, Package, Truck, Wallet, LogOut, RefreshCw, Home, ArrowRight, Route as RouteIcon } from "lucide-react";
+import { Phone, MapPin, Package, Truck, Wallet, LogOut, RefreshCw, Home, ArrowRight, Route as RouteIcon, UserRound } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cocgoApi, FEE_BLOCKS_DELIVERY, type CocgoNotice, type CocgoOrder, type CocgoStatusOption, type CocgoSummary } from "@/lib/cocgo/api";
 import {
@@ -155,6 +155,25 @@ function PhoneRow({ phone, label }: { phone: string | null; label: string }) {
   );
 }
 
+/** المودريتور اللي سجّل الطلب: الاسم + موبايله بزر اتصال (يختفي لو مفيش بيانات). */
+function ModeratorRow({ name, phone }: { name: string | null; phone: string | null }) {
+  if (!name && !phone) return null;
+  return (
+    <div className="flex items-center gap-2 flex-wrap rounded-lg" data-testid="moderator-row"
+      style={{ marginTop: G.xs, padding: G.xs + "px " + G.sm + "px", background: "#F6EEF9" }}>
+      <UserRound size={16} color={C.magenta} />
+      <span style={{ fontSize: 13, color: "#6b5b78" }}>سجّلت الطلب</span>
+      {name && <span className="font-bold" style={{ fontSize: G.md, color: C.purple }}>{name}</span>}
+      {phone && (
+        <>
+          <a href={"tel:" + phone} dir="ltr" className="font-bold" style={{ fontSize: 14, color: C.purple }}>{phone}</a>
+          <a href={"tel:" + phone} className="rounded-lg font-bold" style={{ background: C.orange, color: "#fff", padding: "3px 10px", fontSize: 13 }}>اتصال</a>
+        </>
+      )}
+    </div>
+  );
+}
+
 function MoneyRow({ k, v, bold, color }: { k: string; v: string; bold?: boolean; color?: string }) {
   return (
     <div className={"flex justify-between" + (bold ? " font-bold" : "")} style={{ fontSize: bold ? G.md : 14, color: color ?? "#4b3d57", marginTop: 2 }}>
@@ -218,6 +237,7 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
       <div className="font-extrabold" style={{ fontSize: G.lg - 6, color: C.purple, marginTop: G.xs }}>{o.customer_name || o.customer_first_name || "عميل"}</div>
       <PhoneRow phone={o.customer_phone} label="الموبايل" />
       <PhoneRow phone={o.customer_phone2} label="موبايل آخر" />
+      <ModeratorRow name={o.moderator_name} phone={o.moderator_phone} />
       {(o.area || o.governorate) && (
         <div className="flex items-center gap-1" style={{ fontSize: 14, color: "#4b3d57", marginTop: G.xs }}>
           <MapPin size={16} />{[o.area, o.governorate].filter(Boolean).join(" — ")}
