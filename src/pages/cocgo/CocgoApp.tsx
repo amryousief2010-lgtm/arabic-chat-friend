@@ -489,7 +489,7 @@ function Portal() {
       {view === "routes" && <RoutesView onChanged={load} />}
       {view === "me" && <MeTab s={summary} />}
 
-      <nav className="fixed bottom-0 inset-x-0 bg-white grid grid-cols-5 border-t" style={{ minHeight: G.xxl, borderColor: "#eee5f2" }}>
+      <nav className="fixed bottom-0 inset-x-0 bg-white grid grid-cols-5 border-t" style={{ minHeight: G.xxl, borderColor: "#eee5f2", paddingInlineEnd: G.md }}>
         {tabs.map(({ k, label, icon: Icon, badge }) => (
           <button key={k} onClick={() => open(k)} className="flex flex-col items-center justify-center font-semibold relative"
             aria-current={view === k ? "page" : undefined}
