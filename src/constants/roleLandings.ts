@@ -36,6 +36,8 @@ export const ROLE_LANDING: Record<AppRole, string> = {
   social_media_manager: "/social-media/dashboard",
   marketing_sales_viewer: "/social-media/marketing-dashboard",
   lab_treasury_viewer: "/lab-treasury",
+  // cocgo external courier: standalone portal, never the dashboard
+  cocgo_courier: "/go",
 };
 
 export const getLandingForRole = (role?: AppRole | null): string =>

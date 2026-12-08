@@ -38,6 +38,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { printOrderInvoice } from "@/lib/printUtils";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
+import { CocgoFeeBadge } from "@/components/orders/CocgoFeeBadge";
 import EditOrderItemsDialog from "@/components/orders/EditOrderItemsDialog";
 import SwapOfferDialog from "@/components/orders/SwapOfferDialog";
 
@@ -624,6 +625,8 @@ const OrderDetails = () => {
                     <span className="text-muted-foreground">رسوم التوصيل</span>
                     <span>{order.delivery_fee.toLocaleString()} ج.م</span>
                   </div>
+                  {/* cocgo: courier delivery-fee confirmation badge (private courier orders only; renders nothing otherwise) */}
+                  <CocgoFeeBadge orderId={order.id} onChanged={() => fetchOrder(order.id)} />
                   {order.discount > 0 && (
                     <div className="flex justify-between text-success">
                       <span>الخصم</span>

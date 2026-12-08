@@ -1,0 +1,32 @@
+{
+  "id": "/go",
+  "name": "cocgo — مندوب نعام العاصمة",
+  "short_name": "cocgo",
+  "description": "بوابة مندوب التوصيل — نعام العاصمة",
+  "start_url": "/go",
+  "scope": "/go",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "ar",
+  "dir": "rtl",
+  "background_color": "#662D8C",
+  "theme_color": "#662D8C",
+  "icons": [
+    {
+      "src": "/cocgo-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/cocgo-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/cocgo-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

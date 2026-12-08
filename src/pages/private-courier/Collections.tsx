@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Coins } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { COLLECTION_STATUS_LABEL, type CollectionStatus } from "@/lib/privateCourier/constants";
+import { CocgoHandoversPanel } from "@/components/private-courier/CocgoHandoversPanel";
 
 interface CollectionRow {
   id: string;
@@ -53,6 +54,9 @@ export default function PCCollections() {
           <Coins className="h-6 w-6 text-primary" />
           <h1 className="text-2xl font-bold">تقرير التحصيل</h1>
         </div>
+        {/* cocgo: accountant confirms the private courier's cash handover here, inside coceg */}
+        <CocgoHandoversPanel />
+
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <Card><CardContent className="p-3"><p className="text-xs text-muted-foreground">عدد عمليات التحصيل</p><p className="text-xl font-bold">{k.n.toLocaleString("ar-EG")}</p></CardContent></Card>
           <Card><CardContent className="p-3"><p className="text-xs text-muted-foreground">إجمالي المستحق</p><p className="text-xl font-bold text-primary">{k.due.toLocaleString("ar-EG")} ج.م</p></CardContent></Card>

@@ -21,8 +21,16 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="/pwa-512x512.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- cocgo (/go) installs as its own home-screen app: scoped manifest + icon; everything else keeps the coceg app -->
+    <script>
+      (function () {
+        var go = /^\/go(\/|$)/.test(location.pathname);
+        document.write(go
+          ? '<link rel="manifest" href="/cocgo.webmanifest" /><link rel="apple-touch-icon" sizes="180x180" href="/cocgo-apple-touch.png" /><meta name="apple-mobile-web-app-title" content="cocgo" />'
+          : '<link rel="manifest" href="/manifest.webmanifest" /><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />');
+        if (go) { var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", "#662D8C"); }
+      })();
+    </script>
 
     <!-- Open Graph (link previews on coceg.net) -->
     <meta property="og:title" content="شركة نعام العاصمة — Capital Ostrich Company" />

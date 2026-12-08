@@ -105,6 +105,10 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { toast } from "sonner";
+import { CocgoSalesQueuePanel } from "@/components/orders/CocgoSalesQueuePanel";
+import { CocgoReturnRequestsPanel } from "@/components/orders/CocgoReturnRequestsPanel";
+import { CocgoOrderBadges } from "@/components/orders/CocgoOrderBadges";
+import { useCocgoOrderBadges } from "@/hooks/useCocgoOrderBadges";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
 import {
   AGOUZA_WAREHOUSE_ID,
@@ -563,6 +567,10 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
   };
   const initialParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const [filterStatus, setFilterStatus] = useState<string>(initialParams.get("status") || "all");
+  // cocgo: filter «طلبات المندوب الخاص» (orders that have a cocgo courier assignment)
+  const [cocgoOnly, setCocgoOnly] = useState(false);
+  // cocgo: courier progress / fee / cash badges for the orders currently listed
+  const cocgoBadges = useCocgoOrderBadges(useMemo(() => orders.map((o) => o.id), [orders]));
   const [filterWarehouseChip, setFilterWarehouseChip] = useState<"all" | "main" | "agouza">(() => {
     try {
       const v = localStorage.getItem("orders.filterWarehouseChip");
@@ -1727,10 +1735,11 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     const baseMatch = searchActive
       ? baseMatchNoStatus
       : matchesStatus && baseMatchNoStatus;
+    const matchesCocgo = !cocgoOnly || !!cocgoBadges[order.id];
     (order as any).__matchesBaseNoChip = baseMatch;
     (order as any).__matchesBaseNoStatus = baseMatchNoStatus && (searchActive || matchesWarehouseChip);
-    return baseMatch && (searchActive || matchesWarehouseChip);
-  }), [visibleOrders, isNouraAccount, filterStatus, filterWarehouseChip, appliedSearch, yearGroup, filterMonth, filterYear, effectiveYear, filterProduct, catalogIdsForProductFilter, filterModerator, filterGovernorate, activePeriod, filterFulfillment, filterRoute, filterCollectionMethod, isWarehouseSupervisor, isGeneralManager, isExecutiveManager, todayParam, channelParam, rangeParam, productIdParam, productNameParam]);
+    return baseMatch && matchesCocgo && (searchActive || matchesWarehouseChip);
+  }), [cocgoOnly, cocgoBadges, visibleOrders, isNouraAccount, filterStatus, filterWarehouseChip, appliedSearch, yearGroup, filterMonth, filterYear, effectiveYear, filterProduct, catalogIdsForProductFilter, filterModerator, filterGovernorate, activePeriod, filterFulfillment, filterRoute, filterCollectionMethod, isWarehouseSupervisor, isGeneralManager, isExecutiveManager, todayParam, channelParam, rangeParam, productIdParam, productNameParam]);
 
   // Counts per warehouse chip that honor ALL other filters (including current status).
   const warehouseChipCounts = useMemo(() => {
@@ -2500,6 +2509,10 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         </TabsList>
       </Tabs>
 
+      {/* cocgo: private-courier fee proposals waiting for a sales decision (sales decides here, inside coceg) */}
+      <CocgoSalesQueuePanel />
+      <CocgoReturnRequestsPanel />
+
       <Card className="glass-card">
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="flex items-center gap-2 flex-wrap">
@@ -2862,6 +2875,17 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                 {statusChipCounts.cancelled}
               </span>
             </Button>
+            <Button
+              variant={cocgoOnly ? "default" : "outline"}
+              size="sm"
+              onClick={() => setCocgoOnly((v) => !v)}
+              style={cocgoOnly ? { background: "#662D8C" } : { borderColor: "#A4288A", color: "#662D8C" }}
+            >
+              طلبات المندوب الخاص
+              <span className="mr-2 inline-flex items-center justify-center rounded-full bg-background/20 px-2 text-xs font-semibold min-w-[1.5rem]">
+                {Object.keys(cocgoBadges).length}
+              </span>
+            </Button>
           </div>
 
           {loading && orders.length > 0 && (
@@ -3000,6 +3024,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                           {getStatusIcon(order.status)}
                           {statusLabels[order.status]}
                         </Badge>
+                        <CocgoOrderBadges b={cocgoBadges[order.id]} />
                         <span className="flex flex-col items-end shrink-0">
                           <span className="font-bold text-primary text-sm sm:text-base whitespace-nowrap">
                             {order.total.toLocaleString("en-US")} ج.م
@@ -3648,6 +3673,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                             </SelectContent>
                           </Select>
                         )}
+                        <CocgoOrderBadges b={cocgoBadges[order.id]} />
                         {/* حالة التحديث — علامة آخر زر تحديث تم استخدامه (عرض فقط). */}
                         <div className="flex items-center gap-1 text-[10px]">
                           <span className="text-muted-foreground">آخر تحديث:</span>
