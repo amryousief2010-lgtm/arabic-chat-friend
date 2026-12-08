@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cocgoApi, type CocgoFeeBadge as FeeBadge } from "@/lib/cocgo/api";
+import { CocgoReturnDecision, RETURN_PENDING_LABEL } from "@/components/orders/CocgoReturnRequestsPanel";
 import { formatEGP, rpcErrorMessage } from "@/lib/cocgo/format";
 
 const TONE: Record<FeeBadge["tone"], string> = {
@@ -22,33 +23,51 @@ const TONE: Record<FeeBadge["tone"], string> = {
  */
 export function CocgoFeeBadge({ orderId, onChanged }: { orderId: string; onChanged?: () => void }) {
   const [b, setB] = useState<FeeBadge | null>(null);
+  const [ret, setRet] = useState<{ assignment_id: string; return_note: string | null } | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     try { const rows = await cocgoApi.feeBadges([orderId]); setB(rows?.[0] ?? null); } catch { setB(null); }
   }, [orderId]);
   useEffect(() => { void load(); }, [load]);
-  if (!b || (!b.badge && !b.courier_state_label)) return null;
+  const loadReturn = useCallback(async () => {
+    try {
+      const rows = await cocgoApi.salesReturnQueue();
+      const hit = rows?.find((r) => r.order_id === orderId);
+      setRet(hit ? { assignment_id: hit.assignment_id, return_note: hit.return_note } : null);
+    } catch { setRet(null); }
+  }, [orderId]);
+  useEffect(() => { void loadReturn(); }, [loadReturn]);
+  if (!ret && (!b || (!b.badge && !b.courier_state_label))) return null;
 
   const decide = async (d: "accept" | "reject" | "customer_agreed" | "customer_refused") => {
     setBusy(true);
-    try { await cocgoApi.decideFee(b.assignment_id, d, note.trim() || null); toast.success("تم تسجيل القرار"); setNote(""); await load(); onChanged?.(); }
+    try { await cocgoApi.decideFee(b!.assignment_id, d, note.trim() || null); toast.success("تم تسجيل القرار"); setNote(""); await load(); onChanged?.(); }
     catch (e) { toast.error(rpcErrorMessage(e)); }
     finally { setBusy(false); }
   };
-  const diff = Number(b.difference ?? 0);
+  const diff = Number(b?.difference ?? 0);
 
   return (
     <div className="rounded-lg border p-3 space-y-2" dir="rtl">
-      <div className="flex items-center gap-2 flex-wrap">
-        <Truck className="w-4 h-4 text-primary" />
-        <Badge variant="outline" className={TONE[b.tone]}>{b.badge}</Badge>
-        <span className="text-xs text-muted-foreground">المندوب: {b.courier_name}</span>
-      </div>
-      {b.courier_state_label && (
+      {b && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <Truck className="w-4 h-4 text-primary" />
+          <Badge variant="outline" className={TONE[b.tone]}>{b.badge}</Badge>
+          <span className="text-xs text-muted-foreground">المندوب: {b.courier_name}</span>
+        </div>
+      )}
+      {ret && (
+        <div className="rounded-md border border-red-300 bg-red-50 p-2 space-y-2">
+          <div className="text-sm font-bold text-red-700">{RETURN_PENDING_LABEL}</div>
+          {ret.return_note && <div className="text-sm">ملاحظة المندوب: {ret.return_note}</div>}
+          <CocgoReturnDecision assignmentId={ret.assignment_id} onDone={() => { void loadReturn(); void load(); onChanged?.(); }} />
+        </div>
+      )}
+      {b?.courier_state_label && (
         <div className="text-sm"><span className="text-muted-foreground">حالة المندوب: </span><b style={{ color: "#662D8C" }}>{b.courier_state_label}</b></div>
       )}
-      {b.fee_proposed != null && (
+      {b && b.fee_proposed != null && (
         <div className="text-sm">
           {b.fee_is_box
             ? <>شحن البوكس (ثابت): {formatEGP(b.fee_base ?? 0)} — المندوب: {formatEGP(b.fee_proposed)} — <b>الفرق: {formatEGP(diff)}</b></>
@@ -57,7 +76,7 @@ export function CocgoFeeBadge({ orderId, onChanged }: { orderId: string; onChang
           {b.fee_decision_note && <div className="text-xs text-muted-foreground">قرار المبيعات: {b.fee_decision_note}</div>}
         </div>
       )}
-      {b.can_decide && (
+      {b && b.can_decide && (
         <div className="space-y-2">
           {b.fee_is_box && <div className="text-xs text-orange-700">بلّغ العميل بالفرق. عند الموافقة يُضاف سطر منفصل «فرق توصيل مندوب خاص» على المطلوب تحصيله، وسعر شحن البوكس لا يتغير.</div>}
           <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)}

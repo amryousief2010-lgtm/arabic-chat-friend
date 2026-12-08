@@ -63,6 +63,10 @@ export interface CocgoOrder {
   shipping_amount: number;
   outcome_code: string | null;
   outcome_label: string | null;
+  /** «مرتجع» from the courier waits for sales (t715s3471) */
+  return_status: "pending_sales" | "confirmed" | "rejected" | null;
+  return_note: string | null;
+  return_decision_note: string | null;
 }
 export type CocgoFeeStatus =
   | "not_required" | "pending_courier" | "confirmed" | "proposed" | "accepted" | "rejected"
@@ -84,6 +88,11 @@ export interface CocgoSalesQueueRow {
   order_id: string; order_number: string; assignment_id: string; courier_name: string; fee_status: CocgoFeeStatus; badge: string;
   fee_is_box: boolean; fee_base: number | null; fee_proposed: number | null; difference: number | null; fee_note: string | null;
   courier_at: string | null; area: string | null;
+}
+
+export interface CocgoReturnQueueRow {
+  order_id: string; order_number: string; assignment_id: string; courier_name: string; return_note: string | null;
+  requested_at: string | null; order_status: string; area: string | null;
 }
 
 export interface CocgoStaffHandover {
@@ -139,6 +148,9 @@ export const cocgoApi = {
     call<{ ok: boolean; outcome: string; outcome_label: string }>("cocgo_set_status", {
       p_assignment_id: id, p_code: code, p_note: x.note, p_until: x.until, p_amount_collected: x.amount, p_payment_method: x.method,
     }),
+  decideReturn: (id: string, decision: "confirm" | "reject", note: string | null) =>
+    call<{ ok: boolean; decision: string }>("cocgo_decide_return", { p_assignment_id: id, p_decision: decision, p_note: note }),
+  salesReturnQueue: () => call<CocgoReturnQueueRow[]>("cocgo_sales_return_queue"),
   myNotifications: () => call<CocgoNotice[]>("cocgo_my_notifications"),
   salesQueue: () => call<CocgoSalesQueueRow[]>("cocgo_sales_fee_queue"),
   staffHandovers: (status: string | null = null) => call<CocgoStaffHandover[]>("cocgo_staff_handovers", { p_status: status }),

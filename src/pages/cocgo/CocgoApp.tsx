@@ -194,7 +194,8 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
   const [busy, setBusy] = useState(false);
   const differs = Math.abs(Number(amount || 0) - Number(o.expected_amount || 0)) > 0.01;
   const opt = options.find((s) => s.code === choice) ?? null;
-  const afterStart = o.status === "out_for_delivery" || o.status === "postponed";
+  const returnPending = o.return_status === "pending_sales";
+  const afterStart = (o.status === "out_for_delivery" || o.status === "postponed") && !returnPending;
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);
@@ -292,6 +293,18 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
         <span>منها مصاريف الشحن (لك)</span><span>{formatEGP(Number(o.shipping_amount || 0) + Number(o.courier_diff || 0))}</span>
       </div>
 
+      {returnPending && (
+        <div className="rounded-xl font-bold" style={{ marginTop: G.sm, padding: G.sm, background: "#FEF2F2", border: "1.5px solid #B42318", color: "#B42318", fontSize: 14 }}>
+          مرتجع من المندوب — بانتظار تأكيد المبيعات
+          {o.return_note && <div className="font-normal" style={{ color: "#4b3d57" }}>ملاحظتك: {o.return_note}</div>}
+        </div>
+      )}
+      {o.return_status === "rejected" && (
+        <div className="rounded-xl" style={{ marginTop: G.sm, padding: G.sm, background: "#FFF7F2", border: "1.5px solid " + C.orange, fontSize: 14 }}>
+          <b style={{ color: C.orange }}>المبيعات رفضت المرتجع — الطلب رجع لك</b>
+          {o.return_decision_note && <div>السبب: {o.return_decision_note}</div>}
+        </div>
+      )}
       <FeeBox o={o} onDone={onDone} />
       {o.reason && <div style={{ fontSize: 13, color: C.orange, marginTop: G.xs }}>آخر سبب: {o.reason}{o.postponed_until ? " — حتى " + o.postponed_until : ""}</div>}
 

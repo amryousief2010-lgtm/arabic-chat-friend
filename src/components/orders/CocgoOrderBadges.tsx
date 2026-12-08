@@ -12,6 +12,7 @@ const STATE_TONE: Record<string, string> = {
   out_for_delivery: "bg-[#F3E3EF] text-[#662D8C] border-[#662D8C]",
   postponed: "bg-[#FDE7DD] text-[#F37346] border-[#F37346]",
   cancel_requested: "bg-red-50 text-red-700 border-red-300",
+  return_pending_sales: "bg-red-50 text-red-700 border-red-300",
   returned: "bg-red-50 text-red-700 border-red-300",
   delivered_cash_with_courier: "bg-[#FDE7DD] text-[#F37346] border-[#F37346]",
   delivered_handover_pending: "bg-[#FDE7DD] text-[#F37346] border-[#F37346]",
