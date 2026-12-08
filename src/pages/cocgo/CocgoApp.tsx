@@ -13,6 +13,7 @@ import { HomeView, type CocgoView } from "./CocgoHome";
 import { CashDueView } from "./CocgoCashDue";
 import { RoutesView } from "./CocgoRoutes";
 import { OrdersView } from "./CocgoOrdersList";
+import { countFeeBlockedOnRoad, deliveryGate } from "@/lib/cocgo/deliveryGate";
 
 /**
  * cocgo — بوابة المندوب الخارجي (موبايل أولاً).
@@ -204,11 +205,20 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
   const noteRequired = !!opt?.requires_note;
   const dateOrNote = !!opt?.requires_date_or_note;
   const isDelivered = opt?.assignment_status === "delivered";
+  const gate = deliveryGate(o);
   const feeBlocked = isDelivered && FEE_BLOCKS_DELIVERY.includes(o.fee_status);
   const canSubmit = !!opt && !busy && !feeBlocked
     && (!noteRequired || !!note.trim())
     && (!dateOrNote || !!until || !!note.trim())
     && (!isDelivered || (amount !== "" && (!differs || !!note.trim())));
+
+  /** تأكيد مبلغ التوصيل من نفس مكان «تم التوصيل» ثم يفضل الاختيار زي ما هو عشان يكمّل التسجيل. */
+  const confirmFeeHere = async () => {
+    setBusy(true);
+    try { await cocgoApi.confirmFee(o.assignment_id); toast.success("تم تأكيد مبلغ التوصيل — كمّل «تم التوصيل»"); onDone(); }
+    catch (e) { toast.error(rpcErrorMessage(e)); }
+    finally { setBusy(false); }
+  };
 
   const submit = () => {
     if (!opt) return;
@@ -232,6 +242,11 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
         </span>
       </header>
       {date && <div style={{ fontSize: 12, color: "#8a7a96" }} dir="ltr">{date}</div>}
+      {afterStart && gate.blocked && (
+        <div className="rounded-lg font-bold" data-testid="fee-gate-chip" style={{ marginTop: G.xs, padding: "4px " + G.sm + "px", background: "#FDE7DD", color: C.orange, fontSize: 13 }}>
+          ⚠ لازم تأكّد مبلغ التوصيل قبل ما تسجّل «تم التوصيل» — وإلا الطلب مش هيظهر في «المبالغ المستحقة»
+        </div>
+      )}
 
       {/* customer */}
       <div className="font-extrabold" style={{ fontSize: G.lg - 6, color: C.purple, marginTop: G.xs }}>{o.customer_name || o.customer_first_name || "عميل"}</div>
@@ -324,7 +339,22 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
 
           {isDelivered && (
             <>
-              {feeBlocked && <div style={{ fontSize: 13, color: "#B42318", marginBottom: G.xs }}>أكّد مبلغ التوصيل أولاً</div>}
+              {feeBlocked && gate.blocked && (
+                <div className="rounded-xl" data-testid="fee-gate-box" style={{ marginBottom: G.sm, padding: G.sm, background: "#FEF2F2", border: "1.5px solid #B42318" }}>
+                  <div className="font-bold" style={{ fontSize: 14, color: "#B42318" }}>
+                    {gate.kind === "waiting_sales"
+                      ? "مبلغ التوصيل بانتظار قرار المبيعات — مش هتقدر تسجّل «تم التوصيل» قبل ردهم"
+                      : gate.kind === "propose"
+                        ? "مفيش مبلغ توصيل مسجّل — اقترح المبلغ من خانة «مبلغ التوصيل» اللي فوق، والمبيعات توافق، وبعدها سجّل «تم التوصيل»"
+                        : "أكّد مبلغ التوصيل أولاً، وبعدها سجّل «تم التوصيل»"}
+                  </div>
+                  {gate.kind === "confirm" && (
+                    <Btn tone="orange" className="w-full" style={{ marginTop: G.xs }} disabled={busy} onClick={confirmFeeHere}>
+                      تأكيد مبلغ التوصيل {formatEGP(gate.fee)}
+                    </Btn>
+                  )}
+                </div>
+              )}
               <Field label="المبلغ المحصّل">
                 <input className={inputCls} style={inputStyle} inputMode="decimal" dir="ltr" value={amount} onChange={(e) => setAmount(toLatinDigits(e.target.value))} />
               </Field>
@@ -453,6 +483,7 @@ function Portal() {
   // ① assigned only · ② started (في الطريق + مؤجل + مرتجع بانتظار المبيعات)
   const assigned = useMemo(() => orders.filter((o) => o.status === "assigned" && o.return_status !== "pending_sales"), [orders]);
   const onRoad = useMemo(() => orders.filter((o) => o.status !== "assigned" || o.return_status === "pending_sales"), [orders]);
+  const feeBlockedOnRoad = useMemo(() => countFeeBlockedOnRoad(orders), [orders]);
 
   const tabs = useMemo(() => [
     { k: "home" as const, label: "الرئيسية", icon: Home, badge: undefined as number | undefined },
@@ -510,7 +541,7 @@ function Portal() {
           renderCard={(o) => <OrderCard key={o.assignment_id} o={o} options={options} onDone={load} />} />
       )}
       {view === "road" && list(onRoad, "لا توجد طلبات في الطريق — ابدأ التوصيل من «طلباتي»")}
-      {view === "cash" && <CashDueView s={summary} rows={cashDue} onDone={load} />}
+      {view === "cash" && <CashDueView s={summary} rows={cashDue} onDone={load} feeBlockedOnRoad={feeBlockedOnRoad} onOpenRoad={() => open("road")} />}
       {view === "routes" && <RoutesView onChanged={load} />}
       {view === "me" && <MeTab s={summary} />}
 
