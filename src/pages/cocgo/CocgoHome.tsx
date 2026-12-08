@@ -18,7 +18,7 @@ export function HomeView({ s, onOpen }: { s: CocgoSummary | null; onOpen: (v: Co
         : "سجّل حالة كل طلب بعد الوصول" },
     { k: "cash", n: 3, title: "المبالغ المستحقة", icon: Wallet, count: s.cash_due_count ?? 0, tone: C.orange,
       hint: `الصافي ${formatEGP(s.cash_due_net ?? 0)}` },
-    { k: "routes", n: 4, title: "خط السير", icon: RouteIcon, count: s.route_areas ?? 0, tone: C.magenta,
+    { k: "routes", n: 4, title: "أسعار الشحن", icon: RouteIcon, count: s.route_areas ?? 0, tone: C.magenta,
       hint: `${s.route_governorates ?? 0} محافظة${s.area_price_pending ? ` · ${s.area_price_pending} سعر بانتظار الموافقة` : ""}` },
   ];
   return (

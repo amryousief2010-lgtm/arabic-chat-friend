@@ -155,6 +155,12 @@ export interface CocgoRouteRow {
   last_updated: string | null; price_status: "approved" | "pending" | "none";
 }
 
+export interface CocgoAreaPriceHistoryRow {
+  id: string; area_key: string; area: string; governorate: string;
+  old_price: number | null; new_price: number; courier_name: string | null; changed_by_name: string | null;
+  source: "courier_screen" | "delivery_screen"; order_number: string | null; note: string | null; changed_at: string;
+}
+
 export interface CocgoAreaPriceQueueRow {
   proposal_id: string; courier_name: string; area_key: string; area: string; governorate: string;
   current_price: number | null; approved_price: number | null; proposed_price: number; note: string;
@@ -181,10 +187,10 @@ export const cocgoApi = {
     call("cocgo_mark_postponed", { p_assignment_id: id, p_reason: reason, p_until: until }),
   cancelled: (id: string, reason: string) => call("cocgo_mark_cancelled", { p_assignment_id: id, p_reason: reason }),
   confirmFee: (id: string) => call("cocgo_confirm_fee", { p_assignment_id: id }),
-  /** t750u: طلب من غير مبلغ توصيل مسجّل (أو مرفوض) — المندوب يكتب المبلغ (أو «بدون مصاريف» + سبب) → مؤكَّد + للمراجعة عند المبيعات */
-  courierSetFee: (id: string, fee: number, note: string | null, noFee: boolean) =>
+  /** t752u: طلب عادي من غير شحن — تسجيل الشحن = سعر المنطقة المعتمد بالظبط (السيرفر بيرفض غيره) → مؤكَّد للتسليم */
+  courierSetFee: (id: string, fee: number, note: string | null) =>
     call<{ ok: boolean; fee: number; fee_status: CocgoFeeStatus; review: string }>("cocgo_courier_set_fee", {
-      p_assignment_id: id, p_fee: fee, p_note: note, p_no_fee: noFee,
+      p_assignment_id: id, p_fee: fee, p_note: note, p_no_fee: false,
     }),
   /** sales: «تمت المراجعة» لمبلغ كتبه المندوب بنفسه (مفيش تعديل على الطلب) */
   reviewCourierFee: (id: string, note: string | null) => call("cocgo_review_courier_fee", { p_assignment_id: id, p_note: note }),
@@ -213,6 +219,12 @@ export const cocgoApi = {
   rejectHandover: (id: string, reason: string) => call("cocgo_reject_handover", { p_handover_id: id, p_reason: reason }),
   feeBadges: (orderIds: string[]) => call<CocgoFeeBadge[]>("cocgo_order_fee_badges", { p_order_ids: orderIds }),
   routes: () => call<CocgoRouteRow[]>("cocgo_my_routes"),
+  /** t755u: المندوب يحفظ/يعدّل سعر شحن المنطقة مباشرة (معتمد فوراً، من غير موافقة المبيعات) */
+  saveAreaPrice: (areaKey: string, price: number, note: string | null) =>
+    call<{ ok: boolean; changed: boolean; area_key: string; old_price: number | null; new_price: number }>("cocgo_courier_save_area_price", {
+      p_area_key: areaKey, p_price: price, p_note: note,
+    }),
+  areaPriceHistory: (limit = 300) => call<CocgoAreaPriceHistoryRow[]>("cocgo_area_price_history", { p_limit: limit }),
   proposeAreaPrice: (areaKey: string, price: number, note: string) =>
     call<{ ok: boolean; proposal_id: string; updated: boolean }>("cocgo_propose_area_price", { p_area_key: areaKey, p_price: price, p_note: note }),
   areaPriceQueue: () => call<CocgoAreaPriceQueueRow[]>("cocgo_area_price_queue"),

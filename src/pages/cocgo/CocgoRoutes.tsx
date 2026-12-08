@@ -2,20 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ChevronDown, ChevronUp, MapPin, Search, Route as RouteIcon, ListOrdered } from "lucide-react";
 import { cocgoApi, type CocgoRouteRow } from "@/lib/cocgo/api";
+import { AREA_PRICE_SUGGESTIONS } from "@/lib/cocgo/areaPriceSuggestions";
 import { COCGO_COLORS as C, GOLDEN as G, formatEGP, rpcErrorMessage, toLatinDigits } from "@/lib/cocgo/format";
 import { Btn, Field, inputCls, inputStyle, fmtDate } from "./ui";
 
 const UNCLASSIFIED = "غير مصنّف";
 
-const STATUS_CHIP: Record<CocgoRouteRow["price_status"], { label: string; bg: string; fg: string }> = {
-  approved: { label: "معتمد", bg: "#E7F5EC", fg: "#2e7d32" },
-  pending: { label: "بانتظار الموافقة", bg: "#FDE7DD", fg: C.orange },
+const STATUS_CHIP = {
+  saved: { label: "سعر المندوب", bg: "#E7F5EC", fg: "#2e7d32" },
+  suggested: { label: "مقترح مبدئياً", bg: "#FFF4D6", fg: "#8a6d00" },
   none: { label: "لا يوجد سعر", bg: "#F1ECF5", fg: "#6b5b78" },
-};
-
-const SOURCE_LABEL: Record<string, string> = {
-  legacy: "من أسعار الطلبات القديمة",
-  cocgo: "من طلباتك وأسعارك المعتمدة",
 };
 
 /** Normalise Arabic for search (همزات / ة / ى). */
@@ -24,25 +20,29 @@ function norm(s: string): string {
 }
 
 function AreaRow({ r, onDone }: { r: CocgoRouteRow; onDone: () => void }) {
+  const saved = r.approved_price != null ? Number(r.approved_price) : null;
+  const sugg = AREA_PRICE_SUGGESTIONS[r.area_key];
   const [open, setOpen] = useState(false);
   const [price, setPrice] = useState("");
-  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  // «لا يوجد سعر» فقط لو مفيش سعر خالص؛ لو فيه سعر حالي من الطلبات ومش معتمد → «غير معتمد»
-  const chip = r.price_status === "none" && r.current_price != null
-    ? { ...STATUS_CHIP.none, label: "غير معتمد" }
-    : STATUS_CHIP[r.price_status];
+  const chip = saved != null ? STATUS_CHIP.saved : sugg != null ? STATUS_CHIP.suggested : STATUS_CHIP.none;
+  const startEdit = () => { setPrice(String(saved ?? sugg ?? "")); setOpen(true); };
+  const n = Number(price);
+  const valid = price.trim() !== "" && Number.isFinite(n) && n > 0 && n < 5000;
   const submit = async () => {
+    if (!valid) return;
     setBusy(true);
     try {
-      const res = await cocgoApi.proposeAreaPrice(r.area_key, Number(price), note.trim());
-      toast.success(res.updated ? "تم تعديل الاقتراح — بانتظار موافقة المبيعات" : "تم إرسال الاقتراح — بانتظار موافقة المبيعات");
-      setOpen(false); setPrice(""); setNote(""); onDone();
+      const res = await cocgoApi.saveAreaPrice(r.area_key, n, null);
+      toast.success(res.changed
+        ? "تم حفظ سعر شحن " + r.area + ": " + formatEGP(n) + " — المبيعات والإدارة وصلهم إشعار للمعرفة"
+        : "السعر زي ما هو — مفيش تغيير");
+      setOpen(false); onDone();
     } catch (e) { toast.error(rpcErrorMessage(e)); }
     finally { setBusy(false); }
   };
   return (
-    <div style={{ padding: `${G.sm}px 0`, borderTop: "1px solid #eee5f2" }}>
+    <div style={{ padding: G.sm + "px 0", borderTop: "1px solid #eee5f2" }} data-testid="area-price-row" data-area-key={r.area_key}>
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="font-bold flex items-center gap-1" style={{ fontSize: G.md, color: C.purple }}>
@@ -50,67 +50,52 @@ function AreaRow({ r, onDone }: { r: CocgoRouteRow; onDone: () => void }) {
           </div>
           {r.open_total > 0 ? (
             <div style={{ fontSize: 12, color: "#4b3d57" }}>
-              طلبات اليوم: <b dir="ltr">{r.open_total}</b> (مسندة <span dir="ltr">{r.open_assigned}</span> · في الطريق <span dir="ltr">{r.open_on_road}</span>)
+              طلبات مفتوحة: <b dir="ltr">{r.open_total}</b> (مسندة <span dir="ltr">{r.open_assigned}</span> · في الطريق <span dir="ltr">{r.open_on_road}</span>)
             </div>
           ) : (
             <div style={{ fontSize: 12, color: "#8a7a96" }}>لا توجد طلبات مفتوحة</div>
           )}
         </div>
-        <span className="rounded-full font-semibold shrink-0" style={{ fontSize: 12, padding: `2px ${G.sm}px`, background: chip.bg, color: chip.fg }}>{chip.label}</span>
+        <span className="rounded-full font-semibold shrink-0" style={{ fontSize: 12, padding: "2px " + G.sm + "px", background: chip.bg, color: chip.fg }}>{chip.label}</span>
       </div>
 
       <div className="grid grid-cols-2 gap-2" style={{ marginTop: G.xs }}>
-        <div className="rounded-lg" style={{ background: "#F7F2FA", padding: G.xs + 2 }}>
-          <div style={{ fontSize: 12, color: "#6b5b78" }}>السعر الحالي</div>
-          <b style={{ fontSize: G.md }}>{r.current_price != null ? formatEGP(r.current_price) : "—"}</b>
-          <div style={{ fontSize: 11, color: "#8a7a96" }}>{r.current_price != null ? (SOURCE_LABEL[r.current_source ?? ""] ?? "") : "لا يوجد سعر في النظام"}</div>
+        <div className="rounded-lg" style={{ background: "#FAF5FC", padding: G.xs + 2, border: "1px solid " + (saved != null ? C.magenta : "#eee5f2") }}>
+          <div style={{ fontSize: 12, color: "#6b5b78" }}>سعر الشحن الحالي</div>
+          <b style={{ fontSize: G.md, color: C.magenta }} data-testid="area-current-price">{saved != null ? formatEGP(saved) : "—"}</b>
+          <div style={{ fontSize: 11, color: "#8a7a96" }} dir="rtl">{saved != null && r.approved_at ? <>آخر تحديث <span dir="ltr">{fmtDate(r.approved_at)}</span></> : "لم يُسجَّل بعد"}</div>
         </div>
-        <div className="rounded-lg" style={{ background: "#FAF5FC", padding: G.xs + 2, border: `1px solid ${r.approved_price != null ? C.magenta : "#eee5f2"}` }}>
-          <div style={{ fontSize: 12, color: "#6b5b78" }}>سعر المندوب المعتمد</div>
-          <b style={{ fontSize: G.md, color: C.magenta }}>{r.approved_price != null ? formatEGP(r.approved_price) : "—"}</b>
-          <div style={{ fontSize: 11, color: "#8a7a96" }} dir="rtl">{r.last_updated ? <>آخر تحديث <span dir="ltr">{fmtDate(r.last_updated)}</span></> : "لم يُحدَّث بعد"}</div>
+        <div className="rounded-lg" style={{ background: "#FFFBEF", padding: G.xs + 2 }}>
+          <div style={{ fontSize: 12, color: "#6b5b78" }}>السعر المقترح مبدئياً</div>
+          <b style={{ fontSize: G.md }}>{sugg != null ? formatEGP(sugg) : "لا يوجد"}</b>
+          <div style={{ fontSize: 11, color: "#8a7a96" }}>{sugg != null ? "من جدول الأسعار المقترحة" : "مفيش أساس اقتراح"}</div>
         </div>
       </div>
 
-      {r.pending_id && (
-        <div className="rounded-lg" style={{ marginTop: G.xs, padding: G.xs + 2, background: "#FFF7F2", border: `1px solid ${C.orange}`, fontSize: 13 }}>
-          <b style={{ color: C.orange }}>اقتراحك {formatEGP(r.pending_price ?? 0)} بانتظار موافقة المبيعات</b>
-          {r.pending_note && <div style={{ color: "#4b3d57" }}>ملاحظتك: {r.pending_note}</div>}
-        </div>
-      )}
-      {!r.pending_id && r.last_decision === "rejected" && (
-        <div className="rounded-lg" style={{ marginTop: G.xs, padding: G.xs + 2, background: "#FEF2F2", fontSize: 13, color: "#B42318" }}>
-          آخر اقتراح مرفوض{r.last_decision_note ? `: ${r.last_decision_note}` : ""}
-        </div>
-      )}
-
       {open ? (
         <div style={{ marginTop: G.sm }}>
-          <Field label="سعر التوصيل المقترح للمنطقة">
-            <input className={inputCls} style={inputStyle} inputMode="decimal" dir="ltr" value={price}
-              onChange={(e) => setPrice(toLatinDigits(e.target.value))} placeholder={String(r.pending_price ?? r.approved_price ?? r.current_price ?? "")} />
-          </Field>
-          <Field label="ملاحظة (إجباري)">
-            <input className={inputCls} style={inputStyle} value={note} onChange={(e) => setNote(e.target.value)} placeholder="مثال: المسافة زادت" />
+          <Field label="سعر الشحن للمنطقة (ج.م)">
+            <input data-testid="area-price-input" className={inputCls} style={inputStyle} inputMode="decimal" dir="ltr" value={price}
+              onChange={(e) => setPrice(toLatinDigits(e.target.value))} placeholder={String(saved ?? sugg ?? "")} />
           </Field>
           <div style={{ fontSize: 12, color: "#6b5b78", marginBottom: G.sm }}>
-            السعر المعتمد يظهر لك كاقتراح في مبلغ توصيل كل طلب، وشحن البوكسات والعروض ثابت لا يتغير.
+            السعر بيتحفظ فوراً وبيتطبّق على طلباتك العادية الجاية للمنطقة دي (بيتضاف على العميل). المبيعات والإدارة بيوصلهم إشعار للمعرفة فقط. شحن البوكسات ثابت لا يتغير.
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <Btn tone="orange" disabled={busy || !price || Number(price) <= 0 || !note.trim()} onClick={submit}>إرسال للمبيعات</Btn>
+            <Btn tone="purple" disabled={busy || !valid} onClick={submit} data-testid="area-price-save">حفظ السعر</Btn>
             <Btn tone="ghost" onClick={() => setOpen(false)}>رجوع</Btn>
           </div>
         </div>
       ) : (
-        <Btn tone="ghost" className="w-full" style={{ marginTop: G.sm, minHeight: G.xl - 6, fontSize: 14 }} onClick={() => setOpen(true)}>
-          {r.pending_id ? "تعديل الاقتراح" : "اقتراح سعر"}
+        <Btn tone="ghost" className="w-full" style={{ marginTop: G.sm, minHeight: G.xl - 6, fontSize: 14 }} onClick={startEdit} data-testid="area-price-edit">
+          {saved != null ? "تعديل السعر" : "تسجيل السعر"}
         </Btn>
       )}
     </div>
   );
 }
 
-interface Group { gov: string; rows: CocgoRouteRow[]; open: number; priced: number; pending: number }
+interface Group { gov: string; rows: CocgoRouteRow[]; open: number; priced: number; unpriced: number }
 
 function GovCard({ g, expanded, onToggle, onDone }: { g: Group; expanded: boolean; onToggle: () => void; onDone: () => void }) {
   return (
@@ -121,7 +106,7 @@ function GovCard({ g, expanded, onToggle, onDone }: { g: Group; expanded: boolea
           <div className="font-extrabold" style={{ fontSize: G.md + 2, color: C.purple }}>{g.gov}</div>
           <div style={{ fontSize: 12, color: "#6b5b78" }}>
             <span dir="ltr">{g.rows.length}</span> منطقة · مسعّرة <span dir="ltr">{g.priced}</span>
-            {g.pending > 0 && <> · بانتظار الموافقة <span dir="ltr">{g.pending}</span></>}
+            {g.unpriced > 0 && <> · من غير سعر <span dir="ltr">{g.unpriced}</span></>}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -139,7 +124,11 @@ function GovCard({ g, expanded, onToggle, onDone }: { g: Group; expanded: boolea
   );
 }
 
-/** «خط السير»: المحافظة ← المنطقة، الأسعار الحالية من النظام واقتراحات المندوب. */
+/**
+ * «أسعار الشحن» (t755u): المحافظة ← المنطقة. المندوب يسجّل ويعدّل سعر شحن كل منطقة في أي وقت؛
+ * السعر بيتحفظ فوراً في cocgo_area_prices (عام) من غير موافقة المبيعات، وكل تغيير بيتسجل في السجل ويوصل إشعار للمبيعات والإدارة للمعرفة.
+ * السعر المقترح مبدئياً من جدول الأسعار المقترحة (AREA_PRICE_SUGGESTIONS) — للعرض بس.
+ */
 export function RoutesView({ onChanged }: { onChanged?: () => void }) {
   const [rows, setRows] = useState<CocgoRouteRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -171,7 +160,7 @@ export function RoutesView({ onChanged }: { onChanged?: () => void }) {
       rows: [...rs].sort((a, b) => b.open_total - a.open_total || a.area.localeCompare(b.area, "ar")),
       open: rs.reduce((n, r) => n + r.open_total, 0),
       priced: rs.filter((r) => r.approved_price != null).length,
-      pending: rs.filter((r) => r.price_status === "pending").length,
+      unpriced: rs.filter((r) => r.approved_price == null).length,
     }));
     return out.sort((a, b) => (a.gov === UNCLASSIFIED ? 1 : 0) - (b.gov === UNCLASSIFIED ? 1 : 0)
       || b.open - a.open || a.gov.localeCompare(b.gov, "ar"));
@@ -181,7 +170,7 @@ export function RoutesView({ onChanged }: { onChanged?: () => void }) {
     govs: new Set(rows.filter((r) => r.open_total > 0).map((r) => r.governorate)).size,
     areas: rows.filter((r) => r.open_total > 0).length,
     orders: rows.reduce((n, r) => n + r.open_total, 0),
-    pending: rows.filter((r) => r.price_status === "pending").length,
+    unpriced: rows.filter((r) => r.approved_price == null).length,
   }), [rows]);
 
   const ordered = useMemo(() => {
@@ -195,9 +184,9 @@ export function RoutesView({ onChanged }: { onChanged?: () => void }) {
   return (
     <section style={{ padding: G.md }}>
       <div className="rounded-2xl text-white" style={{ background: `linear-gradient(135deg, ${C.purple}, ${C.magenta})`, padding: G.md }}>
-        <div className="flex items-center gap-1 font-bold" style={{ fontSize: G.md }}><RouteIcon size={20} />خط السير اليوم</div>
+        <div className="flex items-center gap-1 font-bold" style={{ fontSize: G.md }}><RouteIcon size={20} />أسعار الشحن</div>
         <div className="grid grid-cols-4 text-center" style={{ marginTop: G.sm }}>
-          {[["محافظة", totals.govs], ["منطقة", totals.areas], ["طلب مفتوح", totals.orders], ["بانتظار الموافقة", totals.pending]].map(([k, v]) => (
+          {[["محافظة (طلبات اليوم)", totals.govs], ["منطقة (طلبات اليوم)", totals.areas], ["طلب مفتوح", totals.orders], ["منطقة من غير سعر", totals.unpriced]].map(([k, v]) => (
             <div key={String(k)}><div className="font-extrabold" dir="ltr" style={{ fontSize: G.lg - 4 }}>{v}</div><div style={{ fontSize: 11, opacity: 0.9 }}>{k}</div></div>
           ))}
         </div>

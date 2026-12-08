@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CocgoOrder } from "./api";
-import { confirmThenDeliver, countFeeBlockedOnRoad, deliverAllowed, deliveryGate, isCourierEnteredFee, validateCourierFee } from "./deliveryGate";
+import { confirmThenDeliver, countFeeBlockedOnRoad, deliverAllowed, deliveryGate, isCourierEnteredFee } from "./deliveryGate";
 
 const mk = (p: Partial<CocgoOrder>) => ({ status: "out_for_delivery", fee_status: "pending_courier", fee_is_box: false, delivery_fee: 120, return_status: null, ...p } as CocgoOrder);
 
@@ -11,15 +11,33 @@ describe("deliveryGate", () => {
   it("box shipping counts as a recorded fee even if delivery_fee is 0", () => {
     expect(deliveryGate(mk({ fee_is_box: true, delivery_fee: 0 }))).toMatchObject({ blocked: true, kind: "confirm" });
   });
-  it("no fee recorded and not a box → courier enters it (t750u), prefilled with the area price", () => {
-    expect(deliveryGate(mk({ delivery_fee: 0 }))).toEqual({ blocked: true, kind: "enter", suggested: null });
-    expect(deliveryGate(mk({ delivery_fee: 0, suggested_fee: 90 }))).toEqual({ blocked: true, kind: "enter", suggested: 90 });
-    expect(deliveryGate(mk({ fee_status: "rejected", delivery_fee: 0 }))).toEqual({ blocked: true, kind: "enter", suggested: null });
+  it("no fee recorded + approved area price → one-press at the registered price (t752u)", () => {
+    expect(deliveryGate(mk({ delivery_fee: 0, suggested_fee: 90, suggested_source: "approved" }))).toEqual({ blocked: true, kind: "enter", price: 90 });
+    expect(deliveryGate(mk({ fee_status: "rejected", delivery_fee: 0, suggested_fee: 90, suggested_source: "approved" }))).toEqual({ blocked: true, kind: "enter", price: 90 });
+  });
+  it("no fee recorded and NO current area price (suggestion only / none) → courier sets the area price inline (t755u)", () => {
+    expect(deliveryGate(mk({ delivery_fee: 0 }))).toEqual({ blocked: true, kind: "set_price" });
+    expect(deliveryGate(mk({ delivery_fee: 0, suggested_fee: 120, suggested_source: "cocgo" }))).toEqual({ blocked: true, kind: "set_price" });
+    expect(deliveryGate(mk({ delivery_fee: 0, suggested_fee: 130, suggested_source: "legacy" }))).toEqual({ blocked: true, kind: "set_price" });
+    expect(deliveryGate(mk({ fee_status: "rejected", delivery_fee: 0 }))).toEqual({ blocked: true, kind: "set_price" });
+  });
+  it("old proposal on a regular order (no recorded shipping) → courier resolves it, no sales wait (t755u)", () => {
+    expect(deliveryGate(mk({ fee_status: "proposed", delivery_fee: 0 }))).toEqual({ blocked: true, kind: "set_price" });
+    expect(deliveryGate(mk({ fee_status: "proposed", delivery_fee: 0, suggested_fee: 90, suggested_source: "approved" }))).toEqual({ blocked: true, kind: "enter", price: 90 });
+  });
+  it("proposed with a recorded fee, and box_higher_proposed → still waiting for sales", () => {
+    expect(deliveryGate(mk({ fee_status: "proposed", delivery_fee: 120 }))).toEqual({ blocked: true, kind: "waiting_sales" });
+    expect(deliveryGate(mk({ fee_status: "proposed", fee_is_box: true, delivery_fee: 0 }))).toEqual({ blocked: true, kind: "waiting_sales" });
+  });
+  it("box orders never use the area-price path (box shipping is registered; higher fee needs sales)", () => {
+    expect(deliveryGate(mk({ fee_is_box: true, delivery_fee: 120, suggested_fee: 90, suggested_source: "approved" }))).toMatchObject({ kind: "confirm", fee: 120 });
+    expect(deliveryGate(mk({ fee_is_box: true, delivery_fee: 0, suggested_fee: 90, suggested_source: "approved" }))).toMatchObject({ kind: "confirm" });
+    expect(deliveryGate(mk({ fee_status: "box_higher_proposed", fee_is_box: true }))).toEqual({ blocked: true, kind: "waiting_sales" });
   });
   it("rejected with a recorded fee → one-press confirm of the recorded fee", () => {
     expect(deliveryGate(mk({ fee_status: "rejected" }))).toEqual({ blocked: true, kind: "confirm", fee: 120, oneStep: true });
   });
-  it("proposed / box_higher_proposed → waiting for sales", () => {
+  it("proposed with recorded fee / box_higher_proposed → waiting for sales", () => {
     expect(deliveryGate(mk({ fee_status: "proposed" }))).toEqual({ blocked: true, kind: "waiting_sales" });
     expect(deliveryGate(mk({ fee_status: "box_higher_proposed" }))).toEqual({ blocked: true, kind: "waiting_sales" });
   });
@@ -37,8 +55,9 @@ describe("one-step fee confirm + deliver (t739u)", () => {
   it("deliver stays enabled only for pending_courier with a recorded fee", () => {
     expect(deliverAllowed(deliveryGate(mk({})))).toBe(true);
     expect(deliverAllowed(deliveryGate(mk({ fee_is_box: true, delivery_fee: 0 })))).toBe(true);
-    expect(deliverAllowed(deliveryGate(mk({ delivery_fee: 0 })))).toBe(true);             // courier enters fee (t750u)
-    expect(deliverAllowed(deliveryGate(mk({ fee_status: "proposed" })))).toBe(false);     // waiting sales
+    expect(deliverAllowed(deliveryGate(mk({ delivery_fee: 0 })))).toBe(true);             // no area price → courier sets it inline (t755u)
+    expect(deliverAllowed(deliveryGate(mk({ delivery_fee: 0, suggested_fee: 90, suggested_source: "approved" })))).toBe(true); // registered area price (t752u)
+    expect(deliverAllowed(deliveryGate(mk({ fee_status: "proposed" })))).toBe(false);     // recorded fee + proposal → waiting sales
     expect(deliverAllowed(deliveryGate(mk({ fee_status: "rejected" })))).toBe(true);      // confirm recorded fee in one press
     expect(deliverAllowed(deliveryGate(mk({ fee_status: "confirmed" })))).toBe(true);
   });
@@ -64,15 +83,7 @@ describe("one-step fee confirm + deliver (t739u)", () => {
   });
 });
 
-describe("courier-entered fee (t750u)", () => {
-  it("validates fee > 0 or no-fee with a reason", () => {
-    expect(validateCourierFee({ fee: "80", noFee: false, note: "" })).toBeNull();
-    expect(validateCourierFee({ fee: "0", noFee: false, note: "" })).not.toBeNull();
-    expect(validateCourierFee({ fee: "", noFee: false, note: "x" })).not.toBeNull();
-    expect(validateCourierFee({ fee: "-5", noFee: false, note: "" })).not.toBeNull();
-    expect(validateCourierFee({ fee: "", noFee: true, note: "  " })).not.toBeNull();
-    expect(validateCourierFee({ fee: "", noFee: true, note: "توصيل مجاني متفق عليه" })).toBeNull();
-  });
+describe("courier-entered fee (t752u)", () => {
   it("detects a courier-entered confirmed fee", () => {
     expect(isCourierEnteredFee(mk({ fee_status: "confirmed", delivery_fee: 0, fee_proposed: 80 }))).toBe(true);
     expect(isCourierEnteredFee(mk({ fee_status: "confirmed", delivery_fee: 120, fee_proposed: null }))).toBe(false);

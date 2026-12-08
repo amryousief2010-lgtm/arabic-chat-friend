@@ -13,7 +13,8 @@ import { HomeView, type CocgoView } from "./CocgoHome";
 import { CashDueView } from "./CocgoCashDue";
 import { RoutesView } from "./CocgoRoutes";
 import { OrdersView } from "./CocgoOrdersList";
-import { confirmThenDeliver, countFeeBlockedOnRoad, deliverAllowed, deliveryGate, isCourierEnteredFee, validateCourierFee } from "@/lib/cocgo/deliveryGate";
+import { confirmThenDeliver, countFeeBlockedOnRoad, deliverAllowed, deliveryGate, isCourierEnteredFee } from "@/lib/cocgo/deliveryGate";
+import { AREA_PRICE_SUGGESTIONS } from "@/lib/cocgo/areaPriceSuggestions";
 import { prepaidSummary } from "@/lib/cocgo/prepaid";
 
 /**
@@ -73,6 +74,16 @@ function FeeBox({ o, onDone }: { o: CocgoOrder; onDone: () => void }) {
   const wrap = (color: string, children: React.ReactNode) => (
     <div className="rounded-xl" style={{ marginTop: G.sm, padding: G.sm, background: "#FAF5FC", border: `1.5px solid ${color}` }}>{children}</div>
   );
+  if (st === "proposed" && !o.fee_is_box && base <= 0) {
+    // t755u: اقتراح قديم لطلب عادي — المندوب يسجّل الشحن بنفسه من «حالة الطلب» من غير موافقة المبيعات
+    const g = deliveryGate(o);
+    return wrap(C.magenta, <div style={{ fontSize: 14 }} data-testid="fee-old-proposal">
+      <b style={{ color: C.purple }}>اقتراح قديم: {formatEGP(o.fee_proposed ?? 0)}</b> — مفيش موافقة مبيعات مطلوبة.{" "}
+      {g.blocked && g.kind === "enter"
+        ? <>مبلغ الشحن حسب المنطقة <b>{formatEGP(g.price)}</b> بيتسجّل مع «تم التوصيل» من «حالة الطلب».</>
+        : <>اكتب سعر الشحن للمنطقة في «تم التوصيل» من «حالة الطلب» وهيتحفظ للمنطقة.</>}
+    </div>);
+  }
   if (st === "proposed" || st === "box_higher_proposed")
     return wrap(C.orange, <div style={{ fontSize: 14 }}>
       <b style={{ color: C.orange }}>بانتظار قرار المبيعات</b> — اقترحت {formatEGP(o.fee_proposed ?? 0)}
@@ -80,9 +91,8 @@ function FeeBox({ o, onDone }: { o: CocgoOrder; onDone: () => void }) {
     </div>);
   if (isCourierEnteredFee(o))
     return wrap(C.purple, <div style={{ fontSize: 14, color: C.purple }} data-testid="fee-courier-entered">
-      <b>مبلغ التوصيل (كتبته أنت):</b> {Number(o.fee_proposed) > 0 ? formatEGP(o.fee_proposed ?? 0) : "بدون مصاريف توصيل"}
+      <b>مبلغ الشحن حسب المنطقة:</b> {Number(o.fee_proposed) > 0 ? formatEGP(o.fee_proposed ?? 0) : "بدون مصاريف توصيل"}
       {o.fee_note && <span> — {o.fee_note}</span>}
-      <div style={{ fontSize: 12, color: "#6b5b78" }}>اتبعت للمبيعات للمراجعة</div>
     </div>);
   if (st === "confirmed" || st === "accepted" || st === "customer_agreed" || st === "customer_refused")
     return wrap(C.purple, <div style={{ fontSize: 14, color: C.purple }}>
@@ -106,16 +116,21 @@ function FeeBox({ o, onDone }: { o: CocgoOrder; onDone: () => void }) {
     )}
     {mode === "view" ? (
       <div className="grid grid-cols-2 gap-2" style={{ marginTop: G.sm }}>
-        {!o.fee_is_box && base <= 0 ? (
+        {!o.fee_is_box && base <= 0 && o.suggested_source === "approved" && Number(o.suggested_fee) > 0 ? (
           <div data-testid="fee-enter-hint" style={{ fontSize: 13, color: C.purple, alignSelf: "center" }}>
-            اختار «تم التوصيل» من «حالة الطلب» واكتب مبلغ التوصيل — بيتسجّل مع التسليم ويروح للمبيعات للمراجعة
+            مبلغ الشحن حسب المنطقة <b>{formatEGP(o.suggested_fee ?? 0)}</b> — بيتسجّل مع «تم التوصيل» من «حالة الطلب»
           </div>
-        ) : (
+        ) : (o.fee_is_box || base > 0) ? (
           <Btn tone="orange" disabled={busy} onClick={() => go(() => cocgoApi.confirmFee(o.assignment_id), "تم تأكيد مبلغ التوصيل")}>
-            تأكيد {base > 0 ? formatEGP(base) : ""}
+            تأكيد {formatEGP(base)}
           </Btn>
+        ) : null}
+        {o.fee_is_box && <Btn tone="ghost" disabled={busy} onClick={() => setMode("propose")}>مبلغ أعلى</Btn>}
+        {!o.fee_is_box && base <= 0 && !(o.suggested_source === "approved" && Number(o.suggested_fee) > 0) && (
+          <div data-testid="fee-set-price-hint" style={{ fontSize: 13, color: C.purple, alignSelf: "center" }}>
+            منطقة {o.area} ملهاش سعر شحن لسه — اكتب سعر الشحن في «تم التوصيل» من «حالة الطلب»
+          </div>
         )}
-        <Btn tone="ghost" disabled={busy} onClick={() => setMode("propose")}>{o.fee_is_box ? "مبلغ أعلى" : "اقتراح مبلغ آخر"}</Btn>
       </div>
     ) : (
       <div style={{ marginTop: G.sm }}>
@@ -203,15 +218,26 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
   const [note, setNote] = useState("");
   const [until, setUntil] = useState("");
   const [busy, setBusy] = useState(false);
-  // t750u: مفيش مبلغ توصيل مسجّل → المندوب يكتبه (مقترح سعر المنطقة) أو «بدون مصاريف» + سبب
-  const [feeIn, setFeeIn] = useState(() => { const s = Number(o.suggested_fee ?? 0); return s > 0 ? String(s) : ""; });
-  const [noFee, setNoFee] = useState(false);
+  // t752u/t753u: طلب عادي من غير شحن → الشحن = سعر المنطقة المعتمد (للقراءة بس) بيتضاف على العميل
   const [feeNote, setFeeNote] = useState("");
   const gate = deliveryGate(o);
+  // t755u: المنطقة ملهاش سعر → المندوب يكتب سعر الشحن هنا (بيتحفظ كسعر المنطقة). الاقتراح المبدئي من جدول الأسعار المقترحة.
+  const suggestion = o.area_key ? AREA_PRICE_SUGGESTIONS[o.area_key] : undefined;
+  const [areaPrice, setAreaPrice] = useState(suggestion ? String(suggestion) : "");
   const baseDue = Number(o.remaining_due ?? o.expected_amount ?? 0);
-  const feeOf = (v: string, nf: boolean) => (gate.blocked && gate.kind === "enter" && !nf ? Math.max(Number(v) || 0, 0) : 0);
-  const enteredFee = feeOf(feeIn, noFee);
+  const setPrice = gate.blocked && gate.kind === "set_price";
+  const typedPrice = Number(areaPrice || 0);
+  const enteredFee = gate.blocked && gate.kind === "enter" ? gate.price : setPrice && typedPrice > 0 ? typedPrice : 0;
   const dueNow = baseDue + enteredFee;
+  // t755u: لو المندوب كتب سعر المنطقة بعد ما اختار «تم التوصيل»، حدّث «المبلغ المحصّل» لو كان لسه على القيمة المحسوبة القديمة
+  const prevDue = useRef<number | null>(null);
+  useEffect(() => {
+    if (prevDue.current != null && prevDue.current !== dueNow) {
+      const old = prevDue.current;
+      setAmount((cur) => (Math.abs(Number(cur || 0) - old) < 0.01 ? String(dueNow) : cur));
+    }
+    prevDue.current = dueNow;
+  }, [dueNow]);
   const differs = Math.abs(Number(amount || 0) - dueNow) > 0.01;
   const opt = options.find((s) => s.code === choice) ?? null;
   const returnPending = o.return_status === "pending_sales";
@@ -227,14 +253,14 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
   const noteRequired = !!opt?.requires_note;
   const dateOrNote = !!opt?.requires_date_or_note;
   const isDelivered = opt?.assignment_status === "delivered";
-  const enterFee = isDelivered && gate.blocked && gate.kind === "enter";
-  const feeErr = enterFee ? validateCourierFee({ fee: feeIn, noFee, note: feeNote }) : null;
+  const enterFee = isDelivered && gate.blocked && (gate.kind === "enter" || gate.kind === "set_price");
+  const setPriceMissing = isDelivered && setPrice && !(typedPrice > 0);
   const feeBlocked = isDelivered && FEE_BLOCKS_DELIVERY.includes(o.fee_status);
   /** t739u: مبلغ مسجّل + pending_courier → «تم التوصيل» يأكّد المبلغ ويسلّم في خطوة واحدة */
   const oneStep = isDelivered && gate.blocked && gate.kind === "confirm" && gate.oneStep;
   const pp = prepaidSummary(o);
   const submitLock = useRef(false);
-  const canSubmit = !!opt && !busy && !(isDelivered && !deliverAllowed(gate)) && !feeErr
+  const canSubmit = !!opt && !busy && !(isDelivered && !deliverAllowed(gate)) && !setPriceMissing
     && (!noteRequired || !!note.trim())
     && (!dateOrNote || !!until || !!note.trim())
     && (!isDelivered || (amount !== "" && (!differs || !!note.trim())));
@@ -258,11 +284,11 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
       if (oneStep || enterFee) {
         setBusy(true);
         const first = enterFee
-          ? () => cocgoApi.courierSetFee(o.assignment_id, noFee ? 0 : Number(feeIn), feeNote.trim() || null, noFee)
+          ? () => cocgoApi.courierSetFee(o.assignment_id, enteredFee, feeNote.trim() || null)
           : () => cocgoApi.confirmFee(o.assignment_id);
         try {
           await confirmThenDeliver(true, first, setStatus);
-          toast.success((enterFee ? "تم تسجيل مبلغ التوصيل (للمراجعة) و«" : "تم تأكيد مبلغ التوصيل وتسجيل «") + opt.label + "»");
+          toast.success((enterFee ? "تم تسجيل مبلغ الشحن حسب المنطقة و«" : "تم تأكيد مبلغ التوصيل وتسجيل «") + opt.label + "»");
           setChoice(""); onDone();
         } catch (e) {
           const feeOk = !!(e && typeof e === "object" && (e as { feeConfirmed?: boolean }).feeConfirmed);
@@ -286,7 +312,17 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
         </span>
       </header>
       {date && <div style={{ fontSize: 12, color: "#8a7a96" }} dir="ltr">{date}</div>}
-      {afterStart && gate.blocked && (
+      {afterStart && gate.blocked && gate.kind === "enter" && (
+        <div className="rounded-lg font-bold" data-testid="fee-area-chip" style={{ marginTop: G.xs, padding: "4px " + G.sm + "px", background: "#F3E3EF", color: C.purple, fontSize: 13 }}>
+          مبلغ الشحن حسب المنطقة {formatEGP(gate.price)} — بيتسجّل مع «تم التوصيل»
+        </div>
+      )}
+      {afterStart && setPrice && (
+        <div className="rounded-lg font-bold" data-testid="fee-set-price-chip" style={{ marginTop: G.xs, padding: "4px " + G.sm + "px", background: "#F3E3EF", color: C.purple, fontSize: 13 }}>
+          منطقة {o.area} ملهاش سعر شحن لسه — اكتب سعر الشحن في «تم التوصيل» وهيتحفظ للمنطقة
+        </div>
+      )}
+      {afterStart && gate.blocked && gate.kind !== "enter" && !setPrice && (
         <div className="rounded-lg font-bold" data-testid="fee-gate-chip" style={{ marginTop: G.xs, padding: "4px " + G.sm + "px", background: "#FDE7DD", color: C.orange, fontSize: 13 }}>
           ⚠ لازم تأكّد مبلغ التوصيل قبل ما تسجّل «تم التوصيل» — وإلا الطلب مش هيظهر في «المبالغ المستحقة»
         </div>
@@ -389,12 +425,14 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
           {isDelivered && (
             <>
               {feeBlocked && gate.blocked && (
-                <div className="rounded-xl" data-testid="fee-gate-box" style={{ marginBottom: G.sm, padding: G.sm, background: "#FEF2F2", border: "1.5px solid #B42318" }}>
-                  <div className="font-bold" style={{ fontSize: 14, color: "#B42318" }}>
+                <div className="rounded-xl" data-testid="fee-gate-box" style={{ marginBottom: G.sm, padding: G.sm, background: gate.kind === "enter" || gate.kind === "set_price" ? "#F6EEF9" : "#FEF2F2", border: "1.5px solid " + (gate.kind === "enter" || gate.kind === "set_price" ? C.magenta : "#B42318") }}>
+                  <div className="font-bold" style={{ fontSize: 14, color: gate.kind === "enter" || gate.kind === "set_price" ? C.purple : "#B42318" }}>
                     {gate.kind === "waiting_sales"
                       ? "مبلغ التوصيل بانتظار قرار المبيعات — مش هتقدر تسجّل «تم التوصيل» قبل ردهم"
                       : gate.kind === "enter"
-                        ? (o.fee_status === "rejected" ? "المبيعات رفضت المبلغ المقترح — " : "") + "مفيش مبلغ توصيل مسجّل من المبيعات — اكتب مبلغ التوصيل هنا"
+                        ? "مبلغ الشحن حسب المنطقة: " + formatEGP(gate.price)
+                        : gate.kind === "set_price"
+                          ? "منطقة " + (o.area || "") + " ملهاش سعر شحن لسه — اكتب سعر الشحن للمنطقة"
                         : gate.oneStep
                           ? "لازم تأكّد مبلغ التوصيل الأول"
                           : "أكّد مبلغ التوصيل أولاً، وبعدها سجّل «تم التوصيل»"}
@@ -406,24 +444,32 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
                   )}
                   {gate.kind === "enter" && (
                     <div data-testid="fee-enter-box" style={{ marginTop: G.xs }}>
-                      {!noFee && (
-                        <Field label={"مبلغ التوصيل" + (gate.suggested ? " (سعر المنطقة المقترح " + formatEGP(gate.suggested) + ")" : "")}>
-                          <input data-testid="fee-enter-input" className={inputCls} style={inputStyle} inputMode="decimal" dir="ltr" value={feeIn}
-                            onChange={(e) => { const v = toLatinDigits(e.target.value); setFeeIn(v); setAmount(String(baseDue + feeOf(v, false))); }} />
-                        </Field>
-                      )}
-                      <label className="flex items-center gap-2" style={{ fontSize: 14, color: "#4b3d57", marginBottom: G.xs }}>
-                        <input type="checkbox" data-testid="fee-enter-nofee" checked={noFee}
-                          onChange={(e) => { setNoFee(e.target.checked); setAmount(String(baseDue + feeOf(feeIn, e.target.checked))); }} />
-                        بدون مصاريف توصيل
-                      </label>
-                      <Field label={noFee ? "سبب «بدون مصاريف توصيل» (إجباري)" : "ملاحظة على مبلغ التوصيل (اختياري)"}>
-                        <input data-testid="fee-enter-note" className={inputCls} style={inputStyle} value={feeNote} onChange={(e) => setFeeNote(e.target.value)}
-                          placeholder={noFee ? "مثال: العميل متفق على توصيل مجاني" : "مثال: المكان بعيد"} />
+                      <Field label="مبلغ الشحن حسب المنطقة (سعر المنطقة الحالي — مينفعش يتغيّر هنا)">
+                        <input data-testid="fee-enter-input" className={inputCls} style={inputStyle} dir="ltr" value={String(gate.price)} readOnly />
                       </Field>
-                      {feeErr && <div data-testid="fee-enter-err" style={{ fontSize: 13, color: "#B42318" }}>{feeErr}</div>}
+                      <Field label="ملاحظة (اختياري)">
+                        <input data-testid="fee-enter-note" className={inputCls} style={inputStyle} value={feeNote} onChange={(e) => setFeeNote(e.target.value)} />
+                      </Field>
                       <div style={{ fontSize: 13, color: "#4b3d57", marginTop: G.xs }}>
-                        الضغط على الزرار تحت هيسجّل مبلغ التوصيل ويسجّل «تم التوصيل» مرة واحدة — والمبلغ بيروح للمبيعات للمراجعة.
+                        الضغط على الزرار تحت هيسجّل الشحن ويسجّل «تم التوصيل» مرة واحدة.
+                      </div>
+                    </div>
+                  )}
+                  {gate.kind === "set_price" && (
+                    <div data-testid="fee-set-price-box" style={{ marginTop: G.xs }}>
+                      <Field label={"سعر الشحن لمنطقة " + (o.area || "")}>
+                        <input data-testid="fee-set-price-input" className={inputCls} style={inputStyle} inputMode="decimal" dir="ltr" value={areaPrice}
+                          onChange={(e) => setAreaPrice(toLatinDigits(e.target.value))} placeholder={suggestion ? String(suggestion) : "مثال: 110"} />
+                      </Field>
+                      <div style={{ fontSize: 12, color: "#6b5b78", marginBottom: G.xs }}>
+                        {suggestion ? <>السعر المقترح مبدئياً: <b>{formatEGP(suggestion)}</b> — عدّله لو سعر المواصلات مختلف. </> : null}
+                        السعر ده هيتحفظ كسعر شحن المنطقة، والمبيعات والإدارة هيوصلهم إشعار للمعرفة فقط.
+                      </div>
+                      <Field label="ملاحظة (اختياري)">
+                        <input data-testid="fee-set-price-note" className={inputCls} style={inputStyle} value={feeNote} onChange={(e) => setFeeNote(e.target.value)} />
+                      </Field>
+                      <div style={{ fontSize: 13, color: "#4b3d57", marginTop: G.xs }}>
+                        الضغط على الزرار تحت هيحفظ سعر المنطقة ويسجّل الشحن ويسجّل «تم التوصيل» مرة واحدة.
                       </div>
                     </div>
                   )}
@@ -444,7 +490,7 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
               {enterFee && enteredFee > 0 && (
                 <div className="rounded-xl" data-testid="fee-enter-total" style={{ marginBottom: G.sm, padding: G.sm, background: "#F6EEF9", border: "1.5px solid " + C.magenta }}>
                   <MoneyRow k={pp.hasPrepaid ? "الباقي من الطلب" : "إجمالي الطلب"} v={formatEGP(baseDue)} />
-                  <MoneyRow k="+ مبلغ التوصيل" v={formatEGP(enteredFee)} color={C.orange} />
+                  <MoneyRow k="+ مبلغ الشحن حسب المنطقة" v={formatEGP(enteredFee)} color={C.orange} />
                   <MoneyRow k="المطلوب تحصيله من العميل" v={formatEGP(dueNow)} bold color={C.purple} />
                 </div>
               )}
@@ -542,7 +588,7 @@ function viewFromPath(path: string): CocgoView {
   return (["orders", "road", "cash", "routes", "me"] as const).find((v) => v === seg) ?? "home";
 }
 const VIEW_TITLE: Record<CocgoView, string> = {
-  home: "الرئيسية", orders: "① طلباتي", road: "② في الطريق", cash: "③ المبالغ المستحقة", routes: "④ خط السير", me: "حسابي",
+  home: "الرئيسية", orders: "① طلباتي", road: "② في الطريق", cash: "③ المبالغ المستحقة", routes: "④ أسعار الشحن", me: "حسابي",
 };
 
 function Portal() {
@@ -585,7 +631,7 @@ function Portal() {
     { k: "orders" as const, label: "طلباتي", icon: Package, badge: assigned.length },
     { k: "road" as const, label: "في الطريق", icon: Truck, badge: onRoad.length },
     { k: "cash" as const, label: "المبالغ", icon: Wallet, badge: cashDue.length },
-    { k: "routes" as const, label: "خط السير", icon: RouteIcon, badge: summary?.area_price_pending || undefined },
+    { k: "routes" as const, label: "أسعار الشحن", icon: RouteIcon, badge: summary?.area_price_pending || undefined },
   ], [assigned.length, onRoad.length, cashDue.length, summary]);
 
   if (denied) {
