@@ -41,6 +41,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { CocgoFeeBadge } from "@/components/orders/CocgoFeeBadge";
 import EditOrderItemsDialog from "@/components/orders/EditOrderItemsDialog";
 import SwapOfferDialog from "@/components/orders/SwapOfferDialog";
+import OrderDepositDialog from "@/components/orders/OrderDepositDialog";
+import { canRecordDeposit, depositEditable } from "@/lib/orders/deposit";
 
 type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
 type PaymentStatus = 'pending' | 'paid' | 'failed';
@@ -110,6 +112,8 @@ interface Order {
   free_amount?: number;
   transfer_reference?: string | null;
   collection_note?: string | null;
+  deposit_amount?: number;
+  collection_status?: string | null;
 }
 
 const statusColors: Record<OrderStatus, string> = {
@@ -165,7 +169,8 @@ const getStatusIcon = (status: OrderStatus) => {
 const OrderDetails = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { role, canUpdateOrderStatusForOrder, canUpdatePaymentStatus, isGeneralManager, isExecutiveManager, isSalesManager, isShippingCompany, isSalesModerator, canManageStock } = useAuth();
+  const { user, role, canUpdateOrderStatusForOrder, canUpdatePaymentStatus, isGeneralManager, isExecutiveManager, isSalesManager, isShippingCompany, isSalesModerator, canManageStock, isAccountant, isWarehouseSupervisor } = useAuth();
+  const [depositOpen, setDepositOpen] = useState(false);
   const isMarketingSalesManager = role === 'marketing_sales_manager';
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
@@ -319,6 +324,8 @@ const OrderDetails = () => {
         free_amount: Number((orderData as any).free_amount ?? 0),
         transfer_reference: (orderData as any).transfer_reference ?? null,
         collection_note: (orderData as any).collection_note ?? null,
+        deposit_amount: Number((orderData as { deposit_amount?: number | null }).deposit_amount ?? 0),
+        collection_status: (orderData as { collection_status?: string | null }).collection_status ?? null,
         items: (itemsData || []).map((item: any) => ({
           id: item.id,
           product_id: item.product_id ?? null,
@@ -652,15 +659,29 @@ const OrderDetails = () => {
                     <Wallet className="w-5 h-5 text-emerald-600" />
                     تفاصيل التحصيل
                   </CardTitle>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="gap-1 border-emerald-300 text-emerald-700 hover:bg-emerald-50"
-                    onClick={() => navigate(`/orders?mixed=${order.id}`)}
-                  >
-                    <Wallet className="w-4 h-4" />
-                    ضبط التحصيل
-                  </Button>
+                  <div className="flex gap-2 flex-wrap">
+                    {depositEditable(order) && canRecordDeposit({ isGeneralManager, isExecutiveManager, isSalesManager, isAccountant, isWarehouseSupervisor, isSalesModerator, userId: user?.id, createdBy: order.created_by }) && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="gap-1"
+                        style={{ borderColor: "#A4288A", color: "#A4288A" }}
+                        onClick={() => setDepositOpen(true)}
+                        data-testid="open-deposit"
+                      >
+                        🧾 {Number(order.deposit_amount || 0) > 0 ? "تعديل العربون" : "تسجيل عربون"}
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="gap-1 border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                      onClick={() => navigate(`/orders?mixed=${order.id}`)}
+                    >
+                      <Wallet className="w-4 h-4" />
+                      ضبط التحصيل
+                    </Button>
+                  </div>
                 </div>
               </CardHeader>
               <CardContent>
@@ -671,7 +692,9 @@ const OrderDetails = () => {
                   const bank = Number(order.bank_transfer_amount || 0);
                   const other = Number(order.other_amount || 0);
                   const free = Number(order.free_amount || 0);
+                  const deposit = Number(order.deposit_amount || 0);
                   const rows: Array<{ label: string; amount: number; className?: string }> = [
+                    { label: '🧾 عربون مقدّم', amount: deposit, className: 'text-[#A4288A]' },
                     { label: 'نقدي مع المندوب', amount: cash },
                     { label: '📱 فودافون كاش', amount: vod },
                     { label: 'إنستاباي', amount: insta },
@@ -930,6 +953,16 @@ const OrderDetails = () => {
             total_price: it.total_price,
             offer_name: it.offer_name ?? null,
           }))}
+          onSaved={() => id && fetchOrder(id)}
+        />
+      )}
+
+      {order && (
+        <OrderDepositDialog
+          key={depositOpen ? "deposit-open" : "deposit-closed"}
+          open={depositOpen}
+          onOpenChange={setDepositOpen}
+          order={order}
           onSaved={() => id && fetchOrder(id)}
         />
       )}

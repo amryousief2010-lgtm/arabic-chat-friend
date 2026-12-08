@@ -77,6 +77,13 @@ export interface CocgoOrder {
   /** المودريتور اللي سجّل الطلب + موبايل خطه (cm_lines) — null لو غير متوفر */
   moderator_name: string | null;
   moderator_phone: string | null;
+  /** المدفوع مقدماً قبل التسليم (t738u/t739u) — الباقي = remaining_due = المطلوب تحصيله */
+  deposit_amount?: number;
+  instapay_amount?: number;
+  vodafone_cash_amount?: number;
+  bank_transfer_amount?: number;
+  prepaid_total?: number;
+  remaining_due?: number;
 }
 export type CocgoFeeStatus =
   | "not_required" | "pending_courier" | "confirmed" | "proposed" | "accepted" | "rejected"

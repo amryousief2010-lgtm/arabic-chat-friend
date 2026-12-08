@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { toast } from "sonner";
@@ -13,7 +13,8 @@ import { HomeView, type CocgoView } from "./CocgoHome";
 import { CashDueView } from "./CocgoCashDue";
 import { RoutesView } from "./CocgoRoutes";
 import { OrdersView } from "./CocgoOrdersList";
-import { countFeeBlockedOnRoad, deliveryGate } from "@/lib/cocgo/deliveryGate";
+import { confirmThenDeliver, countFeeBlockedOnRoad, deliverAllowed, deliveryGate } from "@/lib/cocgo/deliveryGate";
+import { prepaidSummary } from "@/lib/cocgo/prepaid";
 
 /**
  * cocgo — بوابة المندوب الخارجي (موبايل أولاً).
@@ -185,12 +186,12 @@ function MoneyRow({ k, v, bold, color }: { k: string; v: string; bold?: boolean;
 
 function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatusOption[]; onDone: () => void }) {
   const [choice, setChoice] = useState("");
-  const [amount, setAmount] = useState(String(o.expected_amount ?? 0));
+  const [amount, setAmount] = useState(String(o.remaining_due ?? o.expected_amount ?? 0));
   const [method, setMethod] = useState("cash");
   const [note, setNote] = useState("");
   const [until, setUntil] = useState("");
   const [busy, setBusy] = useState(false);
-  const differs = Math.abs(Number(amount || 0) - Number(o.expected_amount || 0)) > 0.01;
+  const differs = Math.abs(Number(amount || 0) - Number(o.remaining_due ?? o.expected_amount ?? 0)) > 0.01;
   const opt = options.find((s) => s.code === choice) ?? null;
   const returnPending = o.return_status === "pending_sales";
   const afterStart = (o.status === "out_for_delivery" || o.status === "postponed") && !returnPending;
@@ -207,7 +208,11 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
   const isDelivered = opt?.assignment_status === "delivered";
   const gate = deliveryGate(o);
   const feeBlocked = isDelivered && FEE_BLOCKS_DELIVERY.includes(o.fee_status);
-  const canSubmit = !!opt && !busy && !feeBlocked
+  /** t739u: مبلغ مسجّل + pending_courier → «تم التوصيل» يأكّد المبلغ ويسلّم في خطوة واحدة */
+  const oneStep = isDelivered && gate.blocked && gate.kind === "confirm" && gate.oneStep;
+  const pp = prepaidSummary(o);
+  const submitLock = useRef(false);
+  const canSubmit = !!opt && !busy && !(isDelivered && !deliverAllowed(gate))
     && (!noteRequired || !!note.trim())
     && (!dateOrNote || !!until || !!note.trim())
     && (!isDelivered || (amount !== "" && (!differs || !!note.trim())));
@@ -220,15 +225,29 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
     finally { setBusy(false); }
   };
 
-  const submit = () => {
-    if (!opt) return;
-    void run(
-      () => cocgoApi.setStatus(o.assignment_id, opt.code, {
-        note: note.trim() || null, until: until || null,
-        amount: isDelivered ? Number(amount) : null, method,
-      }),
-      "تم تسجيل: " + opt.label,
-    );
+  const submit = async () => {
+    if (!opt || submitLock.current) return; // منع الضغط المزدوج
+    submitLock.current = true;
+    const setStatus = () => cocgoApi.setStatus(o.assignment_id, opt.code, {
+      note: note.trim() || null, until: until || null,
+      amount: isDelivered ? Number(amount) : null, method,
+    });
+    try {
+      if (oneStep) {
+        setBusy(true);
+        try {
+          await confirmThenDeliver(true, () => cocgoApi.confirmFee(o.assignment_id), setStatus);
+          toast.success("تم تأكيد مبلغ التوصيل وتسجيل «" + opt.label + "»");
+          setChoice(""); onDone();
+        } catch (e) {
+          const feeOk = !!(e && typeof e === "object" && (e as { feeConfirmed?: boolean }).feeConfirmed);
+          toast.error((feeOk ? "اتأكد مبلغ التوصيل، لكن التسليم ماتسجّلش: " : "") + rpcErrorMessage(e));
+          if (feeOk) onDone(); // نحدّث الحالة عشان المحاولة الجاية تسجّل التسليم بس
+        } finally { setBusy(false); }
+      } else {
+        await run(setStatus, "تم تسجيل: " + opt.label);
+      }
+    } finally { submitLock.current = false; }
   };
 
   const date = o.order_date ? new Date(o.order_date).toLocaleString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
@@ -299,7 +318,12 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
         <MoneyRow k="الشحن" v={formatEGP(o.shipping_amount)} />
         {Number(o.courier_diff) > 0 && <MoneyRow k="فرق توصيل مندوب خاص" v={formatEGP(o.courier_diff)} color={C.orange} />}
         <MoneyRow k="إجمالي الطلب" v={formatEGP(o.order_total)} />
-        <MoneyRow k="المطلوب تحصيله" v={formatEGP(o.expected_amount)} bold color={C.purple} />
+        {pp.hasPrepaid && (
+          <div data-testid="prepaid-rows">
+            {pp.parts.map((p) => <MoneyRow key={p.label} k={"مدفوع مقدماً — " + p.label} v={"- " + formatEGP(p.amount)} color={C.orange} />)}
+          </div>
+        )}
+        <MoneyRow k={pp.hasPrepaid ? "الباقي المطلوب تحصيله" : "المطلوب تحصيله"} v={formatEGP(pp.remaining)} bold color={C.purple} />
         <MoneyRow k="طريقة الدفع" v={PAYMENT_LABEL[o.order_payment_method ?? ""] ?? o.order_payment_method ?? "—"} />
       </div>
       <div className="flex justify-between" style={{ fontSize: 13, color: "#6b5b78" }}>
@@ -331,7 +355,7 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
       {afterStart && (
         <div style={{ marginTop: G.md }}>
           <Field label="حالة الطلب">
-            <select className={inputCls} style={inputStyle} value={choice} onChange={(e) => { setChoice(e.target.value); setNote(""); setUntil(""); setAmount(String(o.expected_amount ?? 0)); }}>
+            <select className={inputCls} style={inputStyle} value={choice} onChange={(e) => { setChoice(e.target.value); setNote(""); setUntil(""); setAmount(String(o.remaining_due ?? o.expected_amount ?? 0)); }}>
               <option value="">اختر حالة الطلب</option>
               {options.map((s) => <option key={s.code} value={s.code}>{s.label}</option>)}
             </select>
@@ -346,13 +370,27 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
                       ? "مبلغ التوصيل بانتظار قرار المبيعات — مش هتقدر تسجّل «تم التوصيل» قبل ردهم"
                       : gate.kind === "propose"
                         ? "مفيش مبلغ توصيل مسجّل — اقترح المبلغ من خانة «مبلغ التوصيل» اللي فوق، والمبيعات توافق، وبعدها سجّل «تم التوصيل»"
-                        : "أكّد مبلغ التوصيل أولاً، وبعدها سجّل «تم التوصيل»"}
+                        : gate.oneStep
+                          ? "لازم تأكّد مبلغ التوصيل الأول"
+                          : "أكّد مبلغ التوصيل أولاً، وبعدها سجّل «تم التوصيل»"}
                   </div>
-                  {gate.kind === "confirm" && (
+                  {oneStep && gate.kind === "confirm" && (
+                    <div data-testid="fee-one-step-hint" style={{ fontSize: 13, color: "#4b3d57", marginTop: G.xs }}>
+                      الضغط على الزرار تحت هيأكّد مبلغ التوصيل <b dir="ltr">{formatEGP(gate.fee)}</b> ويسجّل «تم التوصيل» مرة واحدة.
+                    </div>
+                  )}
+                  {gate.kind === "confirm" && !gate.oneStep && (
                     <Btn tone="orange" className="w-full" style={{ marginTop: G.xs }} disabled={busy} onClick={confirmFeeHere}>
                       تأكيد مبلغ التوصيل {formatEGP(gate.fee)}
                     </Btn>
                   )}
+                </div>
+              )}
+              {pp.hasPrepaid && (
+                <div className="rounded-xl" data-testid="prepaid-box" style={{ marginBottom: G.sm, padding: G.sm, background: "#F6EEF9", border: "1.5px solid " + C.magenta }}>
+                  <MoneyRow k="إجمالي الطلب" v={formatEGP(pp.total)} />
+                  <MoneyRow k="مدفوع مقدماً" v={"- " + formatEGP(pp.prepaid)} color={C.orange} />
+                  <MoneyRow k="الباقي — حصّله من العميل" v={formatEGP(pp.remaining)} bold color={C.purple} />
                 </div>
               )}
               <Field label="المبلغ المحصّل">
@@ -391,7 +429,9 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
 
           {opt && (
             <div className="grid grid-cols-2 gap-2">
-              <Btn tone={opt.assignment_status === "cancelled" ? "danger" : "orange"} disabled={!canSubmit} onClick={submit}>تأكيد «{opt.label}»</Btn>
+              <Btn tone={opt.assignment_status === "cancelled" ? "danger" : "orange"} disabled={!canSubmit} onClick={() => void submit()} data-testid="submit-status">
+                {busy ? "جارِ التسجيل…" : oneStep ? "تأكيد المبلغ و«" + opt.label + "»" : "تأكيد «" + opt.label + "»"}
+              </Btn>
               <Btn tone="ghost" onClick={() => setChoice("")}>رجوع</Btn>
             </div>
           )}
