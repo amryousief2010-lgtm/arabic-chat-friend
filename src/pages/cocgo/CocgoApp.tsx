@@ -282,7 +282,8 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
           {o.return_decision_note && <div>السبب: {o.return_decision_note}</div>}
         </div>
       )}
-      <FeeBox o={o} onDone={onDone} />
+      {/* المرتجع بانتظار المبيعات: لا حاجة لخانة مبلغ التوصيل (قرار م. عمرو — كارت t722s3532) */}
+      {!returnPending && <FeeBox o={o} onDone={onDone} />}
       {o.reason && <div style={{ fontSize: 13, color: C.orange, marginTop: G.xs }}>آخر سبب: {o.reason}{o.postponed_until ? " — حتى " + o.postponed_until : ""}</div>}
 
       {o.status === "assigned" && (
