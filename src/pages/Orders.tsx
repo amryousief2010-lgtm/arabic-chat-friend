@@ -107,6 +107,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { toast } from "sonner";
 import { CocgoSalesQueuePanel } from "@/components/orders/CocgoSalesQueuePanel";
 import { CocgoReturnRequestsPanel } from "@/components/orders/CocgoReturnRequestsPanel";
+import { CocgoAreaPriceRequestsPanel } from "@/components/orders/CocgoAreaPriceRequestsPanel";
 import { CocgoOrderBadges } from "@/components/orders/CocgoOrderBadges";
 import { useCocgoOrderBadges } from "@/hooks/useCocgoOrderBadges";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
@@ -2512,6 +2513,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
       {/* cocgo: private-courier fee proposals waiting for a sales decision (sales decides here, inside coceg) */}
       <CocgoSalesQueuePanel />
       <CocgoReturnRequestsPanel />
+      <CocgoAreaPriceRequestsPanel />
 
       <Card className="glass-card">
         <CardHeader className="flex flex-row items-center justify-between">

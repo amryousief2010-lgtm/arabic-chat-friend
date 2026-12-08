@@ -1,46 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { toast } from "sonner";
-import { Phone, MapPin, Package, Truck, Wallet, User, LogOut, RefreshCw } from "lucide-react";
+import { Phone, MapPin, Package, Truck, Wallet, LogOut, RefreshCw, Home, ArrowRight, Route as RouteIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cocgoApi, FEE_BLOCKS_DELIVERY, type CocgoNotice, type CocgoOrder, type CocgoStatusOption, type CocgoSummary } from "@/lib/cocgo/api";
 import {
   COCGO_COLORS as C, GOLDEN as G, STATUS_LABEL, courierLoginEmail, normalizeEgyptMobile, formatEGP, formatKg, rpcErrorMessage, toLatinDigits,
 } from "@/lib/cocgo/format";
+import { Btn, Field, inputCls, inputStyle, font } from "./ui";
+import { HomeView, type CocgoView } from "./CocgoHome";
+import { CashDueView } from "./CocgoCashDue";
+import { RoutesView } from "./CocgoRoutes";
 
 /**
  * cocgo — بوابة المندوب الخارجي (موبايل أولاً).
  * مستقلة عن DashboardLayout. كل القراءة والكتابة عبر RPCs (بيانات العميل مُقنَّعة).
  * المقاسات من النسبة الذهبية بمرجع ارتفاع الشعار 42px: 42 → 26 → 16 → 10.
  */
-
-const font = { fontFamily: "Cairo, sans-serif" } as const;
-type Tab = "orders" | "cash" | "me";
-
-function Btn(props: React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "orange" | "purple" | "ghost" | "danger" }) {
-  const { tone = "purple", style, className = "", ...rest } = props;
-  const bg = tone === "orange" ? C.orange : tone === "purple" ? C.purple : tone === "danger" ? "#B42318" : "transparent";
-  const color = tone === "ghost" ? C.purple : "#fff";
-  return (
-    <button
-      {...rest}
-      className={`rounded-xl font-bold disabled:opacity-50 active:scale-[0.98] transition ${className}`}
-      style={{ background: bg, color, minHeight: G.xl, padding: `0 ${G.md}px`, fontSize: G.md,
-        border: tone === "ghost" ? `1.5px solid ${C.purple}` : "none", ...style }}
-    />
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block" style={{ marginBottom: G.md }}>
-      <span className="block font-semibold" style={{ fontSize: 14, marginBottom: G.xs, color: C.purple }}>{label}</span>
-      {children}
-    </label>
-  );
-}
-const inputCls = "w-full rounded-xl border bg-white outline-none focus:ring-2";
-const inputStyle = { minHeight: G.xl, padding: `0 ${G.sm + 2}px`, fontSize: G.md, borderColor: "#d9cfe3" } as const;
 
 // ---------------------------------------------------------------- login
 function Login() {
@@ -115,7 +92,7 @@ function FeeBox({ o, onDone }: { o: CocgoOrder; onDone: () => void }) {
     </div>
     {o.suggested_fee != null && (
       <div style={{ fontSize: 12, color: "#6b5b78" }}>
-        السعر المقترح لمنطقة {o.area}: {formatEGP(o.suggested_fee)} ({o.suggested_source === "cocgo" ? "من تأكيداتك السابقة" : "من أسعار قديمة"})
+        السعر المقترح لمنطقة {o.area}: {formatEGP(o.suggested_fee)} ({o.suggested_source === "approved" ? "سعر المنطقة المعتمد" : o.suggested_source === "cocgo" ? "من تأكيداتك السابقة" : "من أسعار قديمة"})
       </div>
     )}
     {mode === "view" ? (
@@ -305,7 +282,8 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
           {o.return_decision_note && <div>السبب: {o.return_decision_note}</div>}
         </div>
       )}
-      <FeeBox o={o} onDone={onDone} />
+      {/* المرتجع بانتظار المبيعات: لا حاجة لخانة مبلغ التوصيل (قرار م. عمرو — كارت t722s3532) */}
+      {!returnPending && <FeeBox o={o} onDone={onDone} />}
       {o.reason && <div style={{ fontSize: 13, color: C.orange, marginTop: G.xs }}>آخر سبب: {o.reason}{o.postponed_until ? " — حتى " + o.postponed_until : ""}</div>}
 
       {o.status === "assigned" && (
@@ -372,51 +350,6 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
   );
 }
 
-// ---------------------------------------------------------------- cash handover
-function CashTab({ s, onDone }: { s: CocgoSummary | null; onDone: () => void }) {
-  const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  if (!s) return null;
-  const pending = s.pending_handover;
-  const submit = async () => {
-    setBusy(true);
-    try { await cocgoApi.declareHandover(Number(amount), note.trim() || null); toast.success("تم تسجيل التسليم — بانتظار تأكيد المحاسب"); setAmount(""); onDone(); }
-    catch (e) { toast.error(rpcErrorMessage(e)); }
-    finally { setBusy(false); }
-  };
-  return (
-    <section style={{ padding: G.md }}>
-      <div className="rounded-2xl text-white" style={{ background: `linear-gradient(135deg, ${C.purple}, ${C.magenta})`, padding: G.lg }}>
-        <div style={{ fontSize: 14, opacity: 0.9 }}>نقدية معك للتوريد</div>
-        <div className="font-extrabold" style={{ fontSize: G.xl - 4 }}>{formatEGP(s.cash_in_hand)}</div>
-        <div style={{ fontSize: 13, opacity: 0.9 }}>من <span dir="ltr">{s.to_handover_count}</span> طلب مسلَّم — بعد خصم مصاريف الشحن التي تحتفظ بها</div>
-      </div>
-      {pending ? (
-        <div className="bg-white rounded-2xl" style={{ padding: G.md, marginTop: G.md, borderInlineStart: `6px solid ${C.orange}` }}>
-          <div className="font-bold" style={{ color: C.orange }}>تسليم بانتظار تأكيد المحاسب</div>
-          <div style={{ fontSize: 14 }}>المبلغ المعلن: {formatEGP(pending.declared_amount)} — المستحق: {formatEGP(pending.expected_cash)}</div>
-        </div>
-      ) : s.to_handover_count > 0 ? (
-        <div className="bg-white rounded-2xl" style={{ padding: G.md, marginTop: G.md }}>
-          <Field label="المبلغ الذي ستسلّمه للمحاسب">
-            <input className={inputCls} style={inputStyle} inputMode="decimal" dir="ltr" value={amount}
-              onChange={(e) => setAmount(toLatinDigits(e.target.value))} placeholder={String(s.cash_in_hand)} />
-          </Field>
-          <Field label="ملاحظة (اختياري)">
-            <input className={inputCls} style={inputStyle} value={note} onChange={(e) => setNote(e.target.value)} />
-          </Field>
-          <Btn tone="orange" className="w-full" disabled={busy || amount === ""} onClick={submit}>
-            <span className="inline-flex items-center gap-1"><Wallet size={18} />تسليم النقدية للمحاسب</span>
-          </Btn>
-        </div>
-      ) : (
-        <p className="text-center" style={{ marginTop: G.lg, color: "#6b5b78" }}>لا توجد نقدية للتوريد الآن</p>
-      )}
-    </section>
-  );
-}
-
 function CourierNotices() {
   const [rows, setRows] = useState<CocgoNotice[]>([]);
   useEffect(() => { cocgoApi.myNotifications().then((r) => setRows(r ?? [])).catch(() => setRows([])); }, []);
@@ -457,9 +390,22 @@ function MeTab({ s }: { s: CocgoSummary | null }) {
 }
 
 // ---------------------------------------------------------------- shell
+const VIEW_PATH: Record<CocgoView, string> = { home: "/go", orders: "/go/orders", road: "/go/road", cash: "/go/cash", routes: "/go/routes", me: "/go/me" };
+function viewFromPath(path: string): CocgoView {
+  const seg = path.replace(/^\/go\/?/, "").split("/")[0];
+  return (["orders", "road", "cash", "routes", "me"] as const).find((v) => v === seg) ?? "home";
+}
+const VIEW_TITLE: Record<CocgoView, string> = {
+  home: "الرئيسية", orders: "① طلباتي", road: "② في الطريق", cash: "③ المبالغ المستحقة", routes: "④ خط السير", me: "حسابي",
+};
+
 function Portal() {
-  const [tab, setTab] = useState<Tab>("orders");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const view = viewFromPath(location.pathname);
+  const open = useCallback((v: CocgoView) => { navigate(VIEW_PATH[v]); window.scrollTo({ top: 0 }); }, [navigate]);
   const [orders, setOrders] = useState<CocgoOrder[]>([]);
+  const [cashDue, setCashDue] = useState<CocgoOrder[]>([]);
   const [options, setOptions] = useState<CocgoStatusOption[]>(FALLBACK_STATUS_OPTIONS);
   const [summary, setSummary] = useState<CocgoSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -468,18 +414,32 @@ function Portal() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [s, o, st] = await Promise.all([cocgoApi.summary(), cocgoApi.orders("active"), cocgoApi.statusOptions().catch(() => null)]);
-      setSummary(s); setOrders(o ?? []); if (st && st.length) setOptions(st); setDenied(null);
+      const [s, o, cd, st] = await Promise.all([
+        cocgoApi.summary(), cocgoApi.orders("active"), cocgoApi.orders("cash_due"), cocgoApi.statusOptions().catch(() => null),
+      ]);
+      setSummary(s); setOrders(o ?? []); setCashDue(cd ?? []); if (st && st.length) setOptions(st); setDenied(null);
     } catch (e) { setDenied(rpcErrorMessage(e)); }
     finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  // شارة الإصدار العائمة تغطي آخر زر في الشريط السفلي → نسخة مصغّرة داخل cocgo فقط
+  useEffect(() => {
+    const prev = document.body.dataset.versionBadge;
+    document.body.dataset.versionBadge = "compact";
+    return () => { if (prev === undefined) delete document.body.dataset.versionBadge; else document.body.dataset.versionBadge = prev; };
+  }, []);
+
+  // ① assigned only · ② started (في الطريق + مؤجل + مرتجع بانتظار المبيعات)
+  const assigned = useMemo(() => orders.filter((o) => o.status === "assigned" && o.return_status !== "pending_sales"), [orders]);
+  const onRoad = useMemo(() => orders.filter((o) => o.status !== "assigned" || o.return_status === "pending_sales"), [orders]);
 
   const tabs = useMemo(() => [
-    { k: "orders" as const, label: "طلباتي", icon: Package, badge: summary?.active },
-    { k: "cash" as const, label: "التوريد", icon: Wallet, badge: summary?.to_handover_count },
-    { k: "me" as const, label: "حسابي", icon: User, badge: undefined },
-  ], [summary]);
+    { k: "home" as const, label: "الرئيسية", icon: Home, badge: undefined as number | undefined },
+    { k: "orders" as const, label: "طلباتي", icon: Package, badge: assigned.length },
+    { k: "road" as const, label: "في الطريق", icon: Truck, badge: onRoad.length },
+    { k: "cash" as const, label: "المبالغ", icon: Wallet, badge: cashDue.length },
+    { k: "routes" as const, label: "خط السير", icon: RouteIcon, badge: summary?.area_price_pending || undefined },
+  ], [assigned.length, onRoad.length, cashDue.length, summary]);
 
   if (denied) {
     return (
@@ -490,35 +450,54 @@ function Portal() {
     );
   }
 
+  const initial = (summary?.full_name ?? "").trim().charAt(0) || "؟";
+  const list = (rows: CocgoOrder[], empty: string) => (
+    <section style={{ padding: G.md }}>
+      {!loading && rows.length === 0 && <p className="text-center" style={{ marginTop: G.xl, color: "#6b5b78" }}>{empty}</p>}
+      {rows.map((o) => <OrderCard key={o.assignment_id} o={o} options={options} onDone={load} />)}
+    </section>
+  );
+
   return (
     <div className="min-h-screen" style={{ paddingBottom: G.xxl + G.md }}>
       <header className="sticky top-0 z-10 flex items-center justify-between text-white" style={{ background: C.purple, padding: `${G.sm}px ${G.md}px`, minHeight: G.xxl }}>
         <div className="flex items-center" style={{ gap: G.sm }}>
-          <img src="/coc-logo.png" alt="COC" style={{ height: G.xl, borderRadius: G.xs, background: "#fff" }} />
+          {view === "home" ? (
+            <img src="/coc-logo.png" alt="COC" style={{ height: G.xl, borderRadius: G.xs, background: "#fff" }} />
+          ) : (
+            <button onClick={() => open("home")} aria-label="الرئيسية" className="rounded-xl" style={{ padding: G.xs, background: "rgba(255,255,255,0.15)" }}>
+              <ArrowRight size={G.lg - 2} />
+            </button>
+          )}
           <div>
-            <div className="font-extrabold" style={{ fontSize: G.md + 2 }}>cocgo</div>
+            <div className="font-extrabold" style={{ fontSize: G.md + 2 }}>{view === "home" ? "cocgo" : VIEW_TITLE[view]}</div>
             <div style={{ fontSize: 12, opacity: 0.85 }}>{summary?.full_name ?? ""}</div>
           </div>
         </div>
-        <button onClick={() => void load()} aria-label="تحديث" style={{ padding: G.xs }}><RefreshCw size={22} className={loading ? "animate-spin" : ""} /></button>
+        <div className="flex items-center" style={{ gap: G.sm }}>
+          <button onClick={() => void load()} aria-label="تحديث" style={{ padding: G.xs }}><RefreshCw size={22} className={loading ? "animate-spin" : ""} /></button>
+          <button onClick={() => open("me")} aria-label="حسابي" className="rounded-full font-extrabold"
+            style={{ width: G.xl - 4, height: G.xl - 4, background: view === "me" ? C.orange : "#fff", color: view === "me" ? "#fff" : C.purple, fontSize: G.md }}>
+            {initial}
+          </button>
+        </div>
       </header>
 
-      {tab === "orders" && (
-        <section style={{ padding: G.md }}>
-          {!loading && orders.length === 0 && <p className="text-center" style={{ marginTop: G.xl, color: "#6b5b78" }}>لا توجد طلبات مسندة إليك الآن</p>}
-          {orders.map((o) => <OrderCard key={o.assignment_id} o={o} options={options} onDone={load} />)}
-        </section>
-      )}
-      {tab === "cash" && <CashTab s={summary} onDone={load} />}
-      {tab === "me" && <MeTab s={summary} />}
+      {view === "home" && <HomeView s={summary} onOpen={open} />}
+      {view === "orders" && list(assigned, "لا توجد طلبات مسندة إليك الآن")}
+      {view === "road" && list(onRoad, "لا توجد طلبات في الطريق — ابدأ التوصيل من «طلباتي»")}
+      {view === "cash" && <CashDueView s={summary} rows={cashDue} onDone={load} />}
+      {view === "routes" && <RoutesView onChanged={load} />}
+      {view === "me" && <MeTab s={summary} />}
 
-      <nav className="fixed bottom-0 inset-x-0 bg-white grid grid-cols-3 border-t" style={{ minHeight: G.xxl, borderColor: "#eee5f2" }}>
+      <nav className="fixed bottom-0 inset-x-0 bg-white grid grid-cols-5 border-t" style={{ minHeight: G.xxl, borderColor: "#eee5f2", paddingInlineEnd: G.md }}>
         {tabs.map(({ k, label, icon: Icon, badge }) => (
-          <button key={k} onClick={() => setTab(k)} className="flex flex-col items-center justify-center font-semibold relative"
-            style={{ color: tab === k ? C.magenta : "#8a7a96", fontSize: 13 }}>
-            <Icon size={G.lg - 2} />
+          <button key={k} onClick={() => open(k)} className="flex flex-col items-center justify-center font-semibold relative"
+            aria-current={view === k ? "page" : undefined}
+            style={{ color: view === k ? C.magenta : "#8a7a96", fontSize: 12 }}>
+            <Icon size={G.lg - 4} />
             {label}
-            {!!badge && <span className="absolute rounded-full text-white" dir="ltr" style={{ top: G.xs, insetInlineEnd: "28%", background: C.orange, fontSize: 11, padding: "0 6px" }}>{badge}</span>}
+            {!!badge && <span className="absolute rounded-full text-white" dir="ltr" style={{ top: G.xs, insetInlineEnd: "18%", background: C.orange, fontSize: 11, padding: "0 6px" }}>{badge}</span>}
           </button>
         ))}
       </nav>

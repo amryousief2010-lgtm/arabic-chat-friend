@@ -42,7 +42,7 @@ export interface CocgoOrder {
   fee_decision_note: string | null;
   courier_diff: number;
   suggested_fee: number | null;
-  suggested_source: "cocgo" | "legacy" | "none" | null;
+  suggested_source: "approved" | "cocgo" | "legacy" | "none" | null;
   auto_assigned: boolean;
   /** full details of the courier's own orders (t713u) */
   order_date: string;
@@ -67,6 +67,13 @@ export interface CocgoOrder {
   return_status: "pending_sales" | "confirmed" | "rejected" | null;
   return_note: string | null;
   return_decision_note: string | null;
+  /** cocgo v2: area identity + cash-due fields (scope 'cash_due') */
+  area_key: string | null;
+  area_governorate: string | null;
+  handover_id: string | null;
+  handover_status: "pending" | "confirmed" | "rejected" | null;
+  shipping_kept: number;
+  net_due: number;
 }
 export type CocgoFeeStatus =
   | "not_required" | "pending_courier" | "confirmed" | "proposed" | "accepted" | "rejected"
@@ -112,6 +119,36 @@ export interface CocgoSummary {
   company_fee_accrued: number;
   eligible_kg_accrued: number;
   pending_handover: null | { id: string; declared_amount: number; expected_cash: number; declared_at: string };
+  /** cocgo v2 stage counts (same filters as the lists) */
+  assigned_count: number;
+  on_road_count: number;
+  postponed_count: number;
+  return_pending_count: number;
+  cash_due_count: number;
+  cash_due_unhanded_count: number;
+  cash_due_pending_count: number;
+  cash_due_net: number;
+  cash_due_unhanded_net: number;
+  route_governorates: number;
+  route_areas: number;
+  area_price_pending: number;
+}
+
+/** «خط السير» row: one area of one governorate. */
+export interface CocgoRouteRow {
+  governorate: string; area_key: string; area: string; is_aliased: boolean;
+  open_assigned: number; open_on_road: number; open_total: number; delivered_total: number;
+  current_price: number | null; current_source: "cocgo" | "legacy" | "none" | null; current_observations: number | null;
+  approved_price: number | null; approved_at: string | null;
+  pending_id: string | null; pending_price: number | null; pending_note: string | null; pending_at: string | null;
+  last_decision: "approved" | "rejected" | null; last_decision_note: string | null; last_decision_at: string | null;
+  last_updated: string | null; price_status: "approved" | "pending" | "none";
+}
+
+export interface CocgoAreaPriceQueueRow {
+  proposal_id: string; courier_name: string; area_key: string; area: string; governorate: string;
+  current_price: number | null; approved_price: number | null; proposed_price: number; note: string;
+  created_at: string; updated_at: string; open_orders: number;
 }
 
 async function call<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
@@ -122,7 +159,7 @@ async function call<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
 
 export const cocgoApi = {
   summary: () => call<CocgoSummary>("cocgo_my_summary"),
-  orders: (scope: "active" | "history" = "active") => call<CocgoOrder[]>("cocgo_my_orders", { p_scope: scope }),
+  orders: (scope: "active" | "history" | "cash_due" = "active") => call<CocgoOrder[]>("cocgo_my_orders", { p_scope: scope }),
   revealPhone: (id: string) => call<string | null>("cocgo_reveal_phone", { p_assignment_id: id }),
   start: (id: string) => call("cocgo_start_delivery", { p_assignment_id: id }),
   delivered: (id: string, amount: number, method: string, note: string | null) =>
@@ -158,6 +195,12 @@ export const cocgoApi = {
     call("cocgo_confirm_handover", { p_handover_id: id, p_received_amount: received, p_note: note, p_post_treasury: postTreasury }),
   rejectHandover: (id: string, reason: string) => call("cocgo_reject_handover", { p_handover_id: id, p_reason: reason }),
   feeBadges: (orderIds: string[]) => call<CocgoFeeBadge[]>("cocgo_order_fee_badges", { p_order_ids: orderIds }),
+  routes: () => call<CocgoRouteRow[]>("cocgo_my_routes"),
+  proposeAreaPrice: (areaKey: string, price: number, note: string) =>
+    call<{ ok: boolean; proposal_id: string; updated: boolean }>("cocgo_propose_area_price", { p_area_key: areaKey, p_price: price, p_note: note }),
+  areaPriceQueue: () => call<CocgoAreaPriceQueueRow[]>("cocgo_area_price_queue"),
+  decideAreaPrice: (id: string, decision: "approve" | "reject", note: string | null) =>
+    call<{ ok: boolean; decision: string }>("cocgo_decide_area_price", { p_proposal_id: id, p_decision: decision, p_note: note }),
   declareHandover: (amount: number, note: string | null) =>
     call<{ ok: boolean; handover_id: string; expected_cash: number; orders: number }>("cocgo_declare_handover", {
       p_declared_amount: amount, p_note: note,
