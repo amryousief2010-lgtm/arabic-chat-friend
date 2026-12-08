@@ -4,6 +4,7 @@ import { Wallet, Clock, CheckCircle2 } from "lucide-react";
 import { cocgoApi, type CocgoOrder, type CocgoSummary } from "@/lib/cocgo/api";
 import { COCGO_COLORS as C, GOLDEN as G, formatEGP, rpcErrorMessage, toLatinDigits } from "@/lib/cocgo/format";
 import { Btn, Field, inputCls, inputStyle, fmtDateTime } from "./ui";
+import { prepaidSummary } from "@/lib/cocgo/prepaid";
 
 const METHOD_LABEL: Record<string, string> = {
   cash: "كاش", vodafone_cash: "فودافون كاش (للشركة)", instapay: "إنستاباي (للشركة)", prepaid: "مدفوع مسبقاً", none: "بدون تحصيل",
@@ -11,6 +12,7 @@ const METHOD_LABEL: Record<string, string> = {
 
 function DueRow({ o }: { o: CocgoOrder }) {
   const cash = o.payment_method === "cash";
+  const pp = prepaidSummary(o);
   return (
     <div className="bg-white rounded-xl" style={{ padding: G.sm + 2, marginBottom: G.sm, borderInlineStart: `4px solid ${o.handover_id ? C.orange : C.magenta}` }}>
       <div className="flex items-center justify-between">
@@ -19,6 +21,11 @@ function DueRow({ o }: { o: CocgoOrder }) {
       </div>
       <div className="font-bold" style={{ fontSize: G.md, color: C.purple }}>{o.customer_name || "عميل"}</div>
       {(o.area || o.area_governorate) && <div style={{ fontSize: 13, color: "#4b3d57" }}>{[o.area, o.area_governorate].filter(Boolean).join(" — ")}</div>}
+      {pp.hasPrepaid && (
+        <div data-testid="due-prepaid" style={{ fontSize: 12, color: C.orange, marginTop: 2 }}>
+          مدفوع مقدماً للشركة {formatEGP(pp.prepaid)} من إجمالي {formatEGP(pp.total)} — مش ضمن المستحق عليك
+        </div>
+      )}
       <div className="grid grid-cols-3 gap-1 text-center" style={{ marginTop: G.xs, fontSize: 12 }}>
         <div className="rounded-lg" style={{ background: "#F7F2FA", padding: G.xs }}>
           <div style={{ color: "#6b5b78" }}>المحصَّل</div>
