@@ -28,7 +28,10 @@ function AreaRow({ r, onDone }: { r: CocgoRouteRow; onDone: () => void }) {
   const [price, setPrice] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const chip = STATUS_CHIP[r.price_status];
+  // «لا يوجد سعر» فقط لو مفيش سعر خالص؛ لو فيه سعر حالي من الطلبات ومش معتمد → «غير معتمد»
+  const chip = r.price_status === "none" && r.current_price != null
+    ? { ...STATUS_CHIP.none, label: "غير معتمد" }
+    : STATUS_CHIP[r.price_status];
   const submit = async () => {
     setBusy(true);
     try {
