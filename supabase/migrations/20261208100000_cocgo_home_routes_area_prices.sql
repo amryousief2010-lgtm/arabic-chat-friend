@@ -271,9 +271,9 @@ BEGIN
   SELECT full_name INTO v_name FROM public.cocgo_couriers WHERE id = v_c;
   PERFORM public._cocgo_notify_roles(public._cocgo_return_decider_roles(),
     '🛵 اقتراح سعر منطقة من المندوب الخاص',
-    'المندوب ' || coalesce(v_name,'') || ' اقترح ' || p_price || ' ج.م لمنطقة ' || v_row.area
+    'المندوب ' || coalesce(v_name,'') || ' اقترح ' || trim_scale(p_price) || ' ج.م لمنطقة ' || v_row.area
       || coalesce(' (' || nullif(v_row.governorate,'غير محدد') || ')', '')
-      || coalesce(' — السعر الحالي ' || v_row.current_price || ' ج.م', '') || ' — ' || btrim(p_note)
+      || coalesce(' — السعر الحالي ' || trim_scale(v_row.current_price) || ' ج.م', '') || ' — ' || btrim(p_note)
       || '. القرار من: الطلبات ← أسعار مناطق المندوب الخاص',
     'cocgo_area_price_proposal', NULL);
   RETURN jsonb_build_object('ok', true, 'proposal_id', v_id, 'updated', v_updated);
@@ -328,14 +328,14 @@ BEGIN
     UPDATE public.cocgo_area_price_proposals SET status = 'approved', decided_by = auth.uid(), decided_at = now(),
            decision_note = nullif(btrim(p_note),''), updated_at = now() WHERE id = v.id;
     INSERT INTO public.notifications(title, description, type, target_user_id)
-    VALUES ('✅ تم اعتماد سعر المنطقة', v.area || ': ' || v.proposed_price || ' ج.م' || coalesce(' — ' || nullif(btrim(p_note),''), ''),
+    VALUES ('✅ تم اعتماد سعر المنطقة', v.area || ': ' || trim_scale(v.proposed_price) || ' ج.م' || coalesce(' — ' || nullif(btrim(p_note),''), ''),
             'cocgo_area_price_decision', v_cuser);
   ELSE
     IF nullif(btrim(p_note),'') IS NULL THEN RAISE EXCEPTION 'اكتب سبب الرفض'; END IF;
     UPDATE public.cocgo_area_price_proposals SET status = 'rejected', decided_by = auth.uid(), decided_at = now(),
            decision_note = btrim(p_note), updated_at = now() WHERE id = v.id;
     INSERT INTO public.notifications(title, description, type, target_user_id)
-    VALUES ('↩️ تم رفض سعر المنطقة', v.area || ': ' || v.proposed_price || ' ج.م — السبب: ' || btrim(p_note),
+    VALUES ('↩️ تم رفض سعر المنطقة', v.area || ': ' || trim_scale(v.proposed_price) || ' ج.م — السبب: ' || btrim(p_note),
             'cocgo_area_price_decision', v_cuser);
   END IF;
   PERFORM public._cocgo_log(NULL, NULL, v.courier_id, 'area_price_' || p_decision || 'd',
