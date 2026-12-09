@@ -7,6 +7,16 @@ export type SyncMode = "quick" | "full";
 export const OVERLAP_HOURS = 48;
 /** Default lookback (days) for a full review when the user gives none. */
 export const DEFAULT_FULL_DAYS = 30;
+/**
+ * First-ever scheduled (quick) run, when there is no stored successful sync yet.
+ * Starting from a 30-day window never completes: 30 days of shipments is more
+ * than the page budget, so pagination stays incomplete, the state row is never
+ * written, and every run repeats the same 30-day attempt forever (live since
+ * 14 Sep). A 7-day bootstrap fits inside the page budget; once it completes the
+ * normal 48h-overlap quick window takes over. A manual full review still uses
+ * the period the user chose (default 30 days).
+ */
+export const BOOTSTRAP_DAYS = 7;
 /** Automatic full review cadence, in days. */
 export const FULL_REVIEW_INTERVAL_DAYS = 7;
 
@@ -23,7 +33,8 @@ export interface SyncWindow {
 /**
  * Resolve the period to review.
  * - quick: last successful sync minus the 48h overlap → cycle start.
- * - full (or first run / no stored timestamp): requested number of days → cycle start.
+ * - quick without a stored timestamp (first run): BOOTSTRAP_DAYS → cycle start.
+ * - full: requested number of days (default 30) → cycle start.
  */
 export function resolveWindow(opts: {
   mode: SyncMode;
@@ -33,7 +44,10 @@ export function resolveWindow(opts: {
 }): SyncWindow {
   const to = opts.cycleStart;
   const toMs = new Date(to).getTime();
-  const fullDays = Math.min(180, Math.max(1, opts.fullDays || DEFAULT_FULL_DAYS));
+  const fullDays = Math.min(
+    180,
+    Math.max(1, opts.fullDays || (opts.mode === "quick" ? BOOTSTRAP_DAYS : DEFAULT_FULL_DAYS)),
+  );
 
   if (opts.mode === "quick" && opts.lastSuccessAt) {
     const from = new Date(

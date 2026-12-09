@@ -26,6 +26,11 @@ verify_jwt = true
 [functions.sync-zodex-shipments]
 verify_jwt = false
 
+# Hourly unattended collection marking. Gateway JWT check is off so pg_cron can POST without a
+# service_role JWT. Auth is enforced inside the function: cron secret / service role / ops role.
+[functions.sync-zodex-collections]
+verify_jwt = false
+
 [functions.ai-assistant-chat]
 verify_jwt = true
 
