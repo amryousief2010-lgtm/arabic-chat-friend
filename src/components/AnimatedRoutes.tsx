@@ -63,7 +63,6 @@ const Products = lazy(() => import("@/pages/Products"));
 const CostsAndMargins = lazy(() => import("@/pages/CostsAndMargins"));
 
 const OrderStatusAudit = lazy(() => import("@/pages/OrderStatusAudit"));
-const ModeratorEditsLog = lazy(() => import("@/pages/ModeratorEditsLog"));
 const SendMessage = lazy(() => import("@/pages/SendMessage"));
 const FinancialReports = lazy(() => import("@/pages/FinancialReports"));
 const DepartmentMonthlyBudget = lazy(() => import("@/pages/modules/DepartmentMonthlyBudget"));
@@ -908,11 +907,6 @@ const AnimatedRoutes = () => {
             </ProtectedRoute>
           } />
 
-          <Route path="/moderator-edits" element={
-            <ProtectedRoute allowedRoles={['general_manager', 'sales_manager']}>
-              <PageTransition><ModeratorEditsLog /></PageTransition>
-            </ProtectedRoute>
-          } />
           <Route path="/order-status-audit" element={
             <ProtectedRoute allowedRoles={['general_manager', 'executive_manager', 'sales_manager', 'accountant', 'financial_manager', 'marketing_sales_manager', 'marketing_sales_viewer']}>
               <PageTransition><OrderStatusAudit /></PageTransition>
