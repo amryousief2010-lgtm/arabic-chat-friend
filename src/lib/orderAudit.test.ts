@@ -48,4 +48,29 @@ describe("orderAudit", () => {
     expect(formatAuditValue("notes", null)).toBe("—");
     expect(formatAuditValue("is_gift", true)).toBe("نعم");
   });
+
+  it("renders added/removed items as readable lines (name: qty × price)", () => {
+    const add = auditRowToEntry({
+      ...base,
+      entity: "item",
+      action: "insert",
+      changes: {
+        product_name: { old: null, new: "نخاع" },
+        quantity: { old: null, new: 2 },
+        unit_price: { old: null, new: "150.5" },
+        total_price: { old: null, new: 301 },
+      },
+    });
+    expect(add.kind).toBe("item_add");
+    expect(add.lines).toEqual(["نخاع: 2 × 150.5 ج.م"]);
+    expect(add.changes).toEqual([]);
+    const del = auditRowToEntry({
+      ...base,
+      entity: "item",
+      action: "delete",
+      changes: { product_name: { old: "كبدة", new: null }, quantity: { old: 1, new: null }, unit_price: { old: 80, new: null } },
+    });
+    expect(del.kind).toBe("item_remove");
+    expect(del.lines).toEqual(["كبدة: 1 × 80 ج.م"]);
+  });
 });

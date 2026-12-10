@@ -52,6 +52,8 @@ export interface AuditEntry {
   orderNumber: string | null;
   changes: AuditChange[];
   note?: string | null;
+  /** أسطر مقروءة (مثلاً الأصناف عند الإنشاء): «الصنف: الكمية × السعر» */
+  lines?: string[];
 }
 
 export const ORDER_FIELD_LABELS: Record<string, string> = {
@@ -204,6 +206,14 @@ export const formatAuditValue = (field: string, value: unknown): string => {
   }
 };
 
+/** «اسم الصنف: الكمية × السعر ج.م» */
+export const formatItemLine = (name: string | undefined, qty: unknown, price: unknown): string => {
+  const n = name?.trim() || "صنف";
+  const q = qty === undefined || qty === null ? "—" : formatAuditValue("quantity", qty);
+  const p = price === undefined || price === null ? "—" : formatAuditValue("unit_price", price);
+  return n + ": " + q + " × " + p + " ج.م";
+};
+
 const isChangePair = (v: unknown): v is { old: unknown; new: unknown } =>
   !!v && typeof v === "object" && ("old" in (v as object) || "new" in (v as object));
 
@@ -242,6 +252,16 @@ export const auditRowToEntry = (row: OrderAuditLogRow): AuditEntry => {
     title = (kind === "item_add" ? "إضافة صنف" : kind === "item_remove" ? "حذف صنف" : "تعديل صنف") + p;
   }
 
+  let lines: string[] | undefined;
+  if (row.entity === "item" && row.action !== "update") {
+    const pick = (f: string) => {
+      const v = raw[f];
+      return isChangePair(v) ? (row.action === "insert" ? v.new : v.old) : undefined;
+    };
+    lines = [formatItemLine(productName, pick("quantity"), pick("unit_price"))];
+    changes.length = 0;
+  }
+
   return {
     key: "log-" + row.id,
     at: row.at,
@@ -252,5 +272,6 @@ export const auditRowToEntry = (row: OrderAuditLogRow): AuditEntry => {
     orderId: row.order_id,
     orderNumber: row.order_number,
     changes,
+    lines,
   };
 };

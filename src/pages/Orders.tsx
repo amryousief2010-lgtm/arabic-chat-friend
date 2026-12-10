@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/select";
 import { ShoppingCart, Eye, Truck, CheckCircle, XCircle, Plus, Trash2, Pencil, ChevronDown, ChevronUp, PackageOpen, PackagePlus, FileDown, FileText, KeyRound, MapPin, Printer, AlertCircle, AlertTriangle, Wallet, Zap, UserCog, Search } from "lucide-react";
 import { printOrderInvoice } from "@/lib/printUtils";
+import { OrderHistoryChevron, OrderHistoryPanel } from "@/components/orders/OrderHistoryInline";
 import { cairoYearStartUTC, cairoTodayStartUTC, toCairoDateString } from "@/lib/cairoDate";
 import {
   ALL_YEARS_VALUE,
@@ -355,7 +356,16 @@ function isCairoOrGiza(governorate?: string | null): boolean {
 }
 
 const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
- const { user, profile, isShippingCompany, isAccountant, isSalesModerator, isPrivateDeliveryRep, isWarehouseSupervisor, isGeneralManager, isExecutiveManager, roles, canUpdateOrderStatusForOrder, canDeleteOrders, canEditOrderItems, canManageOrders } = useAuth();
+ const { user, profile, isShippingCompany, isAccountant, isSalesModerator, isPrivateDeliveryRep, isWarehouseSupervisor, isGeneralManager, isSalesManager, isExecutiveManager, roles, canUpdateOrderStatusForOrder, canDeleteOrders, canEditOrderItems, canManageOrders } = useAuth();
+  // سجل الطلب داخل الكارت: المدير العام ومديرة المبيعات فقط (نفس سياسة RLS على order_audit_log)
+  const canViewOrderHistory = isGeneralManager || isSalesManager;
+  const [historyOpenIds, setHistoryOpenIds] = useState<Set<string>>(() => new Set());
+  const toggleHistory = (id: string) =>
+    setHistoryOpenIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
   const isSocialMediaManager = roles?.includes('social_media_manager') ?? false;
    const canExportExcel = isGeneralManager || isExecutiveManager || roles.includes('marketing_sales_manager');
    // صلاحية إضافة/تعديل رقم بوليصة زودكس يدويًا على الأوردر (م/آلاء + الإدارة العليا + مدير المبيعات)
@@ -2987,6 +2997,9 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                         >
                           {order.order_number}
                         </button>
+                        {canViewOrderHistory && (
+                          <OrderHistoryChevron open={historyOpenIds.has(order.id)} onToggle={() => toggleHistory(order.id)} />
+                        )}
                         {order.shipping_bill_no && (
                           <span
                             className="font-mono text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 border border-orange-300 truncate"
@@ -3454,6 +3467,14 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                         </>
                       );
                     })()}
+                    {canViewOrderHistory && historyOpenIds.has(order.id) && (
+                      <OrderHistoryPanel
+                        orderId={order.id}
+                        orderNumber={order.order_number}
+                        createdAt={order.created_at}
+                        createdByName={order.moderator_name || null}
+                      />
+                    )}
                   </div>
                 );
               })
