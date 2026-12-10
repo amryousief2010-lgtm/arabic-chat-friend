@@ -33,6 +33,7 @@ import {
   Pencil,
   Printer,
   Wallet,
+  History,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { printOrderInvoice } from "@/lib/printUtils";
@@ -43,6 +44,7 @@ import EditOrderItemsDialog from "@/components/orders/EditOrderItemsDialog";
 import SwapOfferDialog from "@/components/orders/SwapOfferDialog";
 import OrderDepositDialog from "@/components/orders/OrderDepositDialog";
 import { canRecordDeposit, depositEditable } from "@/lib/orders/deposit";
+import OrderHistoryDrawer from "@/components/orders/OrderHistoryDrawer";
 
 type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
 type PaymentStatus = 'pending' | 'paid' | 'failed';
@@ -100,6 +102,7 @@ interface Order {
   created_at: string;
   created_by: string | null;
   created_by_name: string | null;
+  moderator: string | null;
   source_warehouse_name: string | null;
   source: string | null;
   items: OrderItem[];
@@ -170,6 +173,9 @@ const OrderDetails = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user, role, canUpdateOrderStatusForOrder, canUpdatePaymentStatus, isGeneralManager, isExecutiveManager, isSalesManager, isShippingCompany, isSalesModerator, canManageStock, isAccountant, isWarehouseSupervisor } = useAuth();
+  const [historyOpen, setHistoryOpen] = useState(false);
+  // سجل الطلب: المدير العام ومديرة المبيعات فقط (نفس سياسة RLS على order_audit_log)
+  const canViewOrderHistory = isGeneralManager || isSalesManager;
   const [depositOpen, setDepositOpen] = useState(false);
   const isMarketingSalesManager = role === 'marketing_sales_manager';
   const [order, setOrder] = useState<Order | null>(null);
@@ -313,6 +319,7 @@ const OrderDetails = () => {
         created_at: orderData.created_at,
         created_by: orderData.created_by,
         created_by_name: createdByName,
+        moderator: (orderData as any).moderator ?? null,
         source_warehouse_name: sourceWarehouseName,
         source: (orderData as any).source ?? null,
         collection_method: (orderData as any).collection_method ?? null,
@@ -439,6 +446,18 @@ const OrderDetails = () => {
             />
           </div>
           <div className="flex items-center gap-2">
+            {canViewOrderHistory && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1"
+                style={{ borderColor: '#A4288A', color: '#A4288A' }}
+                onClick={() => setHistoryOpen(true)}
+              >
+                <History className="w-4 h-4" />
+                سجل الطلب
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -917,6 +936,18 @@ const OrderDetails = () => {
           </div>
         </div>
       </div>
+
+      {order && canViewOrderHistory && (
+        <OrderHistoryDrawer
+          open={historyOpen}
+          onOpenChange={setHistoryOpen}
+          orderId={order.id}
+          orderNumber={order.order_number}
+          createdAt={order.created_at}
+          createdByName={order.created_by_name}
+          moderator={order.moderator}
+        />
+      )}
 
       {order && (
         <EditOrderItemsDialog
