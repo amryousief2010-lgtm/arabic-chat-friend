@@ -100,6 +100,8 @@ export const ORDER_FIELD_LABELS: Record<string, string> = {
   other_amount: "مبالغ أخرى",
   transfer_reference: "مرجع التحويل",
   shipping_bill_no: "رقم البوليصة",
+  zodex_sector_id: "قطاع زودكس",
+  zodex_sector_confirmed: "تأكيد قطاع زودكس",
   zodex_return_amount: "مبلغ مرتجع زودكس",
   deposit_amount: "العربون",
   shipping_bill_source: "مصدر البوليصة",
@@ -222,6 +224,9 @@ const fieldLabel = (entity: "order" | "item", field: string) =>
 
 export const SYSTEM_ACTOR_NAME = "النظام";
 
+/** حقول فنية بتتسجّل مع تأكيد قطاع زودكس ومالهاش لازمة في السجل المعروض. */
+const HIDDEN_AUDIT_FIELDS = new Set(["zodex_sector_basis", "zodex_sector_confirmed_by", "zodex_sector_confirmed_at"]);
+
 /** تحويل صف من order_audit_log إلى عنصر في الـ timeline. */
 export const auditRowToEntry = (row: OrderAuditLogRow): AuditEntry => {
   const raw = (row.changes ?? {}) as Record<string, unknown>;
@@ -231,7 +236,7 @@ export const auditRowToEntry = (row: OrderAuditLogRow): AuditEntry => {
 
   const changes: AuditChange[] = [];
   for (const [field, v] of Object.entries(raw)) {
-    if (field.startsWith("_") || !isChangePair(v)) continue;
+    if (field.startsWith("_") || !isChangePair(v) || HIDDEN_AUDIT_FIELDS.has(field)) continue;
     if (row.entity === "item" && row.action !== "update" && field === "product_id") continue;
     changes.push({
       field,
