@@ -90,3 +90,7 @@ verify_jwt = false
 # شاشة «منتجات الموقع»: JWT مطلوب + website_inbox_can_manage(). الكتابة على الموقع بمفاتيح WOO_CONSUMER_KEY / WOO_CONSUMER_SECRET فقط.
 [functions.woo-catalog-sync]
 verify_jwt = true
+
+# Zodex API shadow sync (read-only). Auth is enforced inside the function: x-zodex-cron-secret only.
+[functions.sync-zodex-api-status]
+verify_jwt = false
