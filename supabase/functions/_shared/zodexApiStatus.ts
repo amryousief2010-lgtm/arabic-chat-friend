@@ -14,6 +14,11 @@ export function assertReadAction(action: string): asserts action is ReadAction {
 export const MAX_WAYBILLS_PER_CALL = 50;
 export const MAX_CALLS_PER_MINUTE = 10;
 
+/** Zodex answers HTTP 401 {"error":"Limit exceeded"} when calls come too fast. Not an auth failure: stop the run, retry next tick. */
+export class ZodexRateLimitError extends Error {
+  constructor(message = "Zodex API rate limit (Limit exceeded)") { super(message); this.name = "ZodexRateLimitError"; }
+}
+
 export class ZodexAuthError extends Error {
   constructor(message = "Zodex API authentication failed (401)") { super(message); this.name = "ZodexAuthError"; }
 }
@@ -152,6 +157,7 @@ export async function zodexCall(
         body: JSON.stringify({ user: creds.user, password: creds.password, ...extra }),
       });
       const text = await res.text();
+      if (/limit exceeded/i.test(text)) throw new ZodexRateLimitError();
       if (res.status === 401 || /^\s*"?User Not Found"?\s*$/i.test(text)) throw new ZodexAuthError();
       if (res.status >= 500) throw new Error("Zodex HTTP " + res.status);
       if (!res.ok) throw new Error("Zodex HTTP " + res.status);
@@ -159,7 +165,7 @@ export async function zodexCall(
       try { parsed = JSON.parse(text); } catch { throw new Error("Zodex returned non-JSON (" + text.length + " bytes)"); }
       return unwrapResponse(parsed);
     } catch (e) {
-      if (e instanceof ZodexAuthError) throw e;
+      if (e instanceof ZodexAuthError || e instanceof ZodexRateLimitError) throw e;
       lastErr = e;
       if (attempt < 2) await sleep(attempt === 0 ? 3000 : 9000);
     }
