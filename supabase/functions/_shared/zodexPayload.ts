@@ -1,0 +1,214 @@
+// Pure helpers for the addBulkShipments DRY-RUN payload builder (phase 2). NO network, NO Deno globals, NO Zodex call.
+// Field list comes from the official Zodex portal API docs (copied 2026-12-11, /workspace/capital/zodex-api/zodex_portal_api_docs.md):
+//   POST https://zodex-eg.com/api/shipment.php?action=addBulkShipments, max 1000 shipments per request, ONE request for the whole batch,
+//   body {user, password, shipments:[{sector_id*, keyword, product_name, product_desc, phone_1*, phone_2, service_type, price*, weight,
+//   address*, notes, client_name*, order_id, email, client_id, quantity}]}  (* required). "user"/"password" must NOT be inside a shipment.
+//   Response {"response":[{waybill, id, qr_code, order_id, sector_store_name}]} — order_id is echoed, so waybills map back to orders.
+// The docs list NO cancel/update action and NO error codes for this endpoint.
+
+export const ADD_BULK_ACTION = "addBulkShipments";
+export const MAX_SHIPMENTS_PER_REQUEST = 1000;
+/** Zodex service_type: 1 = تسليم و تحصيل (deliver + collect COD). 2 (exchange) and 3 (return parcel) are never produced here. */
+export const SERVICE_DELIVER_AND_COLLECT = 1;
+/** Orders in these statuses are never shippable. */
+export const FINAL_STATUSES = ["delivered", "cancelled", "returned", "draft"] as const;
+
+export type ErrorCode =
+  | "ORDER_NOT_FOUND" | "NOT_ZODEX_CARRIER" | "PICKUP_EXCLUDED" | "STATUS_NOT_SHIPPABLE" | "HAS_WAYBILL"
+  | "SECTOR_MISSING" | "SECTOR_UNCONFIRMED" | "SECTOR_UNKNOWN"
+  | "PHONE_INVALID" | "NAME_MISSING" | "ADDRESS_MISSING"
+  | "COD_INVALID" | "COD_MISMATCH" | "PREPAID_PRESENT" | "WEIGHT_MISSING";
+export type WarningCode = "WEIGHT_PARTIAL" | "PHONE2_DROPPED" | "SECTOR_BASIS_CHANGED" | "DUPLICATE_IN_BATCH" | "NOTES_TRUNCATED";
+
+export const MESSAGES_AR: Record<ErrorCode | WarningCode, string> = {
+  ORDER_NOT_FOUND: "الطلب غير موجود أو مش مسموح لك تشوفه",
+  NOT_ZODEX_CARRIER: "الطلب مش على زودكس (شركة شحن أو مندوب خاص)",
+  PICKUP_EXCLUDED: "طلبات الاستلام من المخزن مستبعدة لحد ما م. عمرو يقرر",
+  STATUS_NOT_SHIPPABLE: "حالة الطلب لا تسمح بالإرسال",
+  HAS_WAYBILL: "الطلب عليه بوليصة بالفعل",
+  SECTOR_MISSING: "قطاع زودكس غير محدد",
+  SECTOR_UNCONFIRMED: "قطاع زودكس لم يتم تأكيده من المودريتور",
+  SECTOR_UNKNOWN: "القطاع غير موجود في قائمة زودكس أو غير نشط",
+  PHONE_INVALID: "رقم الموبايل غير صحيح (لازم 11 رقم يبدأ بـ 010/011/012/015)",
+  NAME_MISSING: "اسم العميل ناقص",
+  ADDRESS_MISSING: "العنوان ناقص",
+  COD_INVALID: "مبلغ التحصيل لازم يكون رقم صحيح أكبر من صفر",
+  COD_MISMATCH: "إجمالي الطلب مش مطابق لحساب الأصناف والشحن (راجع الطلب)",
+  PREPAID_PRESENT: "فيه مبلغ مدفوع مقدماً (عربون/تحويل)، التحصيل مش هيساوي الإجمالي",
+  WEIGHT_MISSING: "الوزن غير محسوب (الأصناف بدون وزن معروف)",
+  WEIGHT_PARTIAL: "بعض الأصناف وزنها مجهول، الوزن المرسل جزئي",
+  PHONE2_DROPPED: "الموبايل التاني غير صالح وتم تجاهله",
+  SECTOR_BASIS_CHANGED: "المدينة اتغيرت بعد تأكيد القطاع، راجع القطاع",
+  DUPLICATE_IN_BATCH: "فيه طلب تاني في نفس الدفعة بنفس الموبايل والمبلغ",
+  NOTES_TRUNCATED: "الملاحظات اتقصّت",
+};
+
+export interface OrderItemSnap { quantity: number; unit: string | null; pack_weight_kg: number | null; product_name: string | null }
+export interface OrderSnap {
+  id: string; order_number: string; status: string | null;
+  shipping_company: string | null; fulfillment_type: string | null; shipping_bill_no: string | null;
+  subtotal: number | null; discount: number | null; delivery_fee: number | null; extra_charge: number | null; total: number | null;
+  deposit_amount: number | null; vodafone_cash_amount: number | null; instapay_amount: number | null; bank_transfer_amount: number | null; other_amount: number | null;
+  notes: string | null; delivery_address: string | null;
+  customer_name: string | null; customer_phone: string | null; customer_phone2: string | null; customer_address: string | null;
+  customer_governorate: string | null; customer_city: string | null;
+  zodex_sector_id: number | null; zodex_sector_confirmed: boolean; zodex_sector_basis: string | null;
+  items: OrderItemSnap[];
+}
+export interface SectorSnap { sector_id: number; is_active: boolean }
+
+export interface ZodexShipment {
+  sector_id: string; product_name: string; product_desc: string; phone_1: string; phone_2?: string;
+  service_type: number; price: number; weight: string; address: string; notes?: string; client_name: string; order_id: string;
+}
+export interface OrderResult { order_id: string; order_number: string; ok: boolean; errors: { code: ErrorCode; message: string }[]; warnings: { code: WarningCode; message: string }[]; shipment?: ZodexShipment; cod?: number; weight_kg?: number | null }
+
+const num = (v: unknown): number => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+
+/** Same normalisation as SQL zodex_norm(). Keep in sync with the migration. */
+export function normalizeArabic(t: string | null | undefined): string {
+  return String(t ?? "").toLowerCase()
+    .replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/ؤ/g, "و").replace(/ئ/g, "ي")
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/[\u064B-\u0652\u0640]/g, "")
+    .replace(/[-_/\\.,;:()،؛"'!?؟]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** Egyptian mobile: 11 digits 01[0125]xxxxxxxx. Accepts +20 / 0020 / spaces / Arabic digits. Returns null when invalid. */
+export function normalizeEgyptMobile(raw: string | null | undefined): string | null {
+  let d = String(raw ?? "").replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c))).replace(/\D/g, "");
+  if (d.startsWith("0020")) d = d.slice(4); else if (d.startsWith("20") && d.length === 12) d = d.slice(2);
+  if (d.length === 10 && d.startsWith("1")) d = "0" + d;
+  return /^01[0125]\d{8}$/.test(d) ? d : null;
+}
+
+export function maskPhone(p: string | null | undefined): string { const d = String(p ?? ""); return d.length >= 4 ? "*******" + d.slice(-3) : "***"; }
+
+/** Weight in kg. order_items.quantity is already KILOGRAMS for unit «كجم» products (price is per kg; verified quantity×unit_price = subtotal).
+ *  For other units we multiply by pack_weight_kg when it exists; otherwise the line is unknown (never guessed). */
+export function computeWeightKg(items: OrderItemSnap[]): { kg: number; unknownLines: number; knownLines: number } {
+  let kg = 0, unknown = 0, known = 0;
+  for (const it of items) {
+    const q = num(it.quantity);
+    if (it.unit === "كجم") { kg += q; known++; }
+    else if (it.pack_weight_kg != null && num(it.pack_weight_kg) > 0) { kg += q * num(it.pack_weight_kg); known++; }
+    else unknown++;
+  }
+  return { kg: Math.round(kg * 1000) / 1000, unknownLines: unknown, knownLines: known };
+}
+
+export function formatWeight(kg: number): string {
+  const s = String(Math.round(kg * 1000) / 1000);
+  return (s + " kg").slice(0, 20);
+}
+
+function productNames(items: OrderItemSnap[]): string {
+  const names: string[] = [];
+  for (const it of items) { const n = String(it.product_name ?? "").trim(); if (n && !names.includes(n)) names.push(n); }
+  return names.join("، ").slice(0, 250);
+}
+function productDesc(items: OrderItemSnap[]): string {
+  return items.map((it) => {
+    const n = String(it.product_name ?? "").trim(); if (!n) return "";
+    const q = Math.round(num(it.quantity) * 1000) / 1000;
+    return n + " × " + q + (it.unit === "كجم" ? " كجم" : "");
+  }).filter(Boolean).join("، ");
+}
+
+/** Validate ONE order and build its shipment. The order is never modified; delivery_fee / offer prices are read only for the total check. */
+export function buildOrderShipment(o: OrderSnap, sectors: Map<number, SectorSnap>): OrderResult {
+  const errors: OrderResult["errors"] = [];
+  const warnings: OrderResult["warnings"] = [];
+  const E = (code: ErrorCode) => errors.push({ code, message: MESSAGES_AR[code] });
+  const W = (code: WarningCode) => warnings.push({ code, message: MESSAGES_AR[code] });
+
+  if (o.shipping_company != null && String(o.shipping_company).trim() !== "") E("NOT_ZODEX_CARRIER");
+  if (o.fulfillment_type === "pickup") E("PICKUP_EXCLUDED");
+  else if (o.fulfillment_type !== "delivery") E("PICKUP_EXCLUDED");
+  if (!o.status || (FINAL_STATUSES as readonly string[]).includes(o.status)) E("STATUS_NOT_SHIPPABLE");
+  if (o.shipping_bill_no && String(o.shipping_bill_no).trim() !== "") E("HAS_WAYBILL");
+
+  // sector: must be set, confirmed by a moderator and still active in the Zodex list
+  if (o.zodex_sector_id == null) E("SECTOR_MISSING");
+  else {
+    const s = sectors.get(Number(o.zodex_sector_id));
+    if (!s || !s.is_active) E("SECTOR_UNKNOWN");
+    else if (!o.zodex_sector_confirmed) E("SECTOR_UNCONFIRMED");
+    else if (o.zodex_sector_basis != null) {
+      const now = normalizeArabic(o.customer_governorate) + "|" + normalizeArabic(o.customer_city);
+      if (now !== o.zodex_sector_basis) W("SECTOR_BASIS_CHANGED");
+    }
+  }
+
+  const phone1 = normalizeEgyptMobile(o.customer_phone);
+  if (!phone1) E("PHONE_INVALID");
+  let phone2: string | undefined;
+  if (String(o.customer_phone2 ?? "").trim() !== "") {
+    const p2 = normalizeEgyptMobile(o.customer_phone2);
+    if (p2 && p2 !== phone1) phone2 = p2; else if (!p2) W("PHONE2_DROPPED");
+  }
+  const name = String(o.customer_name ?? "").trim();
+  if (!name) E("NAME_MISSING");
+  const address = String(o.delivery_address ?? "").trim() || String(o.customer_address ?? "").trim();
+  if (!address) E("ADDRESS_MISSING");
+
+  // COD must equal orders.total exactly; total must be a positive whole number (Zodex price is Int) and consistent with its parts.
+  const total = o.total == null ? NaN : Number(o.total);
+  if (!Number.isFinite(total) || total <= 0 || Math.round(total) !== total) E("COD_INVALID");
+  else {
+    const parts = num(o.subtotal) - num(o.discount) + num(o.delivery_fee) + num(o.extra_charge);
+    if (Math.abs(parts - total) > 0.5) E("COD_MISMATCH");
+  }
+  const prepaid = num(o.deposit_amount) + num(o.vodafone_cash_amount) + num(o.instapay_amount) + num(o.bank_transfer_amount) + num(o.other_amount);
+  if (prepaid > 0) E("PREPAID_PRESENT");
+
+  const w = computeWeightKg(o.items || []);
+  if (!(w.kg > 0)) E("WEIGHT_MISSING"); else if (w.unknownLines > 0) W("WEIGHT_PARTIAL");
+
+  const base: OrderResult = { order_id: o.id, order_number: o.order_number, ok: false, errors, warnings };
+  if (errors.length) return base;
+
+  let notes = String(o.notes ?? "").trim();
+  if (notes.length > 500) { notes = notes.slice(0, 500); W("NOTES_TRUNCATED"); }
+  const shipment: ZodexShipment = {
+    sector_id: String(o.zodex_sector_id),
+    product_name: productNames(o.items) || "منتجات لحوم",
+    product_desc: productDesc(o.items),
+    phone_1: phone1!,
+    ...(phone2 ? { phone_2: phone2 } : {}),
+    service_type: SERVICE_DELIVER_AND_COLLECT,
+    price: total,
+    weight: formatWeight(w.kg),
+    address,
+    ...(notes ? { notes } : {}),
+    client_name: name.slice(0, 250),
+    order_id: String(o.order_number).slice(0, 255),
+  };
+  return { ...base, ok: true, shipment, cod: total, weight_kg: w.kg };
+}
+
+export interface BuildResult {
+  dry_run: true;
+  action: typeof ADD_BULK_ACTION;
+  docs: "zodex_portal_api_docs 2026-12-11";
+  requested: number; ready: number; failed: number;
+  /** Body WITHOUT credentials. The future sender adds user/password server-side; this builder never has them. */
+  body: { shipments: ZodexShipment[] };
+  results: OrderResult[];
+}
+
+export function buildBulkPayload(orders: OrderSnap[], missingIds: string[], sectors: Map<number, SectorSnap>): BuildResult {
+  if (orders.length + missingIds.length > MAX_SHIPMENTS_PER_REQUEST) throw new Error("TOO_MANY_ORDERS: max " + MAX_SHIPMENTS_PER_REQUEST);
+  const results: OrderResult[] = orders.map((o) => buildOrderShipment(o, sectors));
+  for (const id of missingIds) results.push({ order_id: id, order_number: "", ok: false, warnings: [], errors: [{ code: "ORDER_NOT_FOUND", message: MESSAGES_AR.ORDER_NOT_FOUND }] });
+  // duplicates inside the batch (same phone + COD): warn on the later ones, never silently drop
+  const seen = new Map<string, string>();
+  for (const r of results) {
+    if (!r.ok || !r.shipment) continue;
+    const key = r.shipment.phone_1 + "|" + r.shipment.price;
+    if (seen.has(key)) r.warnings.push({ code: "DUPLICATE_IN_BATCH", message: MESSAGES_AR.DUPLICATE_IN_BATCH });
+    else seen.set(key, r.order_number);
+  }
+  const shipments = results.filter((r) => r.ok && r.shipment).map((r) => r.shipment!);
+  return { dry_run: true, action: ADD_BULK_ACTION, docs: "zodex_portal_api_docs 2026-12-11", requested: results.length, ready: shipments.length, failed: results.length - shipments.length, body: { shipments }, results };
+}

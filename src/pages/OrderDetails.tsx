@@ -45,6 +45,7 @@ import SwapOfferDialog from "@/components/orders/SwapOfferDialog";
 import OrderDepositDialog from "@/components/orders/OrderDepositDialog";
 import { canRecordDeposit, depositEditable } from "@/lib/orders/deposit";
 import OrderHistoryDrawer from "@/components/orders/OrderHistoryDrawer";
+import { ZodexSectorCard } from "@/components/orders/ZodexSectorCard";
 
 type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
 type PaymentStatus = 'pending' | 'paid' | 'failed';
@@ -811,6 +812,10 @@ const OrderDetails = () => {
                 )}
               </CardContent>
             </Card>
+
+            {(canEditCustomerInfo || isAccountant || isWarehouseSupervisor) && (
+              <ZodexSectorCard orderId={order.id} canEdit={canEditCustomerInfo} />
+            )}
 
             {/* Order Status */}
             <Card className="glass-card">

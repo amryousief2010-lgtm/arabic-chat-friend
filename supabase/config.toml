@@ -94,3 +94,11 @@ verify_jwt = true
 # Zodex API shadow sync (read-only). Auth is enforced inside the function: x-zodex-cron-secret only.
 [functions.sync-zodex-api-status]
 verify_jwt = false
+
+# Zodex sector layer (phase 1). sync-zodex-sectors: READ-ONLY getAllSectors, auth inside (cron secret OR general/executive manager JWT).
+[functions.sync-zodex-sectors]
+verify_jwt = false
+
+# Zodex payload builder (phase 2, DRY RUN: never calls Zodex). JWT required + role check inside.
+[functions.zodex-build-payload]
+verify_jwt = true
