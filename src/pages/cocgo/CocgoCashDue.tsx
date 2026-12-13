@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Wallet, Clock, CheckCircle2 } from "lucide-react";
-import { cocgoApi, type CocgoOrder, type CocgoSummary } from "@/lib/cocgo/api";
+import { type CocgoOrder, type CocgoSummary } from "@/lib/cocgo/api";
+import { cocgoApi } from "@/lib/cocgo/goApi";
 import { COCGO_COLORS as C, GOLDEN as G, formatEGP, rpcErrorMessage, toLatinDigits } from "@/lib/cocgo/format";
 import { Btn, Field, inputCls, inputStyle, fmtDateTime } from "./ui";
 import { prepaidSummary } from "@/lib/cocgo/prepaid";

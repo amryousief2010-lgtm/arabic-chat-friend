@@ -1,9 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { CocgoStatus } from "./format";
 
-/** cocgo RPCs are not in the generated Database types yet. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const rpc = (fn: string, args?: Record<string, unknown>) => (supabase as any).rpc(fn, args);
 
 export interface CocgoItem {
   name: string; qty: number; unit: string | null;
@@ -167,13 +164,21 @@ export interface CocgoAreaPriceQueueRow {
   created_at: string; updated_at: string; open_orders: number;
 }
 
-async function call<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
-  const { data, error } = await rpc(fn, args);
-  if (error) throw error;
-  return data as T;
-}
-
-export const cocgoApi = {
+/**
+ * Builds the cocgo RPC API on a given Supabase client.
+ * - admin/staff components (Orders panels, handovers…) use the default `cocgoApi` below = main coc session;
+ * - the /go portal uses `cocgoApi` from "./goApi" = the separate cocgo session (sb-cocgo-auth).
+ */
+export function createCocgoApi(client: unknown) {
+  /** cocgo RPCs are not in the generated Database types yet. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rpc = (fn: string, args?: Record<string, unknown>) => (client as any).rpc(fn, args);
+  async function call<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
+    const { data, error } = await rpc(fn, args);
+    if (error) throw error;
+    return data as T;
+  }
+  return {
   summary: () => call<CocgoSummary>("cocgo_my_summary"),
   orders: (scope: "active" | "history" | "cash_due" = "active") => call<CocgoOrder[]>("cocgo_my_orders", { p_scope: scope }),
   revealPhone: (id: string) => call<string | null>("cocgo_reveal_phone", { p_assignment_id: id }),
@@ -234,4 +239,8 @@ export const cocgoApi = {
     call<{ ok: boolean; handover_id: string; expected_cash: number; orders: number }>("cocgo_declare_handover", {
       p_declared_amount: amount, p_note: note,
     }),
-};
+  };
+}
+
+/** Default (main coc session) — for admin/staff components. The /go portal must use ./goApi instead. */
+export const cocgoApi = createCocgoApi(supabase);

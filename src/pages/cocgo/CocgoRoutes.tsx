@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ChevronDown, ChevronUp, MapPin, Search, Route as RouteIcon, ListOrdered } from "lucide-react";
-import { cocgoApi, type CocgoRouteRow } from "@/lib/cocgo/api";
+import { type CocgoRouteRow } from "@/lib/cocgo/api";
+import { cocgoApi } from "@/lib/cocgo/goApi";
 import { AREA_PRICE_SUGGESTIONS } from "@/lib/cocgo/areaPriceSuggestions";
 import { COCGO_COLORS as C, GOLDEN as G, formatEGP, rpcErrorMessage, toLatinDigits } from "@/lib/cocgo/format";
 import { Btn, Field, inputCls, inputStyle, fmtDate } from "./ui";
