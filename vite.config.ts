@@ -113,7 +113,9 @@ export default defineConfig(({ mode }) => ({
     react(),
     mode === "development" && componentTagger(),
     emitVersionJson(),
-    mcpPlugin(),
+    // Vercel builds must not regenerate supabase/functions/mcp/index.ts (committed bundle; its banner is no longer
+    // byte-exact for mcp-js >= 2.3 so the plugin aborts the whole build). The MCP edge function is deployed separately.
+    !process.env.VERCEL && mcpPlugin(),
   ].filter(Boolean),
   resolve: {
     alias: {
