@@ -717,7 +717,7 @@ function CourierOnly({ children }: { children: React.ReactNode }) {
   if (ok) return <>{children}</>;
   return (
     <div className="mx-auto text-center" style={{ maxWidth: 420, padding: G.lg }}>
-      <img src="/cocgo-192.png" alt="cocgo" style={{ width: G.xxl + G.lg, margin: "0 auto", borderRadius: G.md }} />
+      <img src="/cocgo-icon-v2-192.png" alt="cocgo" style={{ width: G.xxl + G.lg, margin: "0 auto", borderRadius: G.md }} />
       <h1 className="font-extrabold" style={{ fontSize: G.lg, color: C.purple, marginTop: G.md }}>النافذة دي للمندوب الخاص فقط</h1>
       <p style={{ fontSize: G.md, color: "#4b3d57", marginTop: G.sm }}>
         حسابك مش حساب مندوب. المبيعات والمحاسب بيتابعوا المندوب من داخل تطبيق coceg نفسه.

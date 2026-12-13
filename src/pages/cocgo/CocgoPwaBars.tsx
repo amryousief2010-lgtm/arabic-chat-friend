@@ -67,7 +67,7 @@ function InstallBar({ stacked }: { stacked: boolean }) {
     <div role="region" aria-label="تثبيت التطبيق" className="rounded-2xl text-white shadow-lg"
       style={{ background: `linear-gradient(135deg, ${C.purple}, ${C.magenta})`, padding: G.sm + 2, marginTop: stacked ? G.sm : 0 }}>
       <div className="flex items-start" style={{ gap: G.sm }}>
-        <img src="/cocgo-192.png" alt="" width={G.xl} height={G.xl} style={{ borderRadius: G.sm, flexShrink: 0 }} />
+        <img src="/cocgo-icon-v2-192.png" alt="" width={G.xl} height={G.xl} style={{ borderRadius: G.sm, flexShrink: 0 }} />
         <div className="flex-1" style={{ minWidth: 0 }}>
           <div className="font-extrabold" style={{ fontSize: G.md }}>ثبّت تطبيق cocgo</div>
           {showAndroid ? (
