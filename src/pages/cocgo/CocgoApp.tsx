@@ -11,6 +11,7 @@ import {
 } from "@/lib/cocgo/format";
 import { Btn, Field, inputCls, inputStyle, font } from "./ui";
 import { CocgoPwaBars } from "./CocgoPwaBars";
+import { CocgoInstallHeaderButton, CocgoInstallRow } from "./CocgoInstall";
 import { HomeView, type CocgoView } from "./CocgoHome";
 import { CashDueView } from "./CocgoCashDue";
 import { RoutesView } from "./CocgoRoutes";
@@ -575,6 +576,7 @@ function MeTab({ s }: { s: CocgoSummary | null }) {
         {row("كيلوهات محسوبة (لحوم/مصنعات/أحشاء)", formatKg(s.eligible_kg_accrued))}
         {row("مستحق لك من الشركة (5 ج/كجم)", formatEGP(s.company_fee_accrued))}
       </div>
+      <CocgoInstallRow />
       <CourierNotices />
       <Btn tone="ghost" className="w-full" style={{ marginTop: G.lg }} onClick={() => cocgoSupabase.auth.signOut({ scope: 'local' })}>
         <span className="inline-flex items-center gap-1"><LogOut size={18} />تسجيل الخروج</span>
@@ -670,6 +672,7 @@ function Portal() {
           </div>
         </div>
         <div className="flex items-center" style={{ gap: G.sm }}>
+          <CocgoInstallHeaderButton />
           <button onClick={() => void load()} aria-label="تحديث" style={{ padding: G.xs }}><RefreshCw size={22} className={loading ? "animate-spin" : ""} /></button>
           <button onClick={() => open("me")} aria-label="حسابي" className="rounded-full font-extrabold"
             style={{ width: G.xl - 4, height: G.xl - 4, background: view === "me" ? C.orange : "#fff", color: view === "me" ? "#fff" : C.purple, fontSize: G.md }}>
