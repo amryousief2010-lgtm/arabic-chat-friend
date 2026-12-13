@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronLeft, Search, X } from "lucide-react";
-import { cocgoApi, type CocgoOrder, type CocgoRouteRow } from "@/lib/cocgo/api";
+import { type CocgoOrder, type CocgoRouteRow } from "@/lib/cocgo/api";
+import { cocgoApi } from "@/lib/cocgo/goApi";
 import { COCGO_COLORS as C, GOLDEN as G } from "@/lib/cocgo/format";
 import {
   EMPTY_FILTERS, FEE_FILTER_LABEL, UNCLASSIFIED, addDays, applyFilters, cairoDay, feeBucket, groupOrders, hasActiveFilters,

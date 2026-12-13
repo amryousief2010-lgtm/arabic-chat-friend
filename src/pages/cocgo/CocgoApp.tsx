@@ -3,8 +3,9 @@ import { useLocation, useNavigate } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { toast } from "sonner";
 import { Phone, MapPin, Package, Truck, Wallet, LogOut, RefreshCw, Home, ArrowRight, Route as RouteIcon, UserRound } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
-import { cocgoApi, FEE_BLOCKS_DELIVERY, type CocgoNotice, type CocgoOrder, type CocgoStatusOption, type CocgoSummary } from "@/lib/cocgo/api";
+import { cocgoSupabase } from "@/integrations/supabase/cocgoClient";
+import { FEE_BLOCKS_DELIVERY, type CocgoNotice, type CocgoOrder, type CocgoStatusOption, type CocgoSummary } from "@/lib/cocgo/api";
+import { cocgoApi } from "@/lib/cocgo/goApi";
 import {
   COCGO_COLORS as C, GOLDEN as G, STATUS_LABEL, courierLoginEmail, normalizeEgyptMobile, formatEGP, formatKg, rpcErrorMessage, toLatinDigits,
 } from "@/lib/cocgo/format";
@@ -33,7 +34,7 @@ function Login() {
     const email = courierLoginEmail(id);
     if (!email) { toast.error("اكتب رقم موبايل مصري صحيح"); return; }
     setBusy(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password: pw });
+    const { error } = await cocgoSupabase.auth.signInWithPassword({ email, password: pw });
     setBusy(false);
     if (error) toast.error("رقم الموبايل أو الرقم السري غير صحيح");
   };
@@ -574,7 +575,7 @@ function MeTab({ s }: { s: CocgoSummary | null }) {
         {row("مستحق لك من الشركة (5 ج/كجم)", formatEGP(s.company_fee_accrued))}
       </div>
       <CourierNotices />
-      <Btn tone="ghost" className="w-full" style={{ marginTop: G.lg }} onClick={() => supabase.auth.signOut()}>
+      <Btn tone="ghost" className="w-full" style={{ marginTop: G.lg }} onClick={() => cocgoSupabase.auth.signOut({ scope: 'local' })}>
         <span className="inline-flex items-center gap-1"><LogOut size={18} />تسجيل الخروج</span>
       </Btn>
     </section>
@@ -638,7 +639,7 @@ function Portal() {
     return (
       <div className="text-center" style={{ padding: G.lg }}>
         <p style={{ color: "#B42318", marginBottom: G.md }}>{denied}</p>
-        <Btn tone="ghost" onClick={() => supabase.auth.signOut()}>تسجيل الخروج</Btn>
+        <Btn tone="ghost" onClick={() => cocgoSupabase.auth.signOut({ scope: 'local' })}>تسجيل الخروج</Btn>
       </div>
     );
   }
@@ -723,7 +724,7 @@ function CourierOnly({ children }: { children: React.ReactNode }) {
       <div className="grid gap-2" style={{ marginTop: G.lg }}>
         <a href="https://coceg.net" className="rounded-xl font-bold inline-flex items-center justify-center"
           style={{ background: C.orange, color: "#fff", minHeight: G.xl, fontSize: G.md }}>الذهاب إلى coceg.net</a>
-        <Btn tone="ghost" onClick={() => supabase.auth.signOut()}>تسجيل الخروج</Btn>
+        <Btn tone="ghost" onClick={() => cocgoSupabase.auth.signOut({ scope: 'local' })}>تسجيل الخروج</Btn>
       </div>
     </div>
   );
@@ -732,8 +733,8 @@ function CourierOnly({ children }: { children: React.ReactNode }) {
 const CocgoApp = () => {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    cocgoSupabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: sub } = cocgoSupabase.auth.onAuthStateChange((_e, s) => setSession(s));
     return () => sub.subscription.unsubscribe();
   }, []);
   return (
