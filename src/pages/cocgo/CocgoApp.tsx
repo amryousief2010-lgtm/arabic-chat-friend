@@ -10,6 +10,7 @@ import {
   COCGO_COLORS as C, GOLDEN as G, STATUS_LABEL, courierLoginEmail, normalizeEgyptMobile, formatEGP, formatKg, rpcErrorMessage, toLatinDigits,
 } from "@/lib/cocgo/format";
 import { Btn, Field, inputCls, inputStyle, font } from "./ui";
+import { CocgoPwaBars } from "./CocgoPwaBars";
 import { HomeView, type CocgoView } from "./CocgoHome";
 import { CashDueView } from "./CocgoCashDue";
 import { RoutesView } from "./CocgoRoutes";
@@ -740,6 +741,7 @@ const CocgoApp = () => {
   return (
     <div dir="rtl" lang="ar" className="min-h-screen" style={{ ...font, background: "#F7F2FA", color: "#2b1f36" }}>
       {session === undefined ? null : session ? <CourierOnly key={session.user.id}><Portal key={session.user.id} /></CourierOnly> : <Login />}
+      <CocgoPwaBars />
     </div>
   );
 };
