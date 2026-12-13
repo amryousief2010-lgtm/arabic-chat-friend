@@ -7,6 +7,12 @@
 // - المصدر (الصفحة والفترة) بيتحط من الكود من الأداة اللي اتنادت، مش من كلام النموذج.
 // - كل رقم في الإجابة بيتراجع على نتايج الأدوات؛ أي رقم مش موجود بيتعلّم «غير متحقق».
 // - سجل مراجعة كامل في ai_assistant_query_log (المدير العام بس بيقراه)، وحد يومي لكل مستخدم وسقف شهري للتكلفة.
+
+// Browser-side tests import this module; Deno supplies the same global at runtime.
+declare const Deno: {
+  env: { get(name: string): string | undefined };
+};
+
 import { extractNumbers, toLatinDigits, toSpeechText } from "../_shared/ar-speech-numbers.ts";
 
 const GW = "https://ai-gateway.vercel.sh";

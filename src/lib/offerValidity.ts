@@ -9,8 +9,8 @@ export type ValidityMode = "open" | "window";
 export type ValidityState = "open" | "scheduled" | "active" | "expired";
 
 export interface OfferValidity {
-  starts_at: string | null;
-  expires_at: string | null;
+  starts_at?: string | null;
+  expires_at?: string | null;
 }
 
 const t = (v: string | null | undefined) => {

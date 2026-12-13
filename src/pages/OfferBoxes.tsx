@@ -414,7 +414,7 @@ const OfferBoxes = () => {
       return;
     }
     const parsed = parseValidityInput(formData.validity_mode, formData.starts_at, formData.expires_at);
-    if (!parsed.ok) {
+    if ("error" in parsed) {
       toast({
         title: parsed.error === 'dates_required' ? 'حدّدي تاريخ بداية ونهاية لمدة العرض' : 'تاريخ البداية يجب أن يسبق تاريخ الانتهاء',
         variant: 'destructive',
