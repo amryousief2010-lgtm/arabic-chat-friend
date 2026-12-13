@@ -25,6 +25,8 @@ const InstalledIconMismatchAlert = () => {
   useEffect(() => {
     if (ran.current) return;
     ran.current = true;
+    // cocgo (/go) is a separate installed app with its own icons — this check is for the main coc app only
+    if (/^\/go(\/|$)/.test(window.location.pathname)) return;
 
     const isStandalone =
       window.matchMedia("(display-mode: standalone)").matches ||

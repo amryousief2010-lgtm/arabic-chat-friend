@@ -10,6 +10,7 @@ import {
   COCGO_COLORS as C, GOLDEN as G, STATUS_LABEL, courierLoginEmail, normalizeEgyptMobile, formatEGP, formatKg, rpcErrorMessage, toLatinDigits,
 } from "@/lib/cocgo/format";
 import { Btn, Field, inputCls, inputStyle, font } from "./ui";
+import { CocgoPwaBars } from "./CocgoPwaBars";
 import { HomeView, type CocgoView } from "./CocgoHome";
 import { CashDueView } from "./CocgoCashDue";
 import { RoutesView } from "./CocgoRoutes";
@@ -716,7 +717,7 @@ function CourierOnly({ children }: { children: React.ReactNode }) {
   if (ok) return <>{children}</>;
   return (
     <div className="mx-auto text-center" style={{ maxWidth: 420, padding: G.lg }}>
-      <img src="/cocgo-192.png" alt="cocgo" style={{ width: G.xxl + G.lg, margin: "0 auto", borderRadius: G.md }} />
+      <img src="/cocgo-icon-v2-192.png" alt="cocgo" style={{ width: G.xxl + G.lg, margin: "0 auto", borderRadius: G.md }} />
       <h1 className="font-extrabold" style={{ fontSize: G.lg, color: C.purple, marginTop: G.md }}>النافذة دي للمندوب الخاص فقط</h1>
       <p style={{ fontSize: G.md, color: "#4b3d57", marginTop: G.sm }}>
         حسابك مش حساب مندوب. المبيعات والمحاسب بيتابعوا المندوب من داخل تطبيق coceg نفسه.
@@ -740,6 +741,7 @@ const CocgoApp = () => {
   return (
     <div dir="rtl" lang="ar" className="min-h-screen" style={{ ...font, background: "#F7F2FA", color: "#2b1f36" }}>
       {session === undefined ? null : session ? <CourierOnly key={session.user.id}><Portal key={session.user.id} /></CourierOnly> : <Login />}
+      <CocgoPwaBars />
     </div>
   );
 };

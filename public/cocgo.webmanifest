@@ -13,17 +13,17 @@
   "theme_color": "#662D8C",
   "icons": [
     {
-      "src": "/cocgo-192.png",
+      "src": "/cocgo-icon-v2-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "/cocgo-512.png",
+      "src": "/cocgo-icon-v2-512.png",
       "sizes": "512x512",
       "type": "image/png"
     },
     {
-      "src": "/cocgo-maskable-512.png",
+      "src": "/cocgo-icon-v2-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
