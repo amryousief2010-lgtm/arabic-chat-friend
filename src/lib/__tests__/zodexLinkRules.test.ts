@@ -56,7 +56,7 @@ describe("capital carrier link rules (28/10)", () => {
   });
   it("shipments: amount_mismatch is reported as unresolved and skipped before the link", () => {
     const ship = readFileSync("supabase/functions/sync-zodex-shipments/index.ts", "utf8");
-    const b = ship.indexOf("if (picked.blocked)");
+    const b = ship.indexOf("if (lp.blocked)"); // legacy rule (ZODEX_LINK_RULE=legacy) keeps the amount review
     expect(b).toBeGreaterThan(0);
     expect(b).toBeLessThan(ship.indexOf("const { error: updErr }", b));
     expect(ship.slice(b, ship.indexOf("continue;", b))).toMatch(/failure\("amount_mismatch"[\s\S]*suggested_order/);

@@ -34,6 +34,12 @@ import {
   type SyncWindow,
 } from "../_shared/zodexSync.ts";
 import {
+  MODERATOR_LINK_REASON,
+  normalizeArabicName,
+  pickModeratorLinkWinner,
+  type ModeratorRef,
+} from "../_shared/zodexModeratorLink.ts";
+import {
   isAuthResponse,
   isServiceRoleBearer,
   isZodexCronSecret,
@@ -50,6 +56,23 @@ const DEFAULT_MAX_PAGES = 8;
 /** Schedule overlap lock. A real waybill run finishes in seconds; 5 min is plenty. */
 export const RUNNING_LOCK_MINUTES = 5;
 const LOOKBACK_DAYS_FOR_ORDER_MATCH = 14;
+/**
+ * Waybill ↔ order rule. "moderator" (default, Amr 14 Dec 2026): phone (phone/phone2) AND the
+ * moderator named in Zodex «رقم الطلب» must match the order's moderator; amount ignored.
+ * "legacy" = previous phone + amount rule; rollback switch via the edge secret ZODEX_LINK_RULE=legacy.
+ */
+const LINK_RULE: "moderator" | "legacy" =
+  (Deno.env.get("ZODEX_LINK_RULE") || "").trim().toLowerCase() === "legacy" ? "legacy" : "moderator";
+
+function stripDigits(s: string): string {
+  return String(s || "").replace(/[\d\u0660-\u0669+()\-]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+async function phoneHash(p: string): Promise<string> {
+  const last9 = String(p).replace(/[^\d]/g, "").slice(-9);
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(last9));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
+}
 // Main warehouse system took over on 2026-07-01 (Cairo). Only match orders
 // created on/after this date; earlier orders were handled by the old system.
 const MAIN_WAREHOUSE_START_DATE = "2026-06-30T22:00:00.000Z"; // 2026-07-01 00:00 Cairo
@@ -122,6 +145,8 @@ interface ShipRow {
   created_at: string | null;
   /** Column «اخر تغيير بالحالة» → last modification (ISO), used as updated_at. */
   updated_at: string | null;
+  /** Column «رقم الطلب»: staff write the moderator's name here (may carry her phone). "" when the column is not found. */
+  moderator_text: string;
 }
 
 
@@ -136,6 +161,25 @@ function stripTags(s: string): string {
 function parseShippingRows(html: string, dbg?: any): ShipRow[] {
   const rows: ShipRow[] = [];
   const seen = new Set<string>();
+
+  // «رقم الطلب» column: locate it from the table header row(s). A header row is
+  // only trusted for data rows with the same number of cells (no colspan guessing).
+  const orderNoIdxByLen = new Map<number, number>();
+  const headerRows: string[][] = [];
+  for (const hr of html.split(/<tr[\s>]/i)) {
+    if (!/<th[\s>]/i.test(hr)) continue;
+    const ths: string[] = [];
+    const thRe = /<th[^>]*>([\s\S]*?)<\/th>/gi;
+    let hm: RegExpExecArray | null;
+    while ((hm = thRe.exec(hr)) !== null) ths.push(stripTags(hm[1]));
+    if (ths.length) headerRows.push(ths);
+    const at = ths.findIndex((t) => normalizeArabicName(t) === normalizeArabicName("رقم الطلب"));
+    if (at >= 0 && !orderNoIdxByLen.has(ths.length)) orderNoIdxByLen.set(ths.length, at);
+  }
+  if (dbg) {
+    dbg.order_no_header_rows = headerRows.filter((h) => h.some((t) => /رقم الطلب/.test(t))).map((h) => h.length);
+    dbg.headers = headerRows.find((h) => h.some((t) => /رقم الطلب/.test(t))) ?? headerRows[0] ?? [];
+  }
 
   const chunks = html.split(/<tr[\s>]/i);
   let candidateTrs = 0;
@@ -204,6 +248,15 @@ function parseShippingRows(html: string, dbg?: any): ShipRow[] {
       if (!updatedAt || new Date(d).getTime() > new Date(updatedAt).getTime()) updatedAt = d;
     }
 
+    const oIdx = orderNoIdxByLen.get(cells.length);
+    const moderatorText = oIdx !== undefined ? (cells[oIdx] || "") : "";
+    if (dbg) {
+      dbg.rows_total = (dbg.rows_total || 0) + 1;
+      if (oIdx === undefined) dbg.rows_without_order_no_col = (dbg.rows_without_order_no_col || 0) + 1;
+      dbg.td_lens = dbg.td_lens || {};
+      dbg.td_lens[cells.length] = (dbg.td_lens[cells.length] || 0) + 1;
+    }
+
     rows.push({
       bill_no: bill,
       phones: [...phoneSet],
@@ -212,6 +265,7 @@ function parseShippingRows(html: string, dbg?: any): ShipRow[] {
       receiver,
       created_at: createdAt,
       updated_at: updatedAt,
+      moderator_text: moderatorText,
     });
 
   }
@@ -298,9 +352,12 @@ Deno.serve(async (req) => {
     lastSuccessAt: (syncState as any)?.last_successful_zodex_sync_at || null,
     cycleStart,
     fullDays,
+    scheduledQuick: triggerSource === "schedule" && requestedMode === "quick",
   });
+  // dry_run: log in, read and DECIDE, but write nothing (no run row, no link, no audit, no state).
+  const dryRun = body.dry_run === true;
 
-  const { data: run } = await supabase.from("zodex_sync_runs").insert({
+  const { data: run } = dryRun ? { data: { id: null as any } } : await supabase.from("zodex_sync_runs").insert({
     trigger_source: triggerSource,
     triggered_by: triggeredBy,
     status: "running",
@@ -331,6 +388,11 @@ Deno.serve(async (req) => {
     linked_examples: [] as any[],
     link_failures: [] as any[],
     retries: 0,
+    link_rule: LINK_RULE,
+    dry_run: dryRun,
+    moderator_failures: {} as Record<string, number>,
+    moderator_names_unmatched: {} as Record<string, number>,
+    linked_amount_differs: 0,
   };
 
   const errors: string[] = [];
@@ -369,20 +431,28 @@ Deno.serve(async (req) => {
     const fetched: ShipRow[] = [];
     let pagesFetched = 0;
     let paginationComplete = false;
+    let sawOlderThanWindow = false;
+    const parseDbg: any = {};
     let gracePagesLeft = 2;
     for (let page = 1; page <= maxPages; page++) {
       const html = await withRetry(`page ${page}`, () =>
         client.get("/shippings.php", { items: ITEMS_PER_PAGE, page })
       );
-      const rows = parseShippingRows(html);
+      const rows = parseShippingRows(html, parseDbg);
       pagesFetched++;
       if (!rows.length) { paginationComplete = true; break; }
       fetched.push(...rows.filter((r) => rowInWindow(r, win)));
       if (rows.length < ITEMS_PER_PAGE / 2) { paginationComplete = true; break; } // last page
+      if (rows.some((r) => !rowInWindow(r, win))) sawOlderThanWindow = true;
       const s = shouldStopPaging(rows, win, gracePagesLeft);
       gracePagesLeft = s.gracePagesLeft;
       if (s.stop) { paginationComplete = true; break; }
     }
+    // A quick run that already read rows OLDER than its window has seen everything inside it,
+    // even if the page cap ended the loop before the 2 grace pages: that is a complete cycle
+    // (otherwise the timestamp is never saved and every run falls back to a wide scrape).
+    if (!paginationComplete && sawOlderThanWindow && win.mode === "quick") paginationComplete = true;
+    stats.moderator_column = { headers: parseDbg.headers ?? [], rows_total: parseDbg.rows_total ?? 0, rows_without_column: parseDbg.rows_without_order_no_col ?? 0, td_lens: parseDbg.td_lens ?? {} };
     // Idempotency: one row per waybill, freshest wins (48h overlap re-reads rows).
     const allRows: ShipRow[] = dedupeByBill(fetched);
 
@@ -420,6 +490,14 @@ Deno.serve(async (req) => {
     const alreadyLinkedSet = new Set<string>(linkedByBill.keys());
 
 
+    // 1b) Moderators (cm_moderators) for the «رقم الطلب» comparison.
+    let moderators: ModeratorRef[] = [];
+    if (LINK_RULE === "moderator") {
+      const { data: mods, error: modErr } = await supabase.from("cm_moderators").select("id, display_name, canonical_name");
+      if (modErr) errors.push("moderators: " + modErr.message);
+      moderators = (mods || []) as ModeratorRef[];
+    }
+
     // 2) Unlinked delivery-side candidates in the window. Index by 01… and last-9
     // so Zodex 01XXXXXXXXX matches customers.phone / phone2 stored as 20… / +20.
     // 28/10: pickup is a candidate; private courier never; cancelled only for record-keeping links.
@@ -429,7 +507,7 @@ Deno.serve(async (req) => {
     let candFrom = 0;
     while (candFrom < CAND_CAP) {
       const { data: candPage, error: candErr } = await supabase.from("orders")
-        .select("id, order_number, total, created_at, customer_id, fulfillment_type, shipping_company, source_warehouse_id, status, customers!inner(phone, phone2)")
+        .select("id, order_number, total, created_at, customer_id, fulfillment_type, shipping_company, source_warehouse_id, status, moderator_id, moderator, customers!inner(phone, phone2)")
         .is("shipping_bill_no", null)
         .gte("created_at", minCreated)
         .order("created_at", { ascending: true })
@@ -502,25 +580,54 @@ Deno.serve(async (req) => {
         continue;
       }
 
-      const picked = pickAutoLinkWinner(candidates, row.cod, { returnBill: isReturnBill });
-      if (!picked) {
-        if (isReturnBill) {
-          stats.returns_link_skipped++;
-          failure("return_bill_not_auto_linked", { status: row.status });
-        } else {
-          stats.no_matching_order++;
-          failure("no_matching_phone", { candidates_total: candidates.length });
-        }
-        continue;
-      }
-      // Amount differs → NOT linked; listed for review (unresolved) with both amounts.
-      if (picked.blocked) {
-        stats.amount_mismatch = (stats.amount_mismatch || 0) + 1;
-        failure("amount_mismatch", {
-          cod: picked.cod, order_total: picked.order_total,
-          suggested_order: (picked.suggested as any).order_number,
+      let picked: { winner: any; reason: string; flags: string[]; score: number };
+      if (LINK_RULE === "moderator") {
+        // Amr 14 Dec 2026: phone + moderator name in Zodex «رقم الطلب». Amount does not matter.
+        // Name mismatch → NOT linked (manual link as before).
+        const mp = pickModeratorLinkWinner(candidates, {
+          zodexModeratorText: row.moderator_text,
+          moderators,
+          billCreatedAt: row.created_at,
+          cod: row.cod,
+          returnBill: isReturnBill,
         });
-        continue;
+        if (mp.failure) {
+          stats.moderator_failures[mp.failure] = (stats.moderator_failures[mp.failure] || 0) + 1;
+          const nameOnly = stripDigits(row.moderator_text);
+          if (mp.failure === "moderator_name_unknown" && nameOnly) {
+            const key = nameOnly.slice(0, 40);
+            if (key in stats.moderator_names_unmatched || Object.keys(stats.moderator_names_unmatched).length < 50) {
+              stats.moderator_names_unmatched[key] = (stats.moderator_names_unmatched[key] || 0) + 1;
+            }
+          }
+          stats.no_matching_order++;
+          failure(mp.failure, { moderator_text: nameOnly, ...(mp.detail || {}) });
+          continue;
+        }
+        if (!mp.amountOk) stats.linked_amount_differs++;
+        picked = { winner: mp.winner, reason: mp.reason, flags: mp.flags, score: 1 };
+      } else {
+        const lp = pickAutoLinkWinner(candidates, row.cod, { returnBill: isReturnBill });
+        if (!lp) {
+          if (isReturnBill) {
+            stats.returns_link_skipped++;
+            failure("return_bill_not_auto_linked", { status: row.status });
+          } else {
+            stats.no_matching_order++;
+            failure("no_matching_phone", { candidates_total: candidates.length });
+          }
+          continue;
+        }
+        // Amount differs → NOT linked; listed for review (unresolved) with both amounts.
+        if (lp.blocked) {
+          stats.amount_mismatch = (stats.amount_mismatch || 0) + 1;
+          failure("amount_mismatch", {
+            cod: lp.cod, order_total: lp.order_total,
+            suggested_order: (lp.suggested as any).order_number,
+          });
+          continue;
+        }
+        picked = { winner: lp.winner, reason: lp.reason, flags: lp.flags, score: lp.flags.length ? 0.5 : (lp.reason.includes("cod") ? 1 : 0.7) };
       }
       // Cancelled order: documentation link only (status/stock/ledger never touched).
       if (picked.flags.length) {
@@ -534,7 +641,7 @@ Deno.serve(async (req) => {
         ? `${picked.reason}_prev_month_grace`
         : picked.reason;
 
-      const { error: updErr } = await supabase.from("orders")
+      const { error: updErr } = dryRun ? { error: null } : await supabase.from("orders")
         .update({ shipping_bill_no: row.bill_no })
         .eq("id", winner.id)
         .is("shipping_bill_no", null);
@@ -549,7 +656,7 @@ Deno.serve(async (req) => {
         bill_no: row.bill_no,
         order_id: winner.id,
         match_reason: matchReason,
-        match_score: picked.flags.length ? 0.5 : (matchReason.includes("cod") ? 1 : 0.7),
+        match_score: picked.score,
       });
 
       if (stats.linked_examples.length < 20) {
@@ -562,6 +669,29 @@ Deno.serve(async (req) => {
           candidates_considered: candidates.length,
         });
       }
+    }
+
+    // dry_run: report the decisions, write nothing. debug_rows carry NO phone numbers (hashes only).
+    if (dryRun) {
+      let debugRows: any[] | undefined;
+      if (body.debug_rows === true) {
+        debugRows = [];
+        for (const r of allRows) {
+          debugRows.push({
+            bill_no: r.bill_no,
+            created_at: r.created_at,
+            updated_at: r.updated_at,
+            status: r.status,
+            cod: r.cod,
+            moderator_text: stripDigits(r.moderator_text),
+            has_moderator_phone: /\d{8,}/.test(r.moderator_text),
+            phone_hashes: await Promise.all(r.phones.map(phoneHash)),
+          });
+        }
+      }
+      return new Response(JSON.stringify({ success: true, dry_run: true, stats, errors, would_link: auditInserts.length, debug_rows: debugRows }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     // Batch audit insert
@@ -681,7 +811,7 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e: any) {
-    await supabase.from("zodex_sync_runs").update({
+    if (!dryRun) await supabase.from("zodex_sync_runs").update({
       status: "failed",
       summary: stats,
       error_message: String(e?.message || e).slice(0, 2000),
