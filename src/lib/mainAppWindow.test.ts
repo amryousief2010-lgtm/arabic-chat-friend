@@ -7,7 +7,7 @@ import {
   isInstalledMainAppWindow,
   leaveCocgoIfInstalledMainApp,
 } from "./mainAppWindow";
-import { getLandingForCurrentWindow, getLandingForRole } from "@/constants/roleLandings";
+import { getLandingForCurrentWindow, getLandingForRole, isCourierOnlySession } from "@/constants/roleLandings";
 
 function fakeWindow(opts: { path: string; standalone: boolean; mark?: string }) {
   const store = new Map<string, string>();
@@ -64,15 +64,15 @@ describe("main coc app vs cocgo window separation", () => {
   });
 });
 
-describe("role landing inside the installed main app", () => {
+describe("role landing in the main app never auto-redirects to /go", () => {
   beforeEach(() => sessionStorage.clear());
 
-  it("courier landing stays /go normally", () => {
+  it("getLandingForRole still maps the courier role to /go (used by cocgo itself)", () => {
     expect(getLandingForRole("cocgo_courier")).toBe("/go");
-    expect(getLandingForCurrentWindow("cocgo_courier")).toBe("/go");
   });
 
-  it("courier landing is / inside the installed main app (no bounce loop)", () => {
+  it("main-app landing for a courier is / in a browser tab and in the installed window", () => {
+    expect(getLandingForCurrentWindow("cocgo_courier")).toBe("/");
     sessionStorage.setItem(MAIN_APP_WINDOW_KEY, "1");
     const spy = vi.spyOn(window, "matchMedia").mockImplementation(
       (q: string) => ({ matches: q.includes("standalone") }) as MediaQueryList,
@@ -80,7 +80,16 @@ describe("role landing inside the installed main app", () => {
     expect(isInstalledMainAppWindow()).toBe(true);
     expect(getLandingForCurrentWindow("cocgo_courier")).toBe("/");
     expect(getLandingForCurrentWindow("general_manager")).toBe("/");
+    expect(getLandingForCurrentWindow("sales_moderator")).toBe("/orders");
     spy.mockRestore();
+  });
+
+  it("isCourierOnlySession: only when every role is cocgo_courier", () => {
+    expect(isCourierOnlySession("cocgo_courier", ["cocgo_courier"])).toBe(true);
+    expect(isCourierOnlySession("cocgo_courier", null)).toBe(true);
+    expect(isCourierOnlySession("general_manager", ["general_manager"])).toBe(false);
+    expect(isCourierOnlySession("sales_moderator", ["cocgo_courier", "sales_moderator"])).toBe(false);
+    expect(isCourierOnlySession(null, [])).toBe(false);
   });
 });
 
