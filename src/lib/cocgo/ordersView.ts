@@ -51,19 +51,64 @@ export function urgencyLabel(n: number): string {
 // ------------------------------------------------------------------ routes (خط السير)
 export interface AreaInfo { gov: string; area: string; key: string; classified: boolean }
 
+export const UNKNOWN_CITY = "مدينة غير محددة";
+/** Area text longer than this (or a multi-part address) is treated as a street address, not a city name. */
+export const LONG_AREA_CHARS = 32;
+
 /**
  * Same identity as «خط السير»: area_key / area_governorate come from cocgo_my_orders (same RPC helper
- * functions + alias table as cocgo_my_routes). When cocgo_my_routes is available its row decides
- * (is_aliased=false → غير مصنّف); orders without an area key or governorate are غير مصنّف.
+ * functions + alias table as cocgo_my_routes).
+ * An area missing from the alias table (cocgo_my_routes is_aliased=false) still belongs to its governorate
+ * when the order has a known one — it is grouped there under a city label (raw area if short; for a long
+ * street address, a city of that governorate named in the address, else «مدينة غير محددة»).
+ * «غير مصنّف» only when the order has no known governorate.
  */
+function knownGov(g: string | null | undefined): string {
+  const v = (g ?? "").trim();
+  return v && v !== "غير محدد" && v !== UNCLASSIFIED ? v : "";
+}
+
+/** Street-address heuristic: long text, several comma/dash parts, or street words. */
+export function isLongAddress(area: string): boolean {
+  const t = area.trim();
+  if (t.length > LONG_AREA_CHARS) return true;
+  if (t.split(/[,،\-–]/).filter((x) => x.trim()).length >= 3) return true;
+  return /(^|\s)(ش|شارع|بجوار|امام|أمام|خلف|عماره|عمارة|برج)\s/.test(t) && t.split(/\s+/).length > 3;
+}
+
+/** City of the same governorate (from the alias table, via cocgo_my_routes rows) named inside a long address. */
+function cityFromAddress(address: string, gov: string, routes?: Map<string, CocgoRouteRow>): CocgoRouteRow | undefined {
+  if (!routes) return undefined;
+  const hay = " " + normText(address).replace(/[^\p{L}\p{N}]+/gu, " ") + " ";
+  const g = normText(gov);
+  let best: CocgoRouteRow | undefined;
+  let bestLen = 0;
+  for (const r of routes.values()) {
+    if (!r.is_aliased || normText(r.governorate) !== g) continue;
+    // «دسوق», «محرم بك (الإسكندرية)» → «محرم بك»; skip governorate-only labels and the governorate name itself
+    const name = normText(String(r.area ?? "").replace(/\([^)]*\)/g, " "));
+    if (!name || name === g || name.includes("المحافظه فقط")) continue;
+    if (hay.includes(" " + name + " ") && name.length > bestLen) { best = r; bestLen = name.length; }
+  }
+  return best;
+}
+
 export function areaInfo(o: CocgoOrder, routes?: Map<string, CocgoRouteRow>): AreaInfo {
   const key = (o.area_key ?? "").trim();
   const route = key ? routes?.get(key) : undefined;
-  const gov = ((route?.is_aliased === false ? "" : route?.governorate) ?? o.area_governorate ?? "").trim();
-  const area = (route?.area ?? o.area ?? "").trim() || UNKNOWN_AREA;
-  const aliased = route ? route.is_aliased : true;
-  const classified = !!key && !!gov && gov !== "غير محدد" && aliased;
-  return classified ? { gov, area, key, classified } : { gov: UNCLASSIFIED, area, key: key || "~" + area, classified: false };
+  const rawArea = (route?.area ?? o.area ?? "").trim();
+  const area = rawArea || UNKNOWN_AREA;
+  const gov = knownGov(route?.governorate) || knownGov(o.area_governorate);
+  const unclassified = (): AreaInfo => ({ gov: UNCLASSIFIED, area, key: key || "~" + area, classified: false });
+  if (!gov) return unclassified();
+  // routes unavailable → alias status unknown; only a long street address is treated as unlisted
+  const aliased = route ? route.is_aliased : !isLongAddress(rawArea);
+  if (aliased) return { gov, area, key: key || "~" + area, classified: true };
+  // not in the alias table, but the governorate is known → keep it under that governorate
+  if (!isLongAddress(rawArea)) return { gov, area, key: key || "~" + area, classified: true };
+  const city = cityFromAddress(rawArea, gov, routes);
+  if (city) return { gov, area: city.area, key: city.area_key, classified: true };
+  return { gov, area: UNKNOWN_CITY, key: "~unknown-city|" + gov, classified: true };
 }
 
 // ------------------------------------------------------------------ search
