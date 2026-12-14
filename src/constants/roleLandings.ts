@@ -1,5 +1,4 @@
 import type { AppRole } from "@/hooks/useAuth";
-import { isInstalledMainAppWindow } from "@/lib/mainAppWindow";
 
 // Per-role default landing page after login (or after hitting "/").
 // User-specified mapping:
@@ -45,11 +44,21 @@ export const getLandingForRole = (role?: AppRole | null): string =>
   (role && ROLE_LANDING[role]) || "/";
 
 /**
- * Landing for the current window. Inside the installed main coc app, a cocgo courier landing
- * ("/go") would bounce straight back from the /go guard, so it falls back to "/" instead.
+ * Landing for the main coc app. The cocgo courier landing ("/go") is never used as an automatic
+ * redirect target here: a courier session sitting in the MAIN app's storage (for example left by
+ * an old cocgo login from before cocgo got its own storage key) made coceg.net bounce to the
+ * cocgo login. Courier-only sessions get a notice instead (see CourierSessionNotice).
  */
 export const getLandingForCurrentWindow = (role?: AppRole | null): string => {
   const target = getLandingForRole(role);
-  if (target === "/go" && isInstalledMainAppWindow()) return "/";
-  return target;
+  return target === "/go" ? "/" : target;
+};
+
+/** True when the signed-in main-app session belongs to a cocgo courier account and nothing else. */
+export const isCourierOnlySession = (
+  role?: AppRole | null,
+  roles?: readonly AppRole[] | null,
+): boolean => {
+  if (roles && roles.length > 0) return roles.every((r) => r === "cocgo_courier");
+  return role === "cocgo_courier";
 };
