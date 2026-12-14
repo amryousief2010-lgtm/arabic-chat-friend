@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
-import { getLandingForRole } from "@/constants/roleLandings";
+import { getLandingForCurrentWindow } from "@/constants/roleLandings";
 import PageTransition from "@/components/layout/PageTransition";
 import ForcePasswordChange from "@/components/ForcePasswordChange";
 import { mustChangePassword } from "@/lib/mustChangePassword";
@@ -33,7 +33,7 @@ const RoleLanding = () => {
     return <ForcePasswordChange />;
   }
 
-  const target = getLandingForRole(role);
+  const target = getLandingForCurrentWindow(role);
   if (target !== "/") {
     return <Navigate to={target} replace />;
   }

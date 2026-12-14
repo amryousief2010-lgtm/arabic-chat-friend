@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { getLandingForRole } from "@/constants/roleLandings";
+import { getLandingForCurrentWindow } from "@/constants/roleLandings";
 import { Button } from "@/components/ui/button";
 import { exportToPDF } from "@/utils/exportReports";
 import DashboardLayout from "@/components/layout/DashboardLayout";
@@ -132,7 +132,7 @@ const Index = () => {
   // Per-role landing: only roles whose landing IS "/" actually see the dashboard.
   // Everyone else gets bounced to the page that fits their job (moderator → org chart,
   // accountant → reports, warehouse → inventory, etc.).
-  const landing = getLandingForRole(role);
+  const landing = getLandingForCurrentWindow(role);
   if (landing !== "/") {
     return <Navigate to={landing} replace />;
   }

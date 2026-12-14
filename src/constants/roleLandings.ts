@@ -1,4 +1,5 @@
 import type { AppRole } from "@/hooks/useAuth";
+import { isInstalledMainAppWindow } from "@/lib/mainAppWindow";
 
 // Per-role default landing page after login (or after hitting "/").
 // User-specified mapping:
@@ -42,3 +43,13 @@ export const ROLE_LANDING: Record<AppRole, string> = {
 
 export const getLandingForRole = (role?: AppRole | null): string =>
   (role && ROLE_LANDING[role]) || "/";
+
+/**
+ * Landing for the current window. Inside the installed main coc app, a cocgo courier landing
+ * ("/go") would bounce straight back from the /go guard, so it falls back to "/" instead.
+ */
+export const getLandingForCurrentWindow = (role?: AppRole | null): string => {
+  const target = getLandingForRole(role);
+  if (target === "/go" && isInstalledMainAppWindow()) return "/";
+  return target;
+};
