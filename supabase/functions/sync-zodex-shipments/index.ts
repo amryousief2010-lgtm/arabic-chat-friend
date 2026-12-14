@@ -155,6 +155,8 @@ interface ShipRow {
   updated_at: string | null;
   /** Column «رقم الطلب»: staff write the moderator's name here (may carry her phone). "" when the column is not found. */
   moderator_text: string;
+  /** Delivery-confirmation snapshot (2026-12-14): header-located cells, "" / null when the header shift did not validate. */
+  snap?: { cod: number | null; product_text: string; service_type: string; task_type: string; status_text: string; payment_status: string };
 }
 
 
@@ -189,6 +191,9 @@ function parseShippingRows(html: string, dbg?: any): ShipRow[] {
   const hOrder = hdr ? hdr.findIndex((t) => norm(t) === norm("رقم الطلب")) : -1;
   const hCod = hdr ? hdr.findIndex((t) => norm(t) === norm("مبلغ التحصيل")) : -1;
   const hPhone1 = hdr ? hdr.findIndex((t) => norm(t) === norm("موبايل 1") || /^موبايل\s*1$/.test(t.trim())) : -1;
+  const hIdx = (name: string) => (hdr ? hdr.findIndex((t) => norm(t) === norm(name)) : -1);
+  const hProduct = hIdx("اسم المنتج"), hService = hIdx("نوع الخدمة"), hTask = hIdx("نوع التاسك");
+  const hShipStatus = hIdx("حالة الشحنة"), hPay = hIdx("Payment Status");
   if (dbg) {
     dbg.headers = hdr ?? headerRows[0] ?? [];
     dbg.header_idx = { order_no: hOrder, cod: hCod, phone1: hPhone1 };
@@ -273,6 +278,16 @@ function parseShippingRows(html: string, dbg?: any): ShipRow[] {
       }
     }
     const moderatorText = oIdx !== undefined ? (cells[oIdx] || "") : "";
+    let snap: ShipRow["snap"] = undefined;
+    if (oIdx !== undefined) {
+      const shift = hOrder - oIdx;
+      const at = (h: number) => (h >= 0 && cells[h - shift] !== undefined ? String(cells[h - shift]).slice(0, 300) : "");
+      const codCell = at(hCod);
+      snap = {
+        cod: /^\d{1,7}(\.\d+)?$/.test(codCell) ? parseFloat(codCell) : null,
+        product_text: at(hProduct), service_type: at(hService), task_type: at(hTask), status_text: at(hShipStatus), payment_status: at(hPay),
+      };
+    }
     if (dbg) {
       dbg.rows_total = (dbg.rows_total || 0) + 1;
       if (oIdx === undefined) dbg.rows_without_order_no_col = (dbg.rows_without_order_no_col || 0) + 1;
@@ -293,6 +308,7 @@ function parseShippingRows(html: string, dbg?: any): ShipRow[] {
       created_at: createdAt,
       updated_at: updatedAt,
       moderator_text: moderatorText,
+      snap,
     });
 
   }
@@ -484,6 +500,24 @@ Deno.serve(async (req) => {
     const allRows: ShipRow[] = dedupeByBill(fetched);
 
     stats.total_rows = allRows.length;
+
+    // Delivery-confirmation snapshot (2026-12-14): store COD / product text / service type per waybill. Read-only for
+    // linking (nothing below uses it); non-fatal; never in dry runs.
+    if (!dryRun) {
+      const snapRows = allRows.filter((r) => r.snap).map((r) => ({
+        bill_no: r.bill_no, cod: r.snap!.cod, status_text: r.snap!.status_text || r.status, product_text: r.snap!.product_text,
+        service_type: r.snap!.service_type, task_type: r.snap!.task_type, payment_status: r.snap!.payment_status, moderator_text: r.moderator_text,
+      }));
+      let upserted = 0;
+      for (let i = 0; i < snapRows.length; i += 500) {
+        try {
+          const { data, error } = await supabase.rpc("upsert_zodex_shipment_snapshots", { p_rows: snapRows.slice(i, i + 500) });
+          if (error) { stats.snapshot_error = String(error.message).slice(0, 200); break; }
+          upserted += Number(data || 0);
+        } catch (e) { stats.snapshot_error = String((e as Error)?.message || e).slice(0, 200); break; }
+      }
+      stats.snapshots_upserted = upserted;
+    }
     stats.bills_fetched = allRows.length;
     stats.pages_fetched = pagesFetched;
     stats.pagination_complete = paginationComplete;

@@ -12,6 +12,7 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { toast } from "sonner";
 import ZodexSheetUpdateButton from "@/components/warehouses/ZodexSheetUpdateButton";
+import { ZodexDeliveryReviewsTab } from "@/components/warehouses/ZodexDeliveryReviewsTab";
 import { RelinkBillDialog } from "@/components/warehouses/RelinkBillDialog";
 import { LinkBillToOrderDialog } from "@/components/warehouses/LinkBillToOrderDialog";
 import {
@@ -149,7 +150,11 @@ function normArabic(v?: string | null) {
 }
 
 export default function ZodexReview() {
-  const [tab, setTab] = useState("orphan-bills");
+  const [tab, setTab] = useState(() => {
+    const t = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tab") : null;
+    return t === "delivery-review" ? "delivery-review" : "orphan-bills";
+  });
+  const [deliveryReviewCount, setDeliveryReviewCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [classified, setClassified] = useState<BillWithClassification[]>([]);
@@ -553,6 +558,11 @@ export default function ZodexReview() {
                 {suggestedCount} اقتراح
               </Badge>
             )}
+          </TabsTrigger>
+          <TabsTrigger value="delivery-review" className="gap-2 text-xs sm:text-sm whitespace-nowrap">
+            <AlertTriangle className="h-4 w-4" />
+            تسليم قيد المراجعة
+            {deliveryReviewCount != null && <Badge className="mr-1" style={{ background: "#F37346", color: "#fff" }}>{deliveryReviewCount}</Badge>}
           </TabsTrigger>
         </TabsList>
         </div>
@@ -1046,6 +1056,11 @@ export default function ZodexReview() {
               )}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* Tab 4: deliveries «قيد المراجعة» (amount / items differ) + open waybill sync conflicts */}
+        <TabsContent value="delivery-review" forceMount className="data-[state=inactive]:hidden">
+          <ZodexDeliveryReviewsTab onCount={setDeliveryReviewCount} />
         </TabsContent>
       </Tabs>
 

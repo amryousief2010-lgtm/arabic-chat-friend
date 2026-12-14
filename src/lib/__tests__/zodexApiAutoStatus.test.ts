@@ -75,7 +75,8 @@ describe("zodex API auto status — decisions", () => {
 
   it("order patch allow-list: never the waybill, collection or money columns", () => {
     expect(() => assertSafeOrderPatch({ status: "delivered", delivered_at: NOW })).not.toThrow();
-    for (const k of ["shipping_bill_no", "collection_status", "total", "total_at_delivery", "customer_id"]) {
+    // collection_status / total_at_delivery are allowed since the delivery-confirmation step (2026-12-14).
+    for (const k of ["shipping_bill_no", "total", "customer_id", "moderator", "notes_extra"]) {
       expect(() => assertSafeOrderPatch({ [k]: 1 })).toThrow();
     }
   });

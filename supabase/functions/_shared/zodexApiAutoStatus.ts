@@ -47,11 +47,21 @@ export interface AutoStatusSettings {
   apply_delivered: boolean;
   max_updates_per_run: number;
   min_link_age_minutes: number;
+  /** Delivery confirmation (2026-12-14): auto-confirm matching deliveries, send differing ones to م. آلاء's review. */
+  apply_delivery_confirmation: boolean;
+  /** API 18 تسليم جزئي / 21 مرتجع جزئي → delivered + review (needs apply_delivery_confirmation). */
+  review_partial_codes: boolean;
+  /** Zodex shipping fees allowed on top of an order with delivery_fee = 0. [] = strict exact amount. */
+  shipping_fee_allowances: number[];
 }
 
 export const DEFAULT_SETTINGS: AutoStatusSettings = {
   enabled: false, dry_run: true, apply_returns: false, apply_delivered: false, max_updates_per_run: 30, min_link_age_minutes: 60,
+  apply_delivery_confirmation: false, review_partial_codes: false, shipping_fee_allowances: [],
 };
+
+/** API 18 تسليم جزئي / 21 مرتجع جزئي: delivered with a difference (only when the confirmation step is on). */
+export const API_PARTIAL_DELIVERY_CODES = new Set([18, 21]);
 
 export interface OrderSnap {
   id: string;
@@ -102,7 +112,9 @@ export function decideStatusAction(
   settings: AutoStatusSettings,
   ctx: { nowIso: string; stamp: string },
 ): AutoDecision {
-  const bucket = apiBucket(api.code);
+  let bucket = apiBucket(api.code);
+  if (bucket === "review" && api.code != null && API_PARTIAL_DELIVERY_CODES.has(api.code)
+      && settings.review_partial_codes && settings.apply_delivery_confirmation) bucket = "delivered";
   const st = String(order.status || "").trim();
   if (bucket === null) return { action: "none", skip: "unmapped_status", allowed: false };
   if (bucket === "review") return { action: "none", skip: "review_status", allowed: false };
@@ -218,7 +230,11 @@ export function classifyStatusWrite(
 }
 
 /** Only these order columns may ever be written by the API updater. */
-export const ORDER_PATCH_ALLOWED = new Set(["status", "notes", "update_status_marker", "update_status_updated_at", "delivered_at"]);
+export const ORDER_PATCH_ALLOWED = new Set([
+  "status", "notes", "update_status_marker", "update_status_updated_at", "delivered_at",
+  // delivery confirmation (2026-12-14)
+  "total_at_delivery", "collection_status", "collected_at", "delivery_confirmation",
+]);
 export function assertSafeOrderPatch(patch: Record<string, unknown>): void {
   for (const k of Object.keys(patch)) {
     if (!ORDER_PATCH_ALLOWED.has(k)) throw new Error("order column not allowed for the API updater: " + k);
@@ -238,5 +254,10 @@ export function parseSettings(row: Record<string, unknown> | null | undefined): 
     apply_delivered: row.apply_delivered === true,
     max_updates_per_run: num(row.max_updates_per_run, DEFAULT_SETTINGS.max_updates_per_run, 0, 200),
     min_link_age_minutes: num(row.min_link_age_minutes, DEFAULT_SETTINGS.min_link_age_minutes, 0, 10080),
+    apply_delivery_confirmation: row.apply_delivery_confirmation === true,
+    review_partial_codes: row.review_partial_codes === true,
+    shipping_fee_allowances: Array.isArray(row.shipping_fee_allowances)
+      ? (row.shipping_fee_allowances as unknown[]).map(Number).filter((n) => Number.isFinite(n) && n > 0 && n < 1000).slice(0, 5)
+      : [],
   };
 }
