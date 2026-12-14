@@ -30,6 +30,12 @@ export function resolveWindow(opts: {
   lastSuccessAt: string | null | undefined;
   cycleStart: string;
   fullDays?: number;
+  /**
+   * Scheduled quick run with NO stored last_successful_zodex_sync_at: use the quick
+   * window (OVERLAP_HOURS) instead of a 30-day full scrape. Otherwise the run can never
+   * finish inside the page cap, never saves the timestamp, and repeats every 5 minutes.
+   */
+  scheduledQuick?: boolean;
 }): SyncWindow {
   const to = opts.cycleStart;
   const toMs = new Date(to).getTime();
@@ -40,6 +46,15 @@ export function resolveWindow(opts: {
       new Date(opts.lastSuccessAt).getTime() - OVERLAP_HOURS * 3600_000,
     ).toISOString();
     return { mode: "quick", from, to, first_run: false };
+  }
+
+  if (opts.mode === "quick" && !opts.lastSuccessAt && opts.scheduledQuick) {
+    return {
+      mode: "quick",
+      from: new Date(toMs - OVERLAP_HOURS * 3600_000).toISOString(),
+      to,
+      first_run: true,
+    };
   }
 
   return {
