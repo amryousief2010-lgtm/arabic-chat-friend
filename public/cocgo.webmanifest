@@ -3,7 +3,7 @@
   "name": "cocgo — مندوب نعام العاصمة",
   "short_name": "cocgo",
   "description": "بوابة مندوب التوصيل — نعام العاصمة",
-  "start_url": "/go",
+  "start_url": "/go?source=pwa",
   "scope": "/go",
   "display": "standalone",
   "orientation": "portrait",
