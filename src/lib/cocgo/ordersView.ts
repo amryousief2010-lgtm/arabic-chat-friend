@@ -1,5 +1,6 @@
 import type { CocgoOrder, CocgoRouteRow } from "./api";
 import { normalizeEgyptMobile, toLatinDigits } from "./format";
+import { prepaidSummary } from "./prepaid";
 
 /**
  * cocgo «طلباتي» — pure view logic (grouping by route, due-date rule, search, filters).
@@ -155,4 +156,22 @@ export function groupOrders(rows: CocgoOrder[], today: string, routes?: Map<stri
     return { gov, areas: list, total: list.reduce((n, a) => n + a.orders.length, 0), urgent: list.reduce((n, a) => n + a.urgent, 0) };
   });
   return out.sort((x, y) => (x.gov === UNCLASSIFIED ? 1 : 0) - (y.gov === UNCLASSIFIED ? 1 : 0) || y.urgent - x.urgent || y.total - x.total || x.gov.localeCompare(y.gov, "ar"));
+}
+
+// ------------------------------------------------------------------ sort + money (t825u)
+export type SortKey = "area" | "newest" | "oldest" | "amount";
+export const SORT_LABEL: Record<SortKey, string> = { area: "حسب المنطقة", newest: "الأحدث", oldest: "الأقدم", amount: "المبلغ (الأعلى)" };
+
+/** «المطلوب تحصيله» لطلب = نفس رقم الكارت (remaining_due بعد المدفوع مقدماً). */
+export function dueAmount(o: CocgoOrder): number { return prepaidSummary(o).remaining; }
+export function sumDue(rows: CocgoOrder[]): number { return Math.round(rows.reduce((s, o) => s + dueAmount(o), 0) * 100) / 100; }
+
+/** Flat sort for newest / oldest / amount. "area" keeps the input order (grouping decides). */
+export function sortOrders(rows: CocgoOrder[], key: SortKey): CocgoOrder[] {
+  const t = (o: CocgoOrder) => new Date(o.order_date).getTime() || 0;
+  const list = [...rows];
+  if (key === "newest") return list.sort((a, b) => t(b) - t(a) || b.order_number.localeCompare(a.order_number));
+  if (key === "oldest") return list.sort(byOldest);
+  if (key === "amount") return list.sort((a, b) => dueAmount(b) - dueAmount(a) || byOldest(a, b));
+  return list;
 }

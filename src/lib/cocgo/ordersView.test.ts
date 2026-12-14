@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CocgoOrder, CocgoRouteRow } from "./api";
 import {
-  DUE_AFTER_DAYS, EMPTY_FILTERS, UNCLASSIFIED, addDays, applyFilters, areaInfo, cairoDay, diffDays, dueDay, groupOrders, isUrgent, matchesSearch, overdueDays,
+  DUE_AFTER_DAYS, EMPTY_FILTERS, UNCLASSIFIED, addDays, applyFilters, areaInfo, cairoDay, diffDays, dueAmount, dueDay, groupOrders, isUrgent, matchesSearch, overdueDays,
+  sortOrders, sumDue,
 } from "./ordersView";
 
 const TODAY = "2026-12-08";
@@ -94,5 +95,41 @@ describe("filters", () => {
   it("route + status chips", () => {
     expect(ids({ gov: "الدقهلية" })).toEqual(["O"]); expect(ids({ gov: "الغربية", areaKey: "طنطا" })).toEqual(["T", "Y"]);
     expect(ids({ fee: "confirmed" })).toEqual(["T"]); expect(ids({ fee: "wait_sales" })).toEqual(["Y"]); expect(ids({ fee: "need_fee" })).toEqual(["O"]);
+  });
+});
+
+describe("t825u: grouping across 4 areas, search by last phone digits, sort, totals", () => {
+  const rows = [
+    mk({ order_number: "ORD-A1", assignment_id: "a1", area: "الإسماعيلية", area_key: "اسماعيليه", area_governorate: "الإسماعيلية", order_date: "2026-12-06T10:00:00+00:00", remaining_due: 900, customer_phone: "01011112222" }),
+    mk({ order_number: "ORD-B1", assignment_id: "b1", area: "طنطا", area_key: "طنطا", area_governorate: "الغربية", order_date: "2026-12-07T10:00:00+00:00", remaining_due: 1500, customer_phone: "01099998529" }),
+    mk({ order_number: "ORD-A2", assignment_id: "a2", area: "الإسماعيلية", area_key: "اسماعيليه", area_governorate: "الإسماعيلية", order_date: "2026-12-08T09:00:00+00:00", remaining_due: 300 }),
+    mk({ order_number: "ORD-C1", assignment_id: "c1", area: "السنطة", area_key: "سنطه", area_governorate: "الغربية", order_date: "2026-12-05T10:00:00+00:00", remaining_due: 650 }),
+    mk({ order_number: "ORD-D1", assignment_id: "d1", area: "المنصورة", area_key: "منصوره", area_governorate: "الدقهلية", order_date: "2026-12-04T10:00:00+00:00", expected_amount: 420 }),
+  ];
+  it("interleaved locations end up grouped governorate → city, every order once", () => {
+    const g = groupOrders(rows, TODAY);
+    expect(g.map((x) => x.gov).sort()).toEqual(["الإسماعيلية", "الدقهلية", "الغربية"].sort());
+    const ism = g.find((x) => x.gov === "الإسماعيلية")!;
+    expect(ism.areas).toHaveLength(1);
+    expect(ism.areas[0].orders.map((o) => o.order_number)).toEqual(["ORD-A1", "ORD-A2"]);
+    expect(g.find((x) => x.gov === "الغربية")!.areas.map((a) => a.area).sort()).toEqual(["السنطة", "طنطا"].sort());
+    expect(g.flatMap((x) => x.areas.flatMap((a) => a.orders)).length).toBe(rows.length);
+  });
+  it("search: last 4 digits of the phone, order no., customer, city", () => {
+    expect(rows.filter((o) => matchesSearch(o, "8529")).map((o) => o.order_number)).toEqual(["ORD-B1"]);
+    expect(rows.filter((o) => matchesSearch(o, "٨٥٢٩")).map((o) => o.order_number)).toEqual(["ORD-B1"]);
+    expect(rows.filter((o) => matchesSearch(o, "a2")).map((o) => o.order_number)).toEqual(["ORD-A2"]);
+    expect(rows.filter((o) => matchesSearch(o, "الاسماعيليه")).length).toBe(2);
+    expect(rows.filter((o) => matchesSearch(o, "السنطه")).map((o) => o.order_number)).toEqual(["ORD-C1"]);
+  });
+  it("sort newest / oldest / amount", () => {
+    expect(sortOrders(rows, "newest").map((o) => o.order_number)).toEqual(["ORD-A2", "ORD-B1", "ORD-A1", "ORD-C1", "ORD-D1"]);
+    expect(sortOrders(rows, "oldest").map((o) => o.order_number)).toEqual(["ORD-D1", "ORD-C1", "ORD-A1", "ORD-B1", "ORD-A2"]);
+    expect(sortOrders(rows, "amount").map((o) => o.order_number)).toEqual(["ORD-B1", "ORD-A1", "ORD-C1", "ORD-D1", "ORD-A2"]);
+    expect(sortOrders(rows, "area")).toEqual(rows);
+  });
+  it("dueAmount uses remaining_due (fallback expected_amount); sumDue totals a section", () => {
+    expect(dueAmount(rows[4])).toBe(420);
+    expect(sumDue(rows)).toBe(900 + 1500 + 300 + 650 + 420);
   });
 });
