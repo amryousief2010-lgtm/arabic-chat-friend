@@ -22,7 +22,10 @@ import { matchesCronSecret, readCronSecretHeader, ZODEX_CRON_SECRET_ENV } from "
 import {
   chunk, mapStatusCode, MAX_WAYBILLS_PER_CALL, normalizeStatusText, parseCairoDate, RateLimiter, zodexCall, ZodexAuthError, ZodexRateLimitError,
 } from "../_shared/zodexApiStatus.ts";
-import { assertSafeOrderPatch, decideStatusAction, parseSettings, type OrderSnap } from "../_shared/zodexApiAutoStatus.ts";
+import {
+  assertSafeOrderPatch, BLOCKED_BY_TRIGGER_SKIP, classifyStatusWrite, decideStatusAction, isManualWaybillOrder,
+  MANUAL_WAYBILL_SKIP, noteLineFromPatch, notesAfterConfirmedChange, parseSettings, statusOnlyPatch, type OrderSnap,
+} from "../_shared/zodexApiAutoStatus.ts";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 /** The ONLY tables this function may write. orders and every pre-existing table are read-only here. */
@@ -114,7 +117,7 @@ Deno.serve(async (req) => {
         const orders: any[] = [];
         for (let from = 0; ; from += 1000) {
           const { data, error } = await sb.from("orders")
-            .select("id, order_number, status, shipping_bill_no, shipping_company, source_warehouse_id, notes, delivered_at, created_at, shipping_bill_manual_at")
+            .select("id, order_number, status, shipping_bill_no, shipping_bill_source, shipping_company, source_warehouse_id, notes, delivered_at, created_at, shipping_bill_manual_at")
             .ilike("shipping_bill_no", "ZX%").not("status", "in", FINAL_FILTER).gte("created_at", since)
             .order("created_at").range(from, from + 999);
           if (error) throw new Error("orders read: " + error.message);
@@ -189,18 +192,40 @@ Deno.serve(async (req) => {
             to_status: d.to_status ?? null, action: d.action, skip_reason: d.skip ?? null, api_status_code: api.code,
             api_status_ar: api.status_ar, api_status_date: statusDate, dry_run: dry, applied: false, error: null,
           };
-          if (!dry && d.allowed && d.patch && applied < settings.max_updates_per_run) {
+          if (d.action !== "none" && d.patch && isManualWaybillOrder(o.shipping_bill_source)) {
+            // Manual waybill (shipping_bill_source = 'manual', same condition as lock_manual_waybill): staff-owned.
+            // Never written, no note, and not counted against max_updates_per_run.
+            row.skip_reason = MANUAL_WAYBILL_SKIP;
+            counts.manual_waybill_skipped = (counts.manual_waybill_skipped || 0) + 1;
+          } else if (!dry && d.allowed && d.patch && applied < settings.max_updates_per_run) {
             assertSafeOrderPatch(d.patch);
-            // forward-only + race-safe: only if the order still has the status we decided on
-            const { data: upd, error: uErr } = await sb.from("orders").update(d.patch).eq("id", o.id).eq("status", o.status).select("id");
-            if (uErr) row.error = uErr.message.slice(0, 300);
-            else if (upd && upd.length) {
+            // 1) status/marker columns only — the note is written afterwards, only after a confirmed change.
+            const statusPatch = statusOnlyPatch(d.patch);
+            assertSafeOrderPatch(statusPatch);
+            // forward-only + race-safe: only if the order still has the status we decided on.
+            // RETURNING gives the row AFTER BEFORE triggers, so a trigger that reverted the status is visible.
+            const { data: upd, error: uErr } = await sb.from("orders").update(statusPatch).eq("id", o.id).eq("status", o.status).select("id, status, notes");
+            const res = classifyStatusWrite({ error: uErr, rows: upd as any }, d.to_status);
+            if (res.outcome === "error") row.error = res.error ?? null;
+            else if (res.outcome === "status_changed_meanwhile") row.error = "status_changed_meanwhile";
+            else if (res.outcome === "blocked_by_trigger") {
+              row.skip_reason = BLOCKED_BY_TRIGGER_SKIP;
+              counts.blocked_by_trigger = (counts.blocked_by_trigger || 0) + 1;
+            } else {
               row.applied = true; applied++;
+              // 2) note, only now that the status change is confirmed, and never a duplicate.
+              const line = noteLineFromPatch(d.patch, o.notes);
+              const curNotes = (upd as any)[0]?.notes ?? null;
+              const newNotes = notesAfterConfirmedChange(curNotes, line);
+              if (newNotes != null) {
+                const { error: nErr } = await sb.from("orders").update({ notes: newNotes }).eq("id", o.id);
+                if (nErr) row.error = "note: " + nErr.message.slice(0, 280);
+              }
               if (d.release_agouza) {
                 try { await sb.rpc("release_agouza_stock_reservation", { p_order_id: o.id, p_reason: "zodex_api_return_sync" }); }
                 catch (e) { row.error = "release_agouza: " + String((e as Error)?.message || e).slice(0, 200); }
               }
-            } else row.error = "status_changed_meanwhile";
+            }
           } else if (!dry && d.allowed && applied >= settings.max_updates_per_run) row.skip_reason = "max_updates_per_run";
           actionRows.push(row);
         }
