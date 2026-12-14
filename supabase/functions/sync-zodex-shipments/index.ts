@@ -24,6 +24,7 @@ import {
   isAutoLinkCandidate,
   pickAutoLinkWinner,
   parseZodexDate,
+  phoneIndexKeys,
   pickAwbLinkWinner,
   filterAwbCandidatesByMonth,
   resolveScheduledMode,
@@ -36,6 +37,13 @@ import {
 import {
   MODERATOR_LINK_REASON,
   normalizeArabicName,
+  COMPETING_REASON,
+  LEGACY_EMPTY_MODERATOR_REASON,
+  findCompetingWaybills,
+  isEmptyModeratorText,
+  moderatorsInZodexText,
+  orderModeratorId,
+  type CompetingInput,
   pickModeratorLinkWinner,
   type ModeratorRef,
 } from "../_shared/zodexModeratorLink.ts";
@@ -562,7 +570,30 @@ Deno.serve(async (req) => {
     // Statuses that indicate a return/rejection on Zodex.
     const RETURN_RE_LINK = /مرتجع|مرفوض|رفض|راجع|إلغاء|الغاء|ملغى/;
     stats.returns_link_skipped = 0;
+
+    // Amr 14 Dec 2026: waybills of the same moderator + same customer phone that compete for the
+    // same unlinked candidate order(s) in this scrape → NONE of them is linked (manual link).
+    const competing = new Map<string, string[]>();
+    if (LINK_RULE === "moderator") {
+      const inputs: CompetingInput[] = [];
+      for (const row of allRows) {
+        if (!row.phones.length || alreadyLinkedSet.has(row.bill_no)) continue;
+        const modIds = moderatorsInZodexText(row.moderator_text, moderators);
+        if (modIds.length !== 1) continue;
+        const pc = collectAwbCandidates(row.phones, candidatesByPhone, new Set<string>());
+        if (!pc.length) continue;
+        const mc = filterAwbCandidatesByMonth(pc, row.created_at, row.cod, cycleStart);
+        const mine = mc.list.filter((c: any) => orderModeratorId(c, moderators) === modIds[0]);
+        if (!mine.length) continue;
+        inputs.push({ bill_no: row.bill_no, moderatorIds: modIds, phoneKeys: phoneIndexKeys(...row.phones).filter((k: string) => k.length === 9), candidateOrderIds: mine.map((c: any) => c.id) });
+      }
+      for (const [k, v] of findCompetingWaybills(inputs)) competing.set(k, v);
+    }
+    stats.competing_bills = competing.size;
+    stats.legacy_empty_moderator_linked = 0;
+
     for (const row of allRows) {
+
       const failure = (reason: string, extra: Record<string, any> = {}) => {
         if (stats.link_failures.length < 50) {
           stats.link_failures.push({ bill_no: row.bill_no, reason, phones: row.phones, cod: row.cod, ...extra });
@@ -577,7 +608,15 @@ Deno.serve(async (req) => {
       const isReturnBill = !!(row.status && RETURN_RE_LINK.test(row.status));
 
 
+      if (competing.has(row.bill_no)) {
+        stats.no_matching_order++;
+        stats.moderator_failures[COMPETING_REASON] = (stats.moderator_failures[COMPETING_REASON] || 0) + 1;
+        failure(COMPETING_REASON, { competing_with: competing.get(row.bill_no), moderator_text: stripDigits(row.moderator_text) });
+        continue;
+      }
+
       const phoneCandidates = collectAwbCandidates(row.phones, candidatesByPhone, claimedThisRun);
+
 
       if (!phoneCandidates.length) {
         stats.no_matching_order++;
@@ -600,7 +639,8 @@ Deno.serve(async (req) => {
       }
 
       let picked: { winner: any; reason: string; flags: string[]; score: number };
-      if (LINK_RULE === "moderator") {
+      const emptyModeratorFallback = LINK_RULE === "moderator" && isEmptyModeratorText(row.moderator_text);
+      if (LINK_RULE === "moderator" && !emptyModeratorFallback) {
         // Amr 14 Dec 2026: phone + moderator name in Zodex «رقم الطلب». Amount does not matter.
         // Name mismatch → NOT linked (manual link as before).
         const mp = pickModeratorLinkWinner(candidates, {
@@ -646,7 +686,9 @@ Deno.serve(async (req) => {
           });
           continue;
         }
-        picked = { winner: lp.winner, reason: lp.reason, flags: lp.flags, score: lp.flags.length ? 0.5 : (lp.reason.includes("cod") ? 1 : 0.7) };
+        picked = emptyModeratorFallback
+          ? { winner: lp.winner, reason: LEGACY_EMPTY_MODERATOR_REASON, flags: lp.flags, score: 0.7 }
+          : { winner: lp.winner, reason: lp.reason, flags: lp.flags, score: lp.flags.length ? 0.5 : (lp.reason.includes("cod") ? 1 : 0.7) };
       }
       // Cancelled order: documentation link only (status/stock/ledger never touched).
       if (picked.flags.length) {
@@ -671,6 +713,7 @@ Deno.serve(async (req) => {
       }
       claimedThisRun.add(winner.id);
       stats.linked++;
+      if (picked.reason === LEGACY_EMPTY_MODERATOR_REASON) stats.legacy_empty_moderator_linked++;
       auditInserts.push({
         bill_no: row.bill_no,
         order_id: winner.id,

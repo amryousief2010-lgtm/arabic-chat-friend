@@ -11,6 +11,10 @@ import { amountMatchesZodex, isCancelledStatus } from "./zodexSync.ts";
 
 /** Match reason written to zodex_bill_link_audit.match_reason. */
 export const MODERATOR_LINK_REASON = "phone+moderator";
+/** «رقم الطلب» empty → legacy phone+amount rule (Amr, 14 Dec 2026). */
+export const LEGACY_EMPTY_MODERATOR_REASON = "legacy_empty_moderator";
+/** Two or more waybills of the same moderator + same customer phone compete for the same order(s) → none linked. */
+export const COMPETING_REASON = "competing_waybills_same_moderator_phone";
 
 /**
  * EDITABLE alias map: how a moderator's name may be spelled on the Zodex side.
@@ -22,6 +26,9 @@ export const MODERATOR_LINK_REASON = "phone+moderator";
 export const ZODEX_MODERATOR_ALIASES: Record<string, string[]> = {
   // coc «سها» is written «سهي» / «سهى» in Zodex (Amr, 14 Dec 2026).
   "سها": ["سهي", "سهى"],
+  // Old Zodex name «منال» = هاجر; «فاظمه» = typo of فاطمة (Amr, 14 Dec 2026).
+  "هاجر": ["منال"],
+  "فاطمة": ["فاظمه"],
 };
 
 const DIACRITICS = /[\u064B-\u065F\u0670\u06D6-\u06ED]/g; // tashkeel + superscript alef + quranic marks
@@ -193,4 +200,48 @@ export function pickModeratorLinkWinner<
     flags,
     amountOk: ctx.cod > 0 ? amountMatchesZodex(Number(winner.total || 0), ctx.cod).ok : true,
   };
+}
+
+/** A Zodex row with no name in «رقم الطلب» (empty, or only a phone / digits). */
+export function isEmptyModeratorText(text: string | null | undefined): boolean {
+  return !normalizeArabicName(text);
+}
+
+export interface CompetingInput {
+  bill_no: string;
+  /** Moderator ids named in the Zodex «رقم الطلب» (after aliases); competition is per moderator. */
+  moderatorIds: string[];
+  /** Phone keys of the row (last 9 digits etc.). */
+  phoneKeys: string[];
+  /** Candidate order ids this bill could link to (phone + eligibility + month + same moderator). */
+  candidateOrderIds: string[];
+}
+
+/**
+ * Amr 14 Dec 2026: if two or more waybills of the SAME moderator and the SAME customer phone
+ * compete for the same candidate order(s), NONE of them is linked — even if one would
+ * otherwise win. "Compete" = their candidate-order sets (in the current scrape / matching
+ * window) share at least one order. Connected components, so A~B and B~C block all three.
+ * Returns bill_no → the other competing bill numbers.
+ */
+export function findCompetingWaybills(bills: CompetingInput[]): Map<string, string[]> {
+  const parent = new Map<string, string>();
+  const find = (x: string): string => { let r = x; while (parent.get(r) !== r) r = parent.get(r)!; return r; };
+  const union = (a: string, b: string) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(ra, rb); };
+  for (const b of bills) parent.set(b.bill_no, b.bill_no);
+  const idx = new Map<string, string[]>();
+  for (const b of bills) {
+    for (const m of b.moderatorIds) for (const p of b.phoneKeys) for (const o of b.candidateOrderIds) {
+      const k = m + "|" + p + "|" + o;
+      const l = idx.get(k) ?? [];
+      if (!l.includes(b.bill_no)) l.push(b.bill_no);
+      idx.set(k, l);
+    }
+  }
+  for (const l of idx.values()) for (let i = 1; i < l.length; i++) union(l[0], l[i]);
+  const groups = new Map<string, string[]>();
+  for (const b of bills) { const r = find(b.bill_no); groups.set(r, [...(groups.get(r) ?? []), b.bill_no]); }
+  const out = new Map<string, string[]>();
+  for (const g of groups.values()) if (g.length > 1) for (const bill of g) out.set(bill, g.filter((x) => x !== bill));
+  return out;
 }

@@ -50,7 +50,7 @@ describe("moderator in Zodex text", () => {
   });
   it("whole words only; unknown names do not match", () => {
     expect(moderatorsInZodexText("مريمان", MODS)).toEqual([]);
-    expect(moderatorsInZodexText("منال", MODS)).toEqual([]);
+    expect(moderatorsInZodexText("سعاد", MODS)).toEqual([]);
     expect(moderatorsInZodexText("", MODS)).toEqual([]);
   });
   it("order moderator resolves by id, then by free text", () => {
@@ -72,7 +72,7 @@ describe("pickModeratorLinkWinner", () => {
   });
   it("does not link when the Zodex field is empty or names nobody", () => {
     expect(pick([ord({})], "").failure).toBe("no_moderator_in_zodex_row");
-    expect(pick([ord({})], "منال").failure).toBe("moderator_name_unknown");
+    expect(pick([ord({})], "سعاد").failure).toBe("moderator_name_unknown");
   });
   it("refuses a field naming two moderators", () => {
     expect(pick([ord({})], "آيه هاجر").failure).toBe("moderator_name_ambiguous");
