@@ -152,6 +152,71 @@ export function decideStatusAction(
   };
 }
 
+/**
+ * Manual waybill = the exact condition trg_lock_manual_waybill / lock_manual_waybill() uses:
+ *   OLD.shipping_bill_source = 'manual'
+ * (NULL or any other value is not manual). The API updater never writes such an order: for a Zodex-style
+ * write the trigger silently reverts status on a return, and a delivered patch (no Zodex marker column)
+ * would slip past the trigger — either way the manual waybill belongs to staff (م. آلاء).
+ */
+export function isManualWaybillOrder(shippingBillSource: unknown): boolean {
+  return shippingBillSource === "manual";
+}
+export const MANUAL_WAYBILL_SKIP = "manual_waybill" as const;
+export const BLOCKED_BY_TRIGGER_SKIP = "blocked_by_trigger" as const;
+
+/** Stable part of every API return note line (the «[مرتجع - <stamp>]» prefix changes every run). */
+export const RETURN_NOTE_MARK = "] مرتجع من زودكس (API:";
+
+/** The status/marker part of a decision patch, WITHOUT notes (notes are written only after a confirmed change). */
+export function statusOnlyPatch(patch: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(patch)) if (k !== "notes") out[k] = v;
+  return out;
+}
+
+/** The note line a decision wants to append (returns only), or null. */
+export function noteLineFromPatch(patch: Record<string, unknown> | undefined, existingNotes: string | null | undefined): string | null {
+  if (!patch || typeof patch.notes !== "string") return null;
+  const prefix = existingNotes ? existingNotes + "\n" : "";
+  const full = patch.notes;
+  return full.startsWith(prefix) ? full.slice(prefix.length) : full;
+}
+
+/** True when the order notes already carry an API return note (any stamp). */
+export function hasReturnNote(notes: string | null | undefined): boolean {
+  return typeof notes === "string" && notes.includes(RETURN_NOTE_MARK);
+}
+
+/**
+ * Notes to write after a CONFIRMED status change: current notes + the line, or null when nothing
+ * should be written (no line, or an API return note is already present).
+ */
+export function notesAfterConfirmedChange(currentNotes: string | null | undefined, line: string | null): string | null {
+  if (!line) return null;
+  if (line.includes(RETURN_NOTE_MARK) && hasReturnNote(currentNotes)) return null;
+  if (typeof currentNotes === "string" && currentNotes.split("\n").includes(line)) return null;
+  return (currentNotes ? currentNotes + "\n" : "") + line;
+}
+
+/**
+ * Outcome of the status write, judged on the row RETURNED by the UPDATE (after all BEFORE triggers).
+ *  - error                     → error (unchanged behaviour)
+ *  - no row                    → status_changed_meanwhile (unchanged behaviour)
+ *  - row, status !== to_status → blocked_by_trigger (a trigger reverted the change)
+ *  - row, status === to_status → applied
+ */
+export function classifyStatusWrite(
+  res: { error?: { message?: string } | null; rows?: { status?: unknown }[] | null },
+  toStatus: string | undefined,
+): { outcome: "applied" | "blocked_by_trigger" | "status_changed_meanwhile" | "error"; error?: string } {
+  if (res.error) return { outcome: "error", error: String(res.error.message || "update error").slice(0, 300) };
+  const rows = res.rows || [];
+  if (!rows.length) return { outcome: "status_changed_meanwhile" };
+  if (toStatus != null && String(rows[0].status ?? "") !== toStatus) return { outcome: "blocked_by_trigger" };
+  return { outcome: "applied" };
+}
+
 /** Only these order columns may ever be written by the API updater. */
 export const ORDER_PATCH_ALLOWED = new Set(["status", "notes", "update_status_marker", "update_status_updated_at", "delivered_at"]);
 export function assertSafeOrderPatch(patch: Record<string, unknown>): void {
