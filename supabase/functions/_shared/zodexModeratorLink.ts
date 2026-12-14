@@ -117,17 +117,14 @@ export type ModeratorLinkFailure =
   | "moderator_name_unknown"         // text present but names no cm_moderators moderator
   | "moderator_name_ambiguous"       // names two different moderators
   | "moderator_mismatch"             // phone matches orders, none registered by that moderator
-  | "no_order_before_shipment"       // same phone + moderator, but every order is newer than the shipment
   | "ambiguous_orders";              // several equally close orders, amount can't separate them
 
 export type ModeratorLinkPick<T> =
   | { winner: T; reason: string; flags: string[]; failure?: undefined; amountOk: boolean }
   | { winner?: undefined; failure: ModeratorLinkFailure; detail?: Record<string, unknown> };
 
-/** Orders created within this many minutes of each other count as "equally close" → amount tie-break. */
+/** Orders whose distance from the shipment date differs by at most this many minutes are "equally close" → amount tie-break. */
 export const MODERATOR_TIE_WINDOW_MIN = 10;
-/** An order may be created this many minutes AFTER the shipment date (clock skew / date rounding). */
-export const MODERATOR_SHIPMENT_GRACE_MIN = 5;
 
 /**
  * Pick the order for a waybill among candidates ALREADY filtered for phone,
@@ -138,9 +135,11 @@ export const MODERATOR_SHIPMENT_GRACE_MIN = 5;
  * - Only orders of that moderator are considered.
  * - Open orders preferred; cancelled used only when no open one (documentation link).
  *   A return bill links only to a cancelled order (as before).
- * - Closest order created BEFORE the shipment wins; orders created within
- *   MODERATOR_TIE_WINDOW_MIN of the best one are tie candidates → amount decides;
- *   still tied → refuse (ambiguous_orders).
+ * - The order closest in time to the Zodex shipment date wins. Live data (7 days, 255 waybills):
+ *   staff often create the coc order up to ~2h AFTER the shipment was registered in Zodex, so
+ *   "created before the shipment" cannot be required; absolute distance is used.
+ *   Orders whose distance is within MODERATOR_TIE_WINDOW_MIN of the best one are tie candidates →
+ *   amount decides; still tied → refuse (ambiguous_orders).
  */
 export function pickModeratorLinkWinner<
   T extends { id: string; total?: number | null; created_at: string; status?: string | null; moderator_id?: string | null; moderator?: string | null },
@@ -172,17 +171,13 @@ export function pickModeratorLinkWinner<
   if (!pool.length) return { failure: "moderator_mismatch", detail: { candidates: candidates.length, reason: "only_open_orders_for_return_bill" } };
 
   const billMs = ctx.billCreatedAt ? new Date(ctx.billCreatedAt).getTime() : NaN;
-  let ranked = pool.map((c) => ({ c, t: new Date(c.created_at).getTime() }));
-  if (Number.isFinite(billMs)) {
-    const limit = billMs + MODERATOR_SHIPMENT_GRACE_MIN * 60_000;
-    ranked = ranked.filter((r) => r.t <= limit);
-    if (!ranked.length) return { failure: "no_order_before_shipment" };
-    ranked.sort((a, b) => b.t - a.t); // newest-before-shipment first = closest
-  } else {
-    ranked.sort((a, b) => b.t - a.t);
-  }
+  const dist = (c: T) => {
+    const t = new Date(c.created_at).getTime();
+    return Number.isFinite(billMs) ? Math.abs(t - billMs) : -t; // no bill date: newest order is the closest
+  };
+  const ranked = pool.map((c) => ({ c, d: dist(c) })).sort((x, y) => x.d - y.d);
   const best = ranked[0];
-  const tied = ranked.filter((r) => best.t - r.t <= MODERATOR_TIE_WINDOW_MIN * 60_000);
+  const tied = ranked.filter((r) => r.d - best.d <= MODERATOR_TIE_WINDOW_MIN * 60_000);
   let winner = best.c;
   if (tied.length > 1) {
     const byAmount = tied.filter((r) => amountMatchesZodex(Number(r.c.total || 0), ctx.cod).ok);

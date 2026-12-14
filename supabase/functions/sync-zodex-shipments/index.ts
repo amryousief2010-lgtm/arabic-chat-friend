@@ -162,9 +162,12 @@ function parseShippingRows(html: string, dbg?: any): ShipRow[] {
   const rows: ShipRow[] = [];
   const seen = new Set<string>();
 
-  // «رقم الطلب» column: locate it from the table header row(s). A header row is
-  // only trusted for data rows with the same number of cells (no colspan guessing).
-  const orderNoIdxByLen = new Map<number, number>();
+  // «رقم الطلب» column: located from the table header. Live shippings.php rows have ONE td
+  // fewer than the header has th (the hidden «منطقة الراسل الفرعى» column has no cell), and some
+  // rows carry an extra trailing cell, so the index is NOT taken by position alone: for each row
+  // we try a left shift of 1, 0, 2 and accept the first where the «مبلغ التحصيل» cell is numeric
+  // and the «موبايل 1» cell is a pure phone. No shift validates → moderator_text "" (never guess).
+  const norm = (t: string) => normalizeArabicName(t);
   const headerRows: string[][] = [];
   for (const hr of html.split(/<tr[\s>]/i)) {
     if (!/<th[\s>]/i.test(hr)) continue;
@@ -173,12 +176,14 @@ function parseShippingRows(html: string, dbg?: any): ShipRow[] {
     let hm: RegExpExecArray | null;
     while ((hm = thRe.exec(hr)) !== null) ths.push(stripTags(hm[1]));
     if (ths.length) headerRows.push(ths);
-    const at = ths.findIndex((t) => normalizeArabicName(t) === normalizeArabicName("رقم الطلب"));
-    if (at >= 0 && !orderNoIdxByLen.has(ths.length)) orderNoIdxByLen.set(ths.length, at);
   }
+  const hdr = headerRows.find((h) => h.some((t) => norm(t) === norm("رقم الطلب"))) ?? null;
+  const hOrder = hdr ? hdr.findIndex((t) => norm(t) === norm("رقم الطلب")) : -1;
+  const hCod = hdr ? hdr.findIndex((t) => norm(t) === norm("مبلغ التحصيل")) : -1;
+  const hPhone1 = hdr ? hdr.findIndex((t) => norm(t) === norm("موبايل 1") || /^موبايل\s*1$/.test(t.trim())) : -1;
   if (dbg) {
-    dbg.order_no_header_rows = headerRows.filter((h) => h.some((t) => /رقم الطلب/.test(t))).map((h) => h.length);
-    dbg.headers = headerRows.find((h) => h.some((t) => /رقم الطلب/.test(t))) ?? headerRows[0] ?? [];
+    dbg.headers = hdr ?? headerRows[0] ?? [];
+    dbg.header_idx = { order_no: hOrder, cod: hCod, phone1: hPhone1 };
   }
 
   const chunks = html.split(/<tr[\s>]/i);
@@ -248,13 +253,27 @@ function parseShippingRows(html: string, dbg?: any): ShipRow[] {
       if (!updatedAt || new Date(d).getTime() > new Date(updatedAt).getTime()) updatedAt = d;
     }
 
-    const oIdx = orderNoIdxByLen.get(cells.length);
+    let oIdx: number | undefined;
+    if (hdr && hOrder >= 0 && hCod >= 0 && hPhone1 >= 0) {
+      for (const shift of [1, 0, 2]) {
+        const cc = cells[hCod - shift];
+        const pc = cells[hPhone1 - shift];
+        if (cc !== undefined && pc !== undefined && /^\d{1,7}(\.\d+)?$/.test(cc) && /^[\d\s+()\-]{10,20}$/.test(pc) && cells[hOrder - shift] !== undefined) {
+          oIdx = hOrder - shift;
+          break;
+        }
+      }
+    }
     const moderatorText = oIdx !== undefined ? (cells[oIdx] || "") : "";
     if (dbg) {
       dbg.rows_total = (dbg.rows_total || 0) + 1;
       if (oIdx === undefined) dbg.rows_without_order_no_col = (dbg.rows_without_order_no_col || 0) + 1;
       dbg.td_lens = dbg.td_lens || {};
+      if (oIdx !== undefined) { dbg.shifts = dbg.shifts || {}; const k = String(hOrder - oIdx); dbg.shifts[k] = (dbg.shifts[k] || 0) + 1; }
       dbg.td_lens[cells.length] = (dbg.td_lens[cells.length] || 0) + 1;
+      dbg.samples = dbg.samples || {};
+      const sl = (dbg.samples[cells.length] = dbg.samples[cells.length] || []);
+      if (sl.length < 3) sl.push(cells.map((c) => c.replace(/\d{7,}/g, "#").slice(0, 60)));
     }
 
     rows.push({
@@ -452,7 +471,7 @@ Deno.serve(async (req) => {
     // even if the page cap ended the loop before the 2 grace pages: that is a complete cycle
     // (otherwise the timestamp is never saved and every run falls back to a wide scrape).
     if (!paginationComplete && sawOlderThanWindow && win.mode === "quick") paginationComplete = true;
-    stats.moderator_column = { headers: parseDbg.headers ?? [], rows_total: parseDbg.rows_total ?? 0, rows_without_column: parseDbg.rows_without_order_no_col ?? 0, td_lens: parseDbg.td_lens ?? {} };
+    stats.moderator_column = { headers: parseDbg.headers ?? [], rows_total: parseDbg.rows_total ?? 0, rows_without_column: parseDbg.rows_without_order_no_col ?? 0, shifts: parseDbg.shifts ?? {}, header_idx: parseDbg.header_idx ?? null, td_lens: parseDbg.td_lens ?? {} };
     // Idempotency: one row per waybill, freshest wins (48h overlap re-reads rows).
     const allRows: ShipRow[] = dedupeByBill(fetched);
 
@@ -689,7 +708,7 @@ Deno.serve(async (req) => {
           });
         }
       }
-      return new Response(JSON.stringify({ success: true, dry_run: true, stats, errors, would_link: auditInserts.length, debug_rows: debugRows }), {
+      return new Response(JSON.stringify({ success: true, dry_run: true, stats, errors, would_link: auditInserts.length, parse_samples: body.debug_rows === true ? parseDbg.samples : undefined, debug_rows: debugRows }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

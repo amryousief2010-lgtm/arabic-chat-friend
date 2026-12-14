@@ -80,13 +80,13 @@ describe("pickModeratorLinkWinner", () => {
   it("سها on coc matches سهي on Zodex", () => {
     expect(pick([ord({ id: "s", moderator_id: "soha" })], "سهي").winner?.id).toBe("s");
   });
-  it("picks the order closest before the shipment", () => {
+  it("picks the order closest in time to the shipment", () => {
     const p = pick([ord({ id: "old", created_at: "2026-12-08T10:00:00Z" }), ord({ id: "near", created_at: "2026-12-10T09:00:00Z" })], "اية");
     expect(p.winner?.id).toBe("near");
   });
-  it("ignores orders created after the shipment", () => {
-    const p = pick([ord({ id: "later", created_at: "2026-12-11T10:00:00Z" })], "اية");
-    expect(p.failure).toBe("no_order_before_shipment");
+  it("an order created 2h AFTER the shipment (real data) beats an older order days before", () => {
+    const p = pick([ord({ id: "old", created_at: "2026-12-08T10:00:00Z" }), ord({ id: "after", created_at: "2026-12-10T14:00:00Z" })], "اية");
+    expect(p.winner?.id).toBe("after");
   });
   it("amount breaks a tie between orders created minutes apart; still tied -> refuse", () => {
     const a = ord({ id: "a", created_at: "2026-12-10T09:00:00Z", total: 490 });
