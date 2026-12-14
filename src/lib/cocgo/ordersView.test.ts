@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CocgoOrder, CocgoRouteRow } from "./api";
 import {
-  DUE_AFTER_DAYS, EMPTY_FILTERS, UNCLASSIFIED, addDays, applyFilters, areaInfo, cairoDay, diffDays, dueAmount, dueDay, groupOrders, isUrgent, matchesSearch, overdueDays,
+  DUE_AFTER_DAYS, EMPTY_FILTERS, UNCLASSIFIED, UNKNOWN_CITY, addDays, applyFilters, areaInfo, cairoDay, diffDays, dueAmount, dueDay, groupOrders, isUrgent, matchesSearch, overdueDays,
   sortOrders, sumDue,
 } from "./ordersView";
 
@@ -44,9 +44,13 @@ describe("area identity", () => {
     expect(areaInfo(mk({ area_key: null, area_governorate: null, area: "قرية س" }))).toMatchObject({ gov: UNCLASSIFIED, area: "قرية س", classified: false });
     expect(areaInfo(mk({ area_governorate: "" })).gov).toBe(UNCLASSIFIED);
   });
-  it("cocgo_my_routes is_aliased=false → غير مصنّف", () => {
-    expect(areaInfo(mk({}), new Map([["طنطا", route({ is_aliased: false })]])).gov).toBe(UNCLASSIFIED);
+  it("cocgo_my_routes is_aliased=false but governorate known → stays under that governorate (short area kept)", () => {
+    expect(areaInfo(mk({}), new Map([["طنطا", route({ is_aliased: false })]]))).toMatchObject({ gov: "الغربية", area: "طنطا", classified: true });
     expect(areaInfo(mk({ area_governorate: "x" }), new Map([["طنطا", route({})]])).gov).toBe("الغربية");
+  });
+  it("is_aliased=false and no known governorate → غير مصنّف", () => {
+    expect(areaInfo(mk({ area_governorate: null, governorate: null }), new Map([["طنطا", route({ is_aliased: false, governorate: "غير محدد" })]])).gov).toBe(UNCLASSIFIED);
+    expect(areaInfo(mk({ area_governorate: "غير محدد", governorate: "" }), new Map([["طنطا", route({ is_aliased: false, governorate: "" })]])).gov).toBe(UNCLASSIFIED);
   });
 });
 
@@ -131,5 +135,97 @@ describe("t825u: grouping across 4 areas, search by last phone digits, sort, tot
   it("dueAmount uses remaining_due (fallback expected_amount); sumDue totals a section", () => {
     expect(dueAmount(rows[4])).toBe(420);
     expect(sumDue(rows)).toBe(900 + 1500 + 300 + 650 + 420);
+  });
+});
+
+describe("unlisted areas with a known governorate (orders hidden under «غير مصنّف»)", () => {
+  // Shape of the 16 active cocgo orders whose area is not in cocgo_area_aliases (prod, 2026-12-14). Customer data omitted.
+  const LONG = "ش السرايا او الصاغه محافظة كفر الشيخ مدينه دسوق الميدان الابراهيمى ش السرايا بجوار عبدالستار ابوليله الصايغ كفر الشيخ";
+  const LONG_KEY = "شالسرايااوالصاغهمحافظهكفرالشيخمدينهدسوقالميدانالابراهيميشالسرايابجوارعبدالستارابوليلهالصايغكفرالشيخ";
+  const affected: [string, string, string, string, string][] = [
+    // order, assignment status, area, area_key, governorate
+    ["ORD-20261208-281997", "assigned", "الموقف", "موقف", "الإسكندرية"],
+    ["ORD-20261209-375280", "assigned", "موقف", "موقف", "الإسكندرية"],
+    ["ORD-20261211-616448", "assigned", "المنشيه", "منشيه", "الإسكندرية"],
+    ["ORD-20261209-955389", "assigned", "دماص", "دماص", "الدقهلية"],
+    ["ORD-20261209-068772", "assigned", "ابو حماد", "ابوحماد", "الشرقية"],
+    ["ORD-20261212-018981", "assigned", "القنايات", "قنايات", "الشرقية"],
+    ["ORD-20261211-183966", "assigned", "الغربية طنطا", "غربيهطنطا", "الغربية"],
+    ["ORD-20261209-010392", "assigned", "بهتيم", "بهتيم", "القليوبية"],
+    ["ORD-20261210-132261", "assigned", "شبرا", "شبرا", "القليوبية"],
+    ["ORD-20261211-495566", "assigned", "الباجور", "باجور", "المنوفية"],
+    ["ORD-20261211-562519", "assigned", "الشهداء", "شهداء", "المنوفية"],
+    ["ORD-20261208-384824", "out_for_delivery", "دمياط القديمه", "دمياطالقديمه", "دمياط"],
+    ["ORD-20261210-054926", "assigned", "دمياط القديمه", "دمياطالقديمه", "دمياط"],
+    ["ORD-20261213-831578", "assigned", "دمياط او العاشر", "دمياطاوالعاشر", "دمياط"],
+    ["ORD-20261208-398212", "out_for_delivery", "الحامول", "حامول", "كفر الشيخ"],
+    ["ORD-20261209-838514", "assigned", LONG, LONG_KEY, "كفر الشيخ"],
+  ];
+  const rows = affected.map(([n, st, area, k, g]) => mk({ order_number: n, assignment_id: n, status: st as CocgoOrder["status"], area, area_key: k, area_governorate: g, governorate: g }));
+  const alias = (area: string, k: string, g: string) => route({ area, area_key: k, governorate: g, is_aliased: true });
+  const routes = new Map<string, CocgoRouteRow>();
+  for (const o of rows) routes.set(o.area_key!, route({ area: o.area!, area_key: o.area_key!, governorate: o.area_governorate!, is_aliased: false }));
+  for (const [a, k, g] of [["بيلا", "بيلا", "كفر الشيخ"], ["دسوق", "دسوق", "كفر الشيخ"], ["كفر الشيخ", "كفرالشيخ", "كفر الشيخ"],
+    ["طنطا", "طنطا", "الغربية"], ["الغربية (المحافظة فقط)", "غربيه(المحافظهفقط)", "الغربية"], ["دمياط", "دمياط", "دمياط"],
+    ["الإسكندرية", "اسكندريه", "الإسكندرية"], ["محرم بك (الإسكندرية)", "محرمبك", "الإسكندرية"], ["شبرا الخيمة", "شبراالخيمه", "القليوبية"]] as const) {
+    routes.set(k, alias(a, k, g));
+  }
+  // «طلباتي» split as in CocgoApp: assigned and not waiting on a sales return decision
+  const talabati = rows.filter((o) => o.status === "assigned");
+
+  it("all 16 leave «غير مصنّف» and land under their own governorate", () => {
+    const counts: Record<string, number> = {};
+    for (const o of rows) {
+      const info = areaInfo(o, routes);
+      expect(info.gov).toBe(o.area_governorate);
+      expect(info.classified).toBe(true);
+      counts[info.gov] = (counts[info.gov] ?? 0) + 1;
+    }
+    expect(counts).toEqual({ "الإسكندرية": 3, "الدقهلية": 1, "الشرقية": 2, "الغربية": 1, "القليوبية": 2, "المنوفية": 2, "دمياط": 3, "كفر الشيخ": 2 });
+    expect(groupOrders(rows, TODAY, routes).some((g) => g.gov === UNCLASSIFIED)).toBe(false);
+  });
+
+  it("«طلباتي» (14 of the 16): the سيد عوض محمد order appears under كفر الشيخ → دسوق, not as a street-address header", () => {
+    expect(talabati).toHaveLength(14);
+    const target = talabati.find((o) => o.order_number === "ORD-20261209-838514")!;
+    expect(areaInfo(target, routes)).toEqual({ gov: "كفر الشيخ", area: "دسوق", key: "دسوق", classified: true });
+    const ks = groupOrders(talabati, TODAY, routes).find((g) => g.gov === "كفر الشيخ")!;
+    expect(ks.areas.map((a) => a.area)).toEqual(["دسوق"]);
+    expect(ks.areas[0].orders.map((o) => o.order_number)).toEqual(["ORD-20261209-838514"]);
+  });
+
+  it("short unlisted areas keep their own name; «الغربية طنطا» joins طنطا? no — kept as written", () => {
+    const byNo = Object.fromEntries(rows.map((o) => [o.order_number, areaInfo(o, routes)]));
+    expect(byNo["ORD-20261208-398212"]).toMatchObject({ gov: "كفر الشيخ", area: "الحامول" });
+    expect(byNo["ORD-20261210-132261"]).toMatchObject({ gov: "القليوبية", area: "شبرا" });
+    expect(byNo["ORD-20261211-183966"]).toMatchObject({ gov: "الغربية", area: "الغربية طنطا" });
+    expect(byNo["ORD-20261208-281997"].key).toBe(byNo["ORD-20261209-375280"].key);
+  });
+
+  it("governorate chip filter matches the grouping", () => {
+    const ids = (gov: string) => applyFilters(rows, { ...EMPTY_FILTERS, gov }, TODAY, routes).map((o) => o.order_number);
+    expect(ids("كفر الشيخ").sort()).toEqual(["ORD-20261208-398212", "ORD-20261209-838514"]);
+    expect(ids("دمياط")).toHaveLength(3);
+    expect(ids(UNCLASSIFIED)).toEqual([]);
+    expect(applyFilters(rows, { ...EMPTY_FILTERS, gov: "كفر الشيخ", areaKey: "دسوق" }, TODAY, routes).map((o) => o.order_number)).toEqual(["ORD-20261209-838514"]);
+  });
+
+  it("governorate / area load summary counts the regrouped orders", async () => {
+    const { aggregateLoad } = await import("./loadSummary");
+    const ks = groupOrders(talabati, TODAY, routes).find((g) => g.gov === "كفر الشيخ")!;
+    expect(aggregateLoad(ks.areas.flatMap((a) => a.orders)).orderCount).toBe(1);
+    expect(aggregateLoad(applyFilters(rows, { ...EMPTY_FILTERS, gov: "كفر الشيخ" }, TODAY, routes)).orderCount).toBe(2);
+  });
+
+  it("long address with no recognizable city → «مدينة غير محددة» under its governorate", () => {
+    const o = mk({ area: "شارع الجمهورية بجوار المسجد الكبير عمارة 5 الدور التالت شقة 9", area_key: "xyz", area_governorate: "كفر الشيخ", governorate: "كفر الشيخ" });
+    const rs = new Map(routes); rs.set("xyz", route({ area: o.area!, area_key: "xyz", governorate: "كفر الشيخ", is_aliased: false }));
+    expect(areaInfo(o, rs)).toMatchObject({ gov: "كفر الشيخ", area: UNKNOWN_CITY });
+    // routes unavailable: still not a street-address header
+    expect(areaInfo(o)).toMatchObject({ gov: "كفر الشيخ", area: UNKNOWN_CITY });
+  });
+
+  it("routes unavailable: short unlisted areas still use the order governorate", () => {
+    expect(areaInfo(rows[14])).toMatchObject({ gov: "كفر الشيخ", area: "الحامول", classified: true });
   });
 });
