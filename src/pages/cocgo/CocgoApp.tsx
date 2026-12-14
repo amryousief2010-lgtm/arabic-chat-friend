@@ -648,12 +648,6 @@ function Portal() {
   }
 
   const initial = (summary?.full_name ?? "").trim().charAt(0) || "؟";
-  const list = (rows: CocgoOrder[], empty: string) => (
-    <section style={{ padding: G.md }}>
-      {!loading && rows.length === 0 && <p className="text-center" style={{ marginTop: G.xl, color: "#6b5b78" }}>{empty}</p>}
-      {rows.map((o) => <OrderCard key={o.assignment_id} o={o} options={options} onDone={load} />)}
-    </section>
-  );
 
   return (
     <div className="min-h-screen" style={{ paddingBottom: G.xxl + G.md }}>
@@ -686,7 +680,10 @@ function Portal() {
         <OrdersView rows={assigned} loading={loading} empty="لا توجد طلبات مسندة إليك الآن"
           renderCard={(o) => <OrderCard key={o.assignment_id} o={o} options={options} onDone={load} />} />
       )}
-      {view === "road" && list(onRoad, "لا توجد طلبات في الطريق — ابدأ التوصيل من «طلباتي»")}
+      {view === "road" && (
+        <OrdersView rows={onRoad} loading={loading} empty="لا توجد طلبات في الطريق — ابدأ التوصيل من «طلباتي»"
+          renderCard={(o) => <OrderCard key={o.assignment_id} o={o} options={options} onDone={load} />} />
+      )}
       {view === "cash" && <CashDueView s={summary} rows={cashDue} onDone={load} feeBlockedOnRoad={feeBlockedOnRoad} onOpenRoad={() => open("road")} />}
       {view === "routes" && <RoutesView onChanged={load} />}
       {view === "me" && <MeTab s={summary} />}
