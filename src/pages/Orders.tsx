@@ -1,4 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from "react";
+import WebsiteFreeShipWarning from "@/components/orders/WebsiteFreeShipWarning";
+import { orderNeedsFreeShipWarning } from "@/lib/websiteFreeShipWarning";
 import { Link, useSearchParams } from "react-router-dom";
 import { summarizeOrderItems } from "@/lib/orderItemSummary";
 import { CollapsibleNotes } from "@/components/CollapsibleNotes";
@@ -3248,6 +3250,16 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                         </div>
                       ) : null;
                     })()}
+
+                    <WebsiteFreeShipWarning
+                      show={orderNeedsFreeShipWarning({
+                        source: order.source,
+                        governorate: order.governorate,
+                        fulfillment_type: order.fulfillment_type,
+                        items: order.items,
+                        offer_instances: order.offer_instances,
+                      })}
+                    />
 
                     {order.notes && (
                       <CollapsibleNotes text={order.notes} testId={"order-notes-" + order.id} className="text-[11px] bg-muted/50 border rounded px-2 py-1" />

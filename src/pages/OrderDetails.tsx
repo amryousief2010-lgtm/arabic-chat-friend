@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import WebsiteFreeShipWarning from "@/components/orders/WebsiteFreeShipWarning";
+import { orderNeedsFreeShipWarning } from "@/lib/websiteFreeShipWarning";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import Header from "@/components/layout/Header";
@@ -105,6 +107,9 @@ interface Order {
   moderator: string | null;
   source_warehouse_name: string | null;
   source: string | null;
+  woo_order_id?: number | null;
+  fulfillment_type?: string | null;
+  customer_governorate?: string | null;
   items: OrderItem[];
   collection_method?: string | null;
   courier_cash_due?: number;
@@ -249,7 +254,7 @@ const OrderDetails = () => {
         .from('orders')
         .select(`
           *,
-          customers (name, phone)
+          customers (name, phone, governorate)
         `)
         .eq('id', orderId)
         .maybeSingle();
@@ -322,6 +327,9 @@ const OrderDetails = () => {
         moderator: (orderData as any).moderator ?? null,
         source_warehouse_name: sourceWarehouseName,
         source: (orderData as any).source ?? null,
+        woo_order_id: (orderData as any).woo_order_id ?? null,
+        fulfillment_type: (orderData as any).fulfillment_type ?? null,
+        customer_governorate: (orderData as any).customers?.governorate ?? null,
         collection_method: (orderData as any).collection_method ?? null,
         courier_cash_due: Number((orderData as any).courier_cash_due ?? 0),
         vodafone_cash_amount: Number((orderData as any).vodafone_cash_amount ?? 0),
@@ -647,6 +655,15 @@ const OrderDetails = () => {
                       </div>
                     ) : null;
                   })()}
+                  <WebsiteFreeShipWarning
+                    show={orderNeedsFreeShipWarning({
+                      source: order.source,
+                      woo_order_id: order.woo_order_id,
+                      governorate: order.customer_governorate,
+                      fulfillment_type: order.fulfillment_type,
+                      items: order.items,
+                    })}
+                  />
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">رسوم التوصيل</span>
                     <span>{order.delivery_fee.toLocaleString()} ج.م</span>
