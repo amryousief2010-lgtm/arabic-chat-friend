@@ -97,6 +97,7 @@ import { fetchOrderItemsForOrderIds, groupOrderItemsByOrderId } from "@/lib/fetc
 import { isStaleOrderFetch, loadOrderPageWithItems } from "@/lib/fetchOrderPages";
 import { itemsFromSearchPayload } from "@/lib/searchOrderItems";
 import { isLatestOrderSearch } from "@/lib/orderListSearch";
+import { readOrdersQueryParam } from "@/lib/ordersPageLink";
 import { useOrderListSearch } from "@/hooks/useOrderListSearch";
 import {
   orderMatchesProductFilter,
@@ -696,6 +697,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     applied: appliedSearch,
     applyNow: triggerSearchNow,
     clear: clearOrderSearch,
+    setAndApply: setAndApplyOrderSearch,
   } = useOrderListSearch((query) => {
     void fetchOrdersRef.current(query);
   });
@@ -703,6 +705,15 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     setSearchTruncated(false);
     clearOrderSearch();
   };
+  // رابط من صفحة تانية (مراجعة زودكس «تسليم قيد المراجعة»): /orders?q=ORD-... → خانة البحث متعبّية والبحث شغّال على الطلب ده بس.
+  // من غير q السلوك زي ما هو.
+  const qParam = readOrdersQueryParam(searchParams);
+  const appliedQRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!qParam || appliedQRef.current === qParam) return;
+    appliedQRef.current = qParam;
+    setAndApplyOrderSearch(qParam);
+  }, [qParam, setAndApplyOrderSearch]);
   const [quickDeliveryOpen, setQuickDeliveryOpen] = useState(false);
   const [modDailyReportOpen, setModDailyReportOpen] = useState(false);
   const isMobile = useIsMobile();
