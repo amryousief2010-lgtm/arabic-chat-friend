@@ -16,6 +16,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { AlertTriangle, Globe, Link2, MapPin, RefreshCw, Scale, Truck, UserPlus, XCircle } from "lucide-react";
 import { formatPackQty, packQtyLine } from "@/lib/sitePack";
+import WebsiteFreeShipWarning from "@/components/orders/WebsiteFreeShipWarning";
+import { inboxNeedsFreeShipWarning } from "@/lib/websiteFreeShipWarning";
 import {
   type InboxItem, type InboxKind, type InboxStatus, type MappedItem, type ProductMapRow,
   KIND_LABELS, SHIP_BOX_LABEL, SHIP_RULE_TEXT, SHIP_SITE_LABEL, SHIP_SITE_NOTE, STATUS_LABELS, assignBlocker,
@@ -296,6 +298,10 @@ function InboxCard({ row, maps, products, boxes, moderators, moderatorName, onCh
                 )}
               </div>
             )}
+            <WebsiteFreeShipWarning
+              show={inboxNeedsFreeShipWarning(row, gov)}
+              className="m-2"
+            />
             {ship.siteShippingIgnored && isNew && (
               <div className="p-2 text-xs text-amber-700 flex items-start gap-1" data-testid="ship-rule">
                 <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />
