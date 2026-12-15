@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { summarizeOrderItems } from "@/lib/orderItemSummary";
+import { CollapsibleNotes } from "@/components/CollapsibleNotes";
 import { formatOfferTotalsLine, orderHasOffer } from "@/lib/offerBoxOrder";
 import ModeratorQuickAccessCards from "@/components/sales/ModeratorQuickAccessCards";
 import ModeratorsAggregateSummary from "@/components/sales/ModeratorsAggregateSummary";
@@ -3132,9 +3133,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                     })()}
 
                     {order.notes && (
-                      <div className="text-[11px] bg-muted/50 border rounded px-2 py-1 break-words">
-                        <span className="font-semibold">ملاحظات: </span>{order.notes}
-                      </div>
+                      <CollapsibleNotes text={order.notes} testId={"order-notes-" + order.id} className="text-[11px] bg-muted/50 border rounded px-2 py-1" />
                     )}
 
                     {/* السطر 4: التوصيل + التاريخ */}

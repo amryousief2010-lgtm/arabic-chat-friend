@@ -16,6 +16,7 @@ import { HomeView, type CocgoView } from "./CocgoHome";
 import { CashDueView } from "./CocgoCashDue";
 import { RoutesView } from "./CocgoRoutes";
 import { OrdersView } from "./CocgoOrdersList";
+import { CollapsibleNotes } from "@/components/CollapsibleNotes";
 import { confirmThenDeliver, countFeeBlockedOnRoad, deliverAllowed, deliveryGate, isCourierEnteredFee } from "@/lib/cocgo/deliveryGate";
 import { AREA_PRICE_SUGGESTIONS } from "@/lib/cocgo/areaPriceSuggestions";
 import { prepaidSummary } from "@/lib/cocgo/prepaid";
@@ -342,8 +343,8 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
         </div>
       )}
       {o.address && <div style={{ fontSize: 14, color: "#4b3d57", marginTop: G.xs }}><b>العنوان:</b> {o.address}</div>}
-      {o.order_notes && <div className="rounded-lg" style={{ fontSize: 13, color: "#4b3d57", marginTop: G.xs, padding: G.xs, background: "#FFF7F2" }}><b>ملاحظات الطلب:</b> {o.order_notes}</div>}
-      {o.customer_notes && <div style={{ fontSize: 13, color: "#6b5b78", marginTop: G.xs }}><b>ملاحظات العميل:</b> {o.customer_notes}</div>}
+      {o.order_notes && <CollapsibleNotes text={o.order_notes} label="ملاحظات الطلب: " testId={"notes-" + o.order_number} className="rounded-lg" style={{ fontSize: 13, color: "#4b3d57", marginTop: G.xs, padding: G.xs, background: "#FFF7F2" }} />}
+      {o.customer_notes && <CollapsibleNotes text={o.customer_notes} label="ملاحظات العميل: " testId={"cnotes-" + o.order_number} style={{ fontSize: 13, color: "#6b5b78", marginTop: G.xs }} />}
 
       {/* items */}
       {o.offers?.length > 0 && (
@@ -599,7 +600,10 @@ function Portal() {
   const location = useLocation();
   const navigate = useNavigate();
   const view = viewFromPath(location.pathname);
-  const open = useCallback((v: CocgoView) => { navigate(VIEW_PATH[v]); window.scrollTo({ top: 0 }); }, [navigate]);
+  const [seed, setSeed] = useState("");
+  const open = useCallback((v: CocgoView) => { setSeed(""); navigate(VIEW_PATH[v]); window.scrollTo({ top: 0 }); }, [navigate]);
+  /** فتح تبويب تاني بنفس نص البحث (اللي بدوّر عليه المندوب) */
+  const openWith = useCallback((v: CocgoView, q: string) => { navigate(VIEW_PATH[v]); setSeed(q); window.scrollTo({ top: 0 }); }, [navigate]);
   const [orders, setOrders] = useState<CocgoOrder[]>([]);
   const [cashDue, setCashDue] = useState<CocgoOrder[]>([]);
   const [options, setOptions] = useState<CocgoStatusOption[]>(FALLBACK_STATUS_OPTIONS);
@@ -677,11 +681,13 @@ function Portal() {
 
       {view === "home" && <HomeView s={summary} onOpen={open} />}
       {view === "orders" && (
-        <OrdersView rows={assigned} loading={loading} empty="لا توجد طلبات مسندة إليك الآن"
+        <OrdersView rows={assigned} loading={loading} empty="لا توجد طلبات مسندة إليك الآن" initialQuery={seed}
+          others={[{ label: "في الطريق", rows: onRoad, onOpen: (q) => openWith("road", q) }]}
           renderCard={(o) => <OrderCard key={o.assignment_id} o={o} options={options} onDone={load} />} />
       )}
       {view === "road" && (
-        <OrdersView rows={onRoad} loading={loading} empty="لا توجد طلبات في الطريق — ابدأ التوصيل من «طلباتي»"
+        <OrdersView rows={onRoad} loading={loading} empty="لا توجد طلبات في الطريق — ابدأ التوصيل من «طلباتي»" initialQuery={seed}
+          others={[{ label: "طلباتي", rows: assigned, onOpen: (q) => openWith("orders", q) }]}
           renderCard={(o) => <OrderCard key={o.assignment_id} o={o} options={options} onDone={load} />} />
       )}
       {view === "cash" && <CashDueView s={summary} rows={cashDue} onDone={load} feeBlockedOnRoad={feeBlockedOnRoad} onOpenRoad={() => open("road")} />}
