@@ -17,8 +17,9 @@ export const UNCLASSIFIED = "غير مصنّف";
 export const UNKNOWN_AREA = "منطقة غير محددة";
 
 /** 'YYYY-MM-DD' of an instant in Cairo time. */
+const CAIRO_DAY_FMT = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" });
 export function cairoDay(d: Date | string | number): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(d));
+  return CAIRO_DAY_FMT.format(new Date(d)); // one shared formatter: building a new Intl formatter per call made every keystroke slow on phones
 }
 /** Pure calendar arithmetic on 'YYYY-MM-DD'. */
 export function addDays(day: string, n: number): string {
@@ -113,28 +114,54 @@ export function areaInfo(o: CocgoOrder, routes?: Map<string, CocgoRouteRow>): Ar
 
 // ------------------------------------------------------------------ search
 const AR_DIACRITICS = /[\u064B-\u0652\u0640]/g;
+/** Bidi / zero-width marks that phones add when a number or name is copied from WhatsApp, contacts or a web page (they break digit-only checks). */
+const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u00ad]/g;
 export function normText(s: string | null | undefined): string {
   return toLatinDigits(String(s ?? "")).toLowerCase().replace(AR_DIACRITICS, "")
     .replace(/[إأآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ").trim();
 }
+/** Search-only normalisation: normText + invisible marks removed + ؤ→و, ئ→ي, ٱ→ا (so «رؤوف»/«رووف», «هيئة»/«هيية» match). */
+export function searchText(s: string | null | undefined): string {
+  return normText(String(s ?? "").replace(INVISIBLE, "").replace(/\u00a0/g, " ")).replace(/ٱ/g, "ا").replace(/ؤ/g, "و").replace(/ئ/g, "ي");
+}
 function phoneForms(p: string | null | undefined): string[] {
   if (!p) return [];
-  const digits = toLatinDigits(p).replace(/\D/g, "");
-  const core = normalizeEgyptMobile(p);
-  return core ? [digits, core] : [digits];
+  const digits = toLatinDigits(p.replace(INVISIBLE, "")).replace(/\D/g, "");
+  if (!digits) return [];
+  const core = normalizeEgyptMobile(digits);
+  return core ? [digits, core, "0" + core, "20" + core] : [digits];
 }
-export function matchesSearch(o: CocgoOrder, rawQuery: string): boolean {
-  const q = normText(rawQuery);
-  if (!q) return true;
-  const hay = normText([o.order_number, o.customer_name, o.customer_first_name, o.area, o.governorate, o.area_governorate].filter(Boolean).join(" "));
-  if (hay.includes(q)) return true;
-  const qd = q.replace(/\D/g, "");
-  if (qd.length >= 2 && qd.length === q.replace(/[\s+-]/g, "").length) {
-    const forms = [...phoneForms(o.customer_phone), ...phoneForms(o.customer_phone2)];
-    const qs = qd.replace(/^0020|^20(?=1)|^0/, "");
-    if (forms.some((f) => f.includes(qd) || (qs.length >= 2 && f.includes(qs)))) return true;
+interface SearchIndex { hay: string; hayTight: string; phones: string[] }
+const indexCache = new WeakMap<CocgoOrder, SearchIndex>();
+function searchIndex(o: CocgoOrder): SearchIndex {
+  let ix = indexCache.get(o);
+  if (!ix) {
+    const hay = searchText([o.order_number, o.customer_name, o.customer_first_name, o.area, o.governorate, o.area_governorate].filter(Boolean).join(" "));
+    ix = { hay, hayTight: hay.replace(/ /g, ""), phones: [...phoneForms(o.customer_phone), ...phoneForms(o.customer_phone2)] };
+    indexCache.set(o, ix);
   }
-  return false;
+  return ix;
+}
+/**
+ * cocgo search: order number, customer name (any word order, «عبد الله»/«عبدالله», hamza/yaa/taa normalisation),
+ * area/governorate, and mobile — full or partial, Arabic/Persian/Latin digits, 0 / +20 / 0020 / 20 prefixes, spaces, dashes, brackets, bidi marks.
+ */
+export function matchesSearch(o: CocgoOrder, rawQuery: string): boolean {
+  const q = searchText(rawQuery);
+  if (!q) return true;
+  const ix = searchIndex(o);
+  if (ix.hay.includes(q)) return true;
+  // phone: the query is only digits once phone punctuation is ignored
+  const compact = q.replace(/[\s+\-().,/\\\u066c\u066b]/g, "");
+  if (/^\d+$/.test(compact) && compact.length >= 2) {
+    const qs = compact.replace(/^0020|^20(?=1)|^0/, "");
+    if (ix.phones.some((f) => f.includes(compact) || (qs.length >= 2 && f.includes(qs)))) return true;
+    return false;
+  }
+  const tight = q.replace(/ /g, "");
+  if (tight.length > 1 && ix.hayTight.includes(tight)) return true;
+  const tokens = q.split(" ").filter(Boolean);
+  return tokens.length > 1 && tokens.every((t) => ix.hay.includes(t) || ix.hayTight.includes(t));
 }
 
 // ------------------------------------------------------------------ filters

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronUp, ClipboardList, Copy, Phone, Printer, Search, Share2, X } from "lucide-react";
 import { toast } from "sonner";
 import { type CocgoOrder, type CocgoRouteRow } from "@/lib/cocgo/api";
@@ -7,7 +7,7 @@ import { COCGO_COLORS as C, GOLDEN as G, STATUS_LABEL, formatEGP, formatKg } fro
 import { aggregateLoad, isProductLine, lineQuantityText, loadSummaryText, type LoadSummary } from "@/lib/cocgo/loadSummary";
 import {
   EMPTY_FILTERS, FEE_FILTER_LABEL, SORT_LABEL, UNCLASSIFIED, addDays, applyFilters, cairoDay, dueAmount, feeBucket, groupOrders, hasActiveFilters,
-  isUrgent, overdueDays, sortOrders, sumDue, urgencyLabel, type DateFilter, type FeeFilter, type OrderFilters, type SortKey,
+  isUrgent, matchesSearch, overdueDays, sortOrders, sumDue, urgencyLabel, type DateFilter, type FeeFilter, type OrderFilters, type SortKey,
 } from "@/lib/cocgo/ordersView";
 
 /**
@@ -40,10 +40,13 @@ export function UrgentDot({ size = 10 }: { size?: number }) {
   return <span aria-hidden className="inline-block rounded-full shrink-0" style={{ width: size, height: size, background: C.orange }} />;
 }
 
-export function OrdersView({ rows, loading, empty, renderCard }: {
-  rows: CocgoOrder[]; loading: boolean; empty: string; renderCard: (o: CocgoOrder) => React.ReactNode;
+/** طلبات في تبويب تاني — البحث بيدوّر في التبويب الحالي، ولو فيه نتايج في تبويب تاني بنقترح نفتحه بنفس البحث. */
+export interface OtherTab { label: string; rows: CocgoOrder[]; onOpen: (query: string) => void }
+
+export function OrdersView({ rows, loading, empty, renderCard, others, initialQuery }: {
+  rows: CocgoOrder[]; loading: boolean; empty: string; renderCard: (o: CocgoOrder) => React.ReactNode; others?: OtherTab[]; initialQuery?: string;
 }) {
-  const [f, setF] = useState<OrderFilters>(EMPTY_FILTERS);
+  const [f, setF] = useState<OrderFilters>({ ...EMPTY_FILTERS, query: initialQuery ?? "" });
   const [sort, setSort] = useState<SortKey>("area");
   const [routes, setRoutes] = useState<Map<string, CocgoRouteRow> | undefined>(undefined);
   const [openGov, setOpenGov] = useState<Record<string, boolean>>({});
@@ -64,7 +67,14 @@ export function OrdersView({ rows, loading, empty, renderCard }: {
   }, [rows]);
 
   const active = hasActiveFilters(f);
-  const filtered = useMemo(() => applyFilters(rows, f, today, routes), [rows, f, today, routes]);
+  // الكتابة في خانة البحث تفضل فورية؛ إعادة حساب القايمة (130+ طلب) بتتأجل لو الموبايل بطيء
+  const deferredQuery = useDeferredValue(f.query);
+  const fx = useMemo(() => ({ ...f, query: deferredQuery }), [f, deferredQuery]);
+  const filtered = useMemo(() => applyFilters(rows, fx, today, routes), [rows, fx, today, routes]);
+  const otherHits = useMemo(
+    () => (deferredQuery.trim() ? (others ?? []).map((t) => ({ t, n: t.rows.filter((o) => matchesSearch(o, deferredQuery)).length })).filter((x) => x.n > 0) : []),
+    [others, deferredQuery],
+  );
   const groups = useMemo(() => groupOrders(filtered, today, routes), [filtered, today, routes]);
   const flat = useMemo(() => (sort === "area" ? [] : sortOrders(filtered, sort)), [filtered, sort]);
   const urgentTotal = useMemo(() => rows.filter((o) => isUrgent(o, today)).length, [rows, today]);
@@ -178,6 +188,14 @@ export function OrdersView({ rows, loading, empty, renderCard }: {
           <LoadBtn testId="load-all" label="تجميعة التحميل" onClick={() => setSheet({ title: active ? "الطلبات المعروضة" : "كل الطلبات", orders: filtered })} />
         </div>
       )}
+
+      {otherHits.map(({ t, n: hits }) => (
+        <button key={t.label} type="button" onClick={() => t.onOpen(f.query)} data-testid={"other-" + t.label}
+          className="w-full flex items-center justify-between rounded-xl font-bold" style={{ marginTop: G.xs, padding: G.sm + "px " + G.md + "px", background: "#FDE7DD", color: C.orange, fontSize: 14, border: "1.5px solid " + C.orange }}>
+          <span>فيه <b dir="ltr">{hits}</b> طلب مطابق كمان في «{t.label}»</span>
+          <span className="inline-flex items-center" style={{ gap: 2 }}>افتح<ChevronLeft size={16} /></span>
+        </button>
+      ))}
 
       {filtered.length === 0 && !loading && (
         <p className="text-center" style={{ marginTop: G.lg, color: MUTED }}>لا توجد طلبات مطابقة — جرّب تغيير البحث أو مسح الفلاتر</p>
