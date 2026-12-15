@@ -113,9 +113,8 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { toast } from "sonner";
-import { CocgoSalesQueuePanel } from "@/components/orders/CocgoSalesQueuePanel";
 import { CocgoReturnRequestsPanel } from "@/components/orders/CocgoReturnRequestsPanel";
-import { CocgoAreaPriceRequestsPanel } from "@/components/orders/CocgoAreaPriceRequestsPanel";
+import CocgoCourierDrawer from "@/components/orders/CocgoCourierDrawer";
 import { CocgoOrderBadges } from "@/components/orders/CocgoOrderBadges";
 import { useCocgoOrderBadges } from "@/hooks/useCocgoOrderBadges";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
@@ -2601,10 +2600,8 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         </TabsList>
       </Tabs>
 
-      {/* cocgo: private-courier fee proposals waiting for a sales decision (sales decides here, inside coceg) */}
-      <CocgoSalesQueuePanel />
+      {/* cocgo: مبالغ التوصيل وسجل أسعار الشحن بقوا في درج «المندوب الخاص» (زر الشريط) — طلبات المرتجع فضلت هنا لأنها محتاجة قرار */}
       <CocgoReturnRequestsPanel />
-      <CocgoAreaPriceRequestsPanel />
 
       <Card className="glass-card">
         <CardHeader className="flex flex-row items-center justify-between">
@@ -2872,6 +2869,11 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
               </Button>
             )}
 
+            <CocgoCourierDrawer
+              cocgoOrdersCount={Object.keys(cocgoBadges).length}
+              cocgoOnly={cocgoOnly}
+              onShowCocgoOrders={setCocgoOnly}
+            />
             {canQuickDeliver && (
               <Button
                 onClick={() => setQuickDeliveryOpen(true)}
