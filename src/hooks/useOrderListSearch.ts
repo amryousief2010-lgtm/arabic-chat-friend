@@ -50,10 +50,16 @@ export function useOrderListSearch(
     commit(draft);
   }, [commit, draft]);
 
+  /** Set the box and search immediately (e.g. /orders?q=ORD-... opened from another page). */
+  const setAndApply = useCallback((raw: string) => {
+    setDraft(raw);
+    commit(raw);
+  }, [commit]);
+
   const clear = useCallback(() => {
     setDraft("");
     commit("");
   }, [commit]);
 
-  return { draft, setDraft, applied, applyNow, clear };
+  return { draft, setDraft, applied, applyNow, clear, setAndApply };
 }
