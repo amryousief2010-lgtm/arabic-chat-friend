@@ -24,6 +24,7 @@ import ConversationThread from "@/components/chatManagement/ConversationThread";
 import { ChannelTabs } from "@/components/chatManagement/ChannelTabs";
 import { contactLabel, countByChannel, type ChannelFilter } from "@/lib/chatManagement/channels";
 import { DayFilterChips, phoneAccessFor } from "@/components/chatManagement/ConversationPhone";
+import { useCmReadonlyViewer } from "@/hooks/useCmReadonlyViewer";
 import CustomerPanel from "@/components/chatManagement/CustomerPanel";
 
 const db = supabase as any;
@@ -35,7 +36,8 @@ export default function ChatSupervisor() {
   const canManage = canManageConversations(roles);
   const showBoard = canViewModeratorBoard(roles);
   const [view, setView] = useState<"board" | "all">(showBoard ? "board" : "all");
-  const phoneAccess = phoneAccessFor(roles);
+  const readonlyViewer = useCmReadonlyViewer();
+  const phoneAccess = phoneAccessFor(roles, readonlyViewer);
   const { conversations, moderators, lines, campaigns, assignments, settings, loading, error, reload } = useChatConversations();
   const [filters, setFilters] = useState<InboxFilters>({ status: "all", lineId: "all", moderatorId: "all" });
   const [selected, setSelected] = useState<string | null>(null);
