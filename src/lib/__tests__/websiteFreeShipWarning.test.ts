@@ -27,7 +27,7 @@ describe("website free-shipping box warning", () => {
 
   it("inbox: other boxes, registrations and unknown governorate", () => {
     expect(inboxNeedsFreeShipWarning({ kind: "order", governorate: "EGGH", items: [{ woo_product_id: 16133, name: "بوكس 4 كيلو" }] })).toBe(false);
-    expect(inboxNeedsFreeShipWarning({ kind: "order", governorate: "EGGH", items: [{ woo_product_id: 16144, name: "بوكس نعام العاصمة المتنوع – 4 كيلو" }] })).toBe(false);
+    expect(inboxNeedsFreeShipWarning({ kind: "order", governorate: "EGGH", items: [{ woo_product_id: 16144, name: "بوكس نعام العاصمة المتنوع – 4 كيلو" }] })).toBe(true);
     expect(inboxNeedsFreeShipWarning({ kind: "registration", governorate: "EGGH", items: [{ woo_product_id: 16137 }] })).toBe(false);
     expect(inboxNeedsFreeShipWarning({ kind: "order", governorate: null, items: [{ woo_product_id: 16137 }] })).toBe(true);
   });
@@ -41,6 +41,19 @@ describe("website free-shipping box warning", () => {
     expect(orderNeedsFreeShipWarning({ ...base, source: "ويب سايت", fulfillment_type: "pickup" })).toBe(false);
     expect(orderNeedsFreeShipWarning({ source: "ويب سايت", governorate: "دمياط", items: [], offer_instances: [{ offer_name: "لانش بوكس 1330" }] })).toBe(true);
     expect(orderNeedsFreeShipWarning({ source: "ويب سايت", governorate: "دمياط", items: [{ offer_name: "عرض 4 كيلو" }] })).toBe(false);
+  });
+
+  it("class 513 boxes (الاقتصادي 1160 / المتنوع 1305) follow the same rule", () => {
+    expect(inboxNeedsFreeShipWarning({ kind: "order", governorate: "EGGH", items: [{ woo_product_id: 16145, name: "x" }] })).toBe(true);
+    expect(inboxNeedsFreeShipWarning({ kind: "order", governorate: "EGDK", items: [{ woo_product_id: 0, name: "بوكس نعام العاصمة الاقتصادي والسريع – 4 كيلو" }] })).toBe(true);
+    expect(inboxNeedsFreeShipWarning({ kind: "order", governorate: "EGC", items: [{ woo_product_id: 16145 }] })).toBe(false);
+    expect(inboxNeedsFreeShipWarning({ kind: "order", governorate: "EGGZ", items: [{ woo_product_id: 16144 }] })).toBe(false);
+    expect(orderNeedsFreeShipWarning({ source: "ويب سايت", governorate: "الشرقية", items: [{ offer_name: "عرض 1160" }] })).toBe(true);
+    expect(orderNeedsFreeShipWarning({ source: "ويب سايت", governorate: "الدقهلية", offer_instances: [{ offer_name: "عرض 1305" }], items: [] })).toBe(true);
+    expect(orderNeedsFreeShipWarning({ source: "ويب سايت", governorate: "القاهرة", items: [{ offer_name: "عرض 1305" }] })).toBe(false);
+    expect(orderNeedsFreeShipWarning({ source: "إعلان", governorate: "الشرقية", items: [{ offer_name: "عرض 1160" }] })).toBe(false);
+    expect(orderNeedsFreeShipWarning({ source: "ويب سايت", governorate: "الشرقية", fulfillment_type: "pickup", items: [{ offer_name: "عرض 1160" }] })).toBe(false);
+    expect(isFreeShipBoxName("البوكس المتنوع 1290")).toBe(false);
   });
 
   it("name matching", () => {

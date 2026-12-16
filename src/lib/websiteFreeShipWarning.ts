@@ -2,7 +2,7 @@ import { governorateFromWoo } from "@/lib/wooAddress";
 import { normalizeGovText } from "@/lib/governorates";
 
 /**
- * تنبيه للمودريتور: طلب جاي من الموقع فيه بوكس من فئة الشحن المجاني على الموقع (shipping class 516)
+ * تنبيه للمودريتور: طلب جاي من الموقع فيه بوكس من فئات الشحن المجاني على الموقع (shipping class 516 أو 513)
  * والمحافظة مش القاهرة ولا الجيزة → الشحن مش مجاني للمنطقة دي، ومصاريف الشحن بتتحدد مع العميل.
  * عرض فقط: لا يغيّر أي مبلغ ولا أي بيانات.
  */
@@ -16,6 +16,12 @@ export const FREE_SHIP_BOX_WOO_IDS: readonly number[] = [
   16201, // لانش بوكس للأولاد – 4 كيلو
   16393, // بوكس 1010 (مسودة)
   16346, // عرض الرقاب (مسودة)
+];
+
+/** منتجات الموقع في فئة الشحن 513 «بوكسات الشحن المجاني 1305 و1160» (نفس القاعدة من 16/12 بقرار م. عمرو). */
+export const FREE_SHIP_BOX_513_WOO_IDS: readonly number[] = [
+  16145, // بوكس نعام العاصمة الاقتصادي والسريع – 4 كيلو → coceg «عرض 1160»
+  16144, // بوكس نعام العاصمة المتنوع – 4 كيلو → coceg «عرض 1305»
 ];
 
 /** أسماء البوكسات دي على الموقع وفي coceg (بعد الربط). */
@@ -36,12 +42,25 @@ const normName = (s: string | null | undefined) =>
 export function isFreeShipBoxName(name: string | null | undefined): boolean {
   const n = normName(name);
   if (!n) return false;
-  return FREE_SHIP_BOX_NAMES.some((b) => n === b || n.startsWith(b));
+  return ALL_FREE_SHIP_BOX_NAMES.some((b) => n === b || n.startsWith(b));
 }
+
+/** أسماء بوكسات فئة 513 على الموقع وفي coceg (بعد الربط). */
+const FREE_SHIP_BOX_513_NAMES = [
+  "بوكس نعام العاصمة الاقتصادي",
+  "بوكس نعام العاصمة المتنوع",
+  "عرض 1160",
+  "عرض 1305",
+].map((n) => normalizeGovText(n));
+
+const ALL_FREE_SHIP_BOX_NAMES = [...FREE_SHIP_BOX_NAMES, ...FREE_SHIP_BOX_513_NAMES];
 
 export function isFreeShipBoxWooId(id: number | string | null | undefined): boolean {
   const n = Number(id);
-  return id !== null && id !== undefined && Number.isFinite(n) && FREE_SHIP_BOX_WOO_IDS.includes(n);
+  return (
+    id !== null && id !== undefined && Number.isFinite(n) &&
+    (FREE_SHIP_BOX_WOO_IDS.includes(n) || FREE_SHIP_BOX_513_WOO_IDS.includes(n))
+  );
 }
 
 type InboxLike = { woo_product_id?: number | null; name?: string | null };
