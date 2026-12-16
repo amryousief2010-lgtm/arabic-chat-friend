@@ -4,6 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { canManageConversations } from "@/config/chatManagement";
 import { formatDateTime12 } from "@/lib/chatManagement/timeFormat";
 import { CHAT_CATEGORY_LABELS, CHAT_OUTCOME_LABELS, chatLabel, fmtMin } from "@/lib/chatManagement/chatAnalysisLabels";
 
@@ -26,6 +28,8 @@ export default function ChatAnalysisSection({ from, to }: { from: string; to: st
   const [modOpts, setModOpts] = useState<{ id: string; name: string }[]>([]);
   const [campOpts, setCampOpts] = useState<{ id: string; name: string }[]>([]);
   const [busy, setBusy] = useState(false);
+  const { roles } = useAuth() as { roles?: string[] };
+  const canAnalyze = canManageConversations(roles); // تشغيل التحليل: SM/GM فقط (يطابق cm_can_manage في cm-analyze-chat)
 
   const load = useCallback(async () => {
     const m = mod === ALL ? null : mod, c = cat === ALL ? null : cat, k = camp === ALL ? null : camp;
@@ -62,7 +66,7 @@ export default function ChatAnalysisSection({ from, to }: { from: string; to: st
             <SelectContent><SelectItem value={ALL}>كل التصنيفات</SelectItem>{Object.entries(CHAT_CATEGORY_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent></Select>
           <Select value={camp} onValueChange={setCamp}><SelectTrigger className="w-56" aria-label="الإعلان"><SelectValue /></SelectTrigger>
             <SelectContent><SelectItem value={ALL}>كل الإعلانات</SelectItem>{campOpts.map((o) => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}</SelectContent></Select>
-          <Button size="sm" variant="outline" disabled={busy} onClick={analyze}>{busy ? "جارٍ التحليل…" : "تحليل المحادثات الجديدة"}</Button>
+          {canAnalyze && <Button size="sm" variant="outline" disabled={busy} onClick={analyze}>{busy ? "جارٍ التحليل…" : "تحليل المحادثات الجديدة"}</Button>}
         </div>
 
         <div className="flex flex-wrap gap-2">{cats.map((c) => <span key={c.category} className="rounded bg-muted px-2 py-1 text-xs">{chatLabel(CHAT_CATEGORY_LABELS, c.category)}: {c.conversations}{c.orders ? ` (طلبات ${c.orders})` : ""}</span>)}</div>

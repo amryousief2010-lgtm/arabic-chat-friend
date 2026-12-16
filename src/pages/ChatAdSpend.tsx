@@ -13,6 +13,7 @@ import { mapSpend, type SpendRow } from "@/lib/chatManagement/csvImport";
 import { formatMoney } from "@/lib/chatManagement/kpiMetrics";
 import AdSpendSummary from "@/components/chatManagement/AdSpendSummary";
 import { useCmKpiViewerMode } from "@/hooks/useCmKpiViewerMode";
+import { useCmReadonlyViewer } from "@/hooks/useCmReadonlyViewer";
 import { loadFunnelDataViewer } from "@/lib/chatManagement/adFunnelData";
 
 const db = supabase as any;
@@ -24,7 +25,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 export default function ChatAdSpend() {
   const { roles } = useAuth() as { roles?: string[] };
   const { ready, viewerOnly } = useCmKpiViewerMode();
-  const canWrite = !viewerOnly && canWriteAdSpend(roles); // EM / عارض المؤشرات: عرض فقط
+  const readonlyViewer = useCmReadonlyViewer();
+  const canWrite = !viewerOnly && !readonlyViewer && canWriteAdSpend(roles); // EM / عارض المؤشرات / القارئ فقط: عرض فقط
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [rows, setRows] = useState<Spend[]>([]);
   const [form, setForm] = useState({ campaign_id: "", spend_date: today(), spend: "", impressions: "", clicks: "" });

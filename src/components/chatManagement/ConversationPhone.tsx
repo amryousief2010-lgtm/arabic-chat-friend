@@ -68,5 +68,5 @@ export function DayFilterChips({ day = "all", date, onChange }: { day?: DayFilte
   );
 }
 
-export const phoneAccessFor = (roles: readonly string[] | null | undefined): PhoneAccess =>
-  canManageConversations(roles) ? "full" : canListenRecordings(roles) ? "reveal" : "masked";
+export const phoneAccessFor = (roles: readonly string[] | null | undefined, readonlyViewer = false): PhoneAccess =>
+  canManageConversations(roles) ? "full" : (canListenRecordings(roles) || readonlyViewer) ? "reveal" : "masked";
