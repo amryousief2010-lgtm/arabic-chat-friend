@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { canImportCdr, canListenRecordings, canUploadRecordings, canManageHotlineUsernames } from "@/config/chatManagement";
+import { canImportCdr, canListenRecordings, canUploadRecordings, canManageHotlineUsernames, canManageConversations } from "@/config/chatManagement";
 import { CsvImportCard } from "@/components/chatManagement/CsvImportCard";
 import { readCdrFiles, toCdrPayload, audioMimeFor, type CdrRow, type NestedRecording, type MatchableCall } from "@/lib/chatManagement/csvImport";
 import { HotlineUsernamesCard } from "@/components/chatManagement/HotlineUsernamesCard";
@@ -410,7 +410,7 @@ export default function ChatCalls() {
                   : m?.followed_within_target
                   ? <span className="text-green-700">خلال ساعة</span>
                   : <span className="flex items-center gap-2 text-[#F37346]">{m?.followup_at ? "متأخرة" : "لم تُتابَع"}
-                      {!c.followed_up_at && <Button size="sm" variant="outline" onClick={() => markFollowed(c)}>تمت المتابعة</Button>}</span>}</td>
+                      {!c.followed_up_at && canManageConversations(roles) && <Button size="sm" variant="outline" onClick={() => markFollowed(c)}>تمت المتابعة</Button>}</span>}</td>
                 <td className="p-2" onClick={(e) => e.stopPropagation()}>{(() => {
                   const a = analysis[c.id];
                   const analyzeBtn = canAnalyze && c.recording_path && c.is_sales !== false && a?.status !== "done" &&

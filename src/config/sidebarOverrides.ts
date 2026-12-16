@@ -55,6 +55,9 @@ export const MARKETING_ONLY_EXTRA_PREFIXES: string[] = [
   // المحادثات والرسائل والمكالمات تبقى مغلقة.
   "/chat-management/kpis",
   "/chat-management/ad-spend",
+  // إدارة المحادثات كاملة لمحمد سيد — قراءة فقط (طلب م. عمرو 2026-12-16).
+  // الدخول الفعلي محكوم ببوابة القاعدة cm_gate_allows (تشمل cm_readonly_viewer_allowlist)؛ أي زر بيغيّر حالة مخفي/مقفول له.
+  "/chat-management",
 ];
 
 
