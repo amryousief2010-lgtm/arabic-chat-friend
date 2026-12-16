@@ -14,6 +14,8 @@ export function CsvImportCard<T>(props: {
   accept?: string; multiple?: boolean; maxBytes?: number;
   preview: (r: T) => string[]; previewHeaders: string[];
   onImport: (rows: T[]) => Promise<string | null>;
+  /** داخل قسم قابل للطي: العنوان يعرضه القسم نفسه، فيبقى هنا الوصف فقط. */
+  hideTitle?: boolean;
 }) {
   const [res, setRes] = useState<{ rows: T[]; issues: RowIssue[]; missingColumns: string[]; notes?: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -29,7 +31,7 @@ export function CsvImportCard<T>(props: {
   };
   return (
     <Card>
-      <CardHeader><CardTitle>{props.title}</CardTitle><CardDescription>{props.description}</CardDescription></CardHeader>
+      <CardHeader>{!props.hideTitle && <CardTitle>{props.title}</CardTitle>}<CardDescription>{props.description}</CardDescription></CardHeader>
       <CardContent className="space-y-3">
         <div className="text-xs leading-relaxed text-muted-foreground">{props.columnsHint}</div>
         <FilePickButton accept={props.accept ?? ".csv,text/csv"} multiple={props.multiple} ariaLabel="ملف CSV" onFiles={(l) => onFiles(l)} />

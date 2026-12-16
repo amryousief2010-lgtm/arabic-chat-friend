@@ -46,13 +46,14 @@ const HEAVY = ["cm_calls_search_summary", "cm_kpi_missed_calls_v", "cm_calls", "
 
 const events: string[] = [];
 const limits: { table: string; n: number }[] = [];
+const selects: { table: string; cols: string }[] = [];
 const deferred: Record<string, (value: Row) => void> = {};
 
 function chain(table: string, factory: () => Promise<Row>) {
   let pending: Promise<Row> | null = null;
   const b: Record<string, unknown> = {};
   const self = () => b;
-  b.select = self;
+  b.select = (cols?: string) => { selects.push({ table, cols: cols ?? "*" }); return b; };
   b.order = self;
   b.in = self;
   b.limit = (n: number) => { limits.push({ table, n }); return b; };
@@ -97,6 +98,7 @@ describe("hotline calls loading order", () => {
     roles = ["general_manager"];
     events.length = 0;
     limits.length = 0;
+    selects.length = 0;
     for (const key of Object.keys(deferred)) delete deferred[key];
     rpc.mockReset();
     from.mockReset();
@@ -259,7 +261,9 @@ describe("hotline calls loading order", () => {
     expect(await screen.findByText(MASKED)).toBeInTheDocument();
     await waitFor(() => expect(events).toContain("cm_calls_search_summary"));
     expect(events).toContain("cm_kpi_missed_calls_v");
-    expect(events).not.toContain("cm_calls");
+    // فهرس مطابقة التسجيلات (يحمل phone_norm) لا يُطلب لهذا الدور؛ المسموح فقط قراءة محاولات التحويل «فائتة من مين؟» بدون أي رقم.
+    expect(selects.filter((x) => x.table === "cm_calls").every((x) => x.cols === "id,switch_attempts")).toBe(true);
+    expect(selects.some((x) => x.table === "cm_calls" && x.cols.includes("phone"))).toBe(false);
     expect(events).not.toContain("cm_call_analysis_list");
     expect(events).not.toContain("cm_kpi_call_objections");
     expect(screen.queryByTestId("call-analysis-strip")).not.toBeInTheDocument();
