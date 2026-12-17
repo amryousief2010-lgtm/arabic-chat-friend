@@ -31,7 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Edit, Trash2, Package, Minus, Printer, ScanLine, Upload, X, FileSpreadsheet, FileText, FileDown } from "lucide-react";
+import { Plus, Edit, Power, Package, Minus, Printer, ScanLine, Upload, X, FileSpreadsheet, FileText, FileDown } from "lucide-react";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -55,6 +55,15 @@ import {
 import ProductActivationDialog from "@/components/products/ProductActivationDialog";
 import RenameFactoryWarningDialog from "@/components/products/RenameFactoryWarningDialog";
 import { isRealRename, shouldWarnRename, type RenameFactoryCheck } from "@/lib/productRename";
+import { useProductAdmin } from "@/hooks/useProductAdmin";
+import {
+  PRODUCT_ADMIN_HINT,
+  formatMargin,
+  formatMoney2,
+  marginLevel,
+  marginPercent,
+  type SuggestedCostRow,
+} from "@/lib/productMaster";
 
 
 const categories = ["لحوم طازجة", "لحوم مصنعة", "منتجات أخرى"];
@@ -70,10 +79,12 @@ interface Product {
   is_active: boolean;
   barcode: string | null;
   barcode_pending?: boolean;
+  internal_code?: string | null;
 }
 
 const Products = () => {
-  const { role, roles, canManageStock } = useAuth();
+  const { role, canManageStock } = useAuth();
+  const { isProductAdmin, minMarginPercent } = useProductAdmin();
   const queryClient = useQueryClient();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -301,6 +312,7 @@ const Products = () => {
     image_url: "",
     barcode: "",
     barcode_pending: false,
+    internal_code: "",
     cost_price: "",
     pack_weight_kg: "",
   });
@@ -313,13 +325,13 @@ const Products = () => {
   >(null);
   const [checkingRename, setCheckingRename] = useState(false);
 
-  // Permission checks
-  const canAddProducts = role === 'general_manager' || role === 'executive_manager' || role === 'sales_manager' || role === 'warehouse_supervisor';
-  const canEditPrice = role === 'general_manager' || role === 'executive_manager' || role === 'sales_manager' || role === 'accountant' || role === 'warehouse_supervisor' || role === 'marketing_sales_manager';
-  const canManageProducts = role === 'general_manager' || role === 'executive_manager' || role === 'sales_manager' || role === 'warehouse_supervisor';
+  // Permission checks — «كارت المنتج الموحّد»: كل الإدخال من مكان واحد ولمسؤولي المنتجات الأربعة فقط
+  // (product_admins في الداتابيز). أي حد تاني بيشوف المنتجات قراءة بس.
+  const canAddProducts = isProductAdmin;
+  const canEditPrice = isProductAdmin;
+  const canManageProducts = isProductAdmin;
   const isModerator = role === 'sales_moderator';
-  // تفعيل المنتج: المدير العام أو مدير المبيعات فقط (نفس شرط الداتابيز)
-  const canActivateProducts = roles.includes('general_manager') || roles.includes('sales_manager');
+  const canActivateProducts = isProductAdmin;
   const canViewFinancials = !isModerator;
 
   // Fetch products from Supabase
@@ -328,12 +340,69 @@ const Products = () => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('products')
-        .select('id, name, category, price, stock, unit, image_url, is_active, barcode, barcode_pending, description, old_price, low_stock_threshold, created_at, updated_at')
+        .select('id, name, category, price, stock, unit, image_url, is_active, barcode, barcode_pending, internal_code, description, old_price, low_stock_threshold, created_at, updated_at')
         .order('name');
       if (error) throw error;
       return (data ?? []) as unknown as Product[];
     },
   });
+
+  // التكلفة (من product_cost_prices) والتكلفة المقترحة — لمسؤولي المنتجات فقط
+  const { data: costMap = {} } = useQuery({
+    queryKey: ['product-costs-map'],
+    enabled: isProductAdmin,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).from('product_cost_prices').select('id, cost_price');
+      if (error) throw error;
+      const m: Record<string, number | null> = {};
+      for (const r of (data ?? []) as { id: string; cost_price: number | null }[]) m[r.id] = r.cost_price == null ? null : Number(r.cost_price);
+      return m;
+    },
+  });
+  const { data: suggestions = {} } = useQuery({
+    queryKey: ['product-suggested-costs'],
+    enabled: isProductAdmin,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc('list_product_suggested_costs');
+      if (error) throw error;
+      const m: Record<string, SuggestedCostRow> = {};
+      for (const r of (data ?? []) as SuggestedCostRow[]) m[r.product_id] = r;
+      return m;
+    },
+  });
+  const approveCostMutation = useMutation({
+    mutationFn: async (v: { id: string; source: 'meat_factory' | 'slaughterhouse'; cost: number }) => {
+      const { error } = await (supabase as any).rpc('approve_suggested_cost', {
+        p_product_id: v.id, p_source: v.source, p_expected_cost: v.cost,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['product-costs-map'] });
+      queryClient.invalidateQueries({ queryKey: ['product-suggested-costs'] });
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      toast({ title: 'تم اعتماد التكلفة المقترحة' });
+    },
+    onError: (err: unknown) => toast({ title: 'لم يتم اعتماد التكلفة', description: productDbErrorMessage(err), variant: 'destructive' }),
+  });
+  const setActiveMutation = useMutation({
+    mutationFn: async (v: { id: string; active: boolean; reason: string | null }) => {
+      const { error } = await (supabase as any).rpc('product_master_set_active', {
+        p_product_id: v.id, p_active: v.active, p_reason: v.reason,
+      });
+      if (error) throw error;
+    },
+    onSuccess: (_d, v) => {
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      toast({ title: v.active ? 'تم تفعيل المنتج' : 'تم إيقاف المنتج' });
+    },
+    onError: (err: unknown) => toast({ title: 'لم يتم التنفيذ', description: productDbErrorMessage(err), variant: 'destructive' }),
+  });
+  const handleDeactivate = (product: Product) => {
+    const reason = window.prompt(`إيقاف «${product.name}» — اكتب السبب (اختياري):`, '');
+    if (reason === null) return;
+    setActiveMutation.mutate({ id: product.id, active: false, reason: reason.trim() || null });
+  };
 
   // Custom display order grouped by category (exact DB names)
   const PRODUCT_ORDER = [
@@ -411,7 +480,8 @@ const Products = () => {
         image_url: product.image_url || "",
         barcode: product.barcode || "",
         barcode_pending: !!product.barcode_pending,
-        cost_price: "",
+        internal_code: product.internal_code || "",
+        cost_price: isProductAdmin && costMap[product.id] != null ? String(costMap[product.id]) : "",
         pack_weight_kg: "",
       });
       void (supabase as any)
@@ -436,6 +506,7 @@ const Products = () => {
         image_url: "",
         barcode: "",
         barcode_pending: false,
+        internal_code: "",
         cost_price: "",
         pack_weight_kg: "",
       });
@@ -447,18 +518,22 @@ const Products = () => {
   const createMutation = useMutation({
     mutationFn: async (data: typeof formData) => {
       const barcode = data.barcode?.trim() || null;
-      // المنتج الجديد بيتضاف موقوف؛ التفعيل بعد دخول رصيد وموافقة المدير العام أو مدير المبيعات
-      const { error } = await (supabase as any).from('products').insert({
-        name: data.name,
-        category: data.category || null,
-        price: parseFloat(data.price),
-        unit: data.unit,
-        image_url: data.image_url || null,
-        barcode,
-        barcode_pending: !barcode && data.barcode_pending,
-        cost_price: parseFloat(data.cost_price),
-        pack_weight_kg: parseFloat(data.pack_weight_kg),
-        is_active: false,
+      // المنتج الجديد بيتضاف موقوف؛ التفعيل بعد دخول رصيد ومن مسؤولي المنتجات
+      const { error } = await (supabase as any).rpc('product_master_save', {
+        p_product_id: null,
+        p: {
+          name: data.name,
+          category: data.category || null,
+          price: parseFloat(data.price),
+          unit: data.unit,
+          image_url: data.image_url || null,
+          barcode,
+          barcode_pending: !barcode && data.barcode_pending,
+          internal_code: data.internal_code.trim() || null,
+          cost_price: parseFloat(data.cost_price),
+          pack_weight_kg: parseFloat(data.pack_weight_kg),
+        },
+        p_reason: 'إضافة منتج جديد',
       });
       if (error) throw error;
     },
@@ -466,7 +541,7 @@ const Products = () => {
       queryClient.invalidateQueries({ queryKey: ['products'] });
       toast({
         title: 'تم إضافة المنتج (موقوف)',
-        description: 'المنتج هيفضل موقوف لحد ما يدخله رصيد ويتفعّل من المدير العام أو مدير المبيعات.',
+        description: 'المنتج هيفضل موقوف لحد ما يدخله رصيد ويتفعّل من مسؤولي المنتجات.',
       });
       setIsDialogOpen(false);
     },
@@ -478,14 +553,17 @@ const Products = () => {
   // Update product mutation
   const updateMutation = useMutation({
     mutationFn: async (data: { id: string; updates: Record<string, unknown> }) => {
-      const { error } = await (supabase as any)
-        .from('products')
-        .update(data.updates)
-        .eq('id', data.id);
+      const { error } = await (supabase as any).rpc('product_master_save', {
+        p_product_id: data.id,
+        p: data.updates,
+        p_reason: null,
+      });
       if (error) throw error;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['product-costs-map'] });
+      queryClient.invalidateQueries({ queryKey: ['product-suggested-costs'] });
       toast({ title: 'تم تحديث المنتج بنجاح' });
       setIsDialogOpen(false);
     },
@@ -494,17 +572,7 @@ const Products = () => {
     },
   });
 
-  // Delete product mutation
-  const deleteMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.from('products').delete().eq('id', id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['products'] });
-      toast({ title: 'تم حذف المنتج' });
-    },
-  });
+  // حذف المنتجات ممنوع نهائياً (الداتابيز بترفضه) — الإيقاف بدل الحذف.
 
   // Update stock mutation
   const updateStockMutation = useMutation({
@@ -523,18 +591,19 @@ const Products = () => {
   // Update price mutation (inline edit from the table)
   const updatePriceMutation = useMutation({
     mutationFn: async (data: { id: string; newPrice: number }) => {
-      const { error } = await supabase
-        .from('products')
-        .update({ price: data.newPrice })
-        .eq('id', data.id);
+      const { error } = await (supabase as any).rpc('product_master_save', {
+        p_product_id: data.id,
+        p: { price: data.newPrice },
+        p_reason: 'تعديل السعر من الجدول',
+      });
       if (error) throw error;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['products'] });
       toast({ title: 'تم تحديث السعر بنجاح' });
     },
-    onError: () => {
-      toast({ title: 'حدث خطأ في تحديث السعر', variant: 'destructive' });
+    onError: (err: unknown) => {
+      toast({ title: 'حدث خطأ في تحديث السعر', description: productDbErrorMessage(err), variant: 'destructive' });
     },
   });
 
@@ -579,6 +648,7 @@ const Products = () => {
       {
         barcode: formData.barcode,
         barcodePending: formData.barcode_pending,
+        internalCode: formData.internal_code,
         costPrice: formData.cost_price,
         packWeightKg: formData.pack_weight_kg,
       },
@@ -608,8 +678,14 @@ const Products = () => {
         image_url: formData.image_url || null,
         barcode,
         barcode_pending: !barcode && formData.barcode_pending,
+        internal_code: formData.internal_code.trim() || null,
       };
-      if (formData.cost_price.trim() !== "") updates.cost_price = parseFloat(formData.cost_price);
+      if (
+        formData.cost_price.trim() !== "" &&
+        Number(formData.cost_price) !== Number(costMap[editingProduct.id] ?? NaN)
+      ) {
+        updates.cost_price = parseFloat(formData.cost_price);
+      }
       if (
         formData.pack_weight_kg.trim() !== "" &&
         Number(formData.pack_weight_kg) !== Number(editReadiness?.pack_weight_kg ?? NaN)
@@ -626,15 +702,17 @@ const Products = () => {
     }
   };
 
-  const handleDelete = (id: string) => {
-    deleteMutation.mutate(id);
-  };
-
   return (
     <DashboardLayout>
       <Header title="المنتجات" subtitle="إدارة منتجات لحوم النعام" />
       
       {canViewFinancials && <ProductsAnalytics products={filteredProducts} />}
+
+      {!isProductAdmin && !isModerator && (
+        <p className="mb-4 text-xs rounded-md border border-[#662D8C]/30 bg-[#662D8C]/5 text-[#662D8C] p-2">
+          {PRODUCT_ADMIN_HINT}
+        </p>
+      )}
 
       <Card className="glass-card">
         <CardHeader className="flex flex-row items-center justify-between">
@@ -756,7 +834,7 @@ const Products = () => {
                         />
                         {editingProduct && !canEditPrice && (
                           <p className="text-xs text-muted-foreground">
-                            تعديل السعر متاح للمديرين والمحاسب فقط
+                            تعديل السعر لمسؤولي المنتجات فقط
                           </p>
                         )}
                       </div>
@@ -770,7 +848,7 @@ const Products = () => {
                           onChange={(e) =>
                             setFormData({ ...formData, cost_price: e.target.value })
                           }
-                          placeholder={editingProduct && editReadiness?.cost_ok ? "مسجلة — اتركها فاضية للإبقاء" : "تكلفة الكيلو/الوحدة"}
+                          placeholder={editingProduct && editReadiness?.cost_ok ? "مسجلة — اتركها زي ما هي للإبقاء" : "تكلفة الكيلو/الوحدة"}
                           className="input-modern"
                         />
                         {editingProduct && editReadiness && !editReadiness.cost_ok && (
@@ -806,6 +884,7 @@ const Products = () => {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
+                          <SelectItem value="كجم">كجم</SelectItem>
                           <SelectItem value="كيلو">كيلو</SelectItem>
                           <SelectItem value="عبوة">عبوة</SelectItem>
                           <SelectItem value="قطعة">قطعة</SelectItem>
@@ -849,6 +928,32 @@ const Products = () => {
                         الكود تحت التسجيل
                       </label>
                     </div>
+                    <div className="space-y-2">
+                      <Label>الكود الداخلي (للأصناف اللي مش من إنتاج الشركة)</Label>
+                      <Input
+                        value={formData.internal_code}
+                        onChange={(e) => setFormData({ ...formData, internal_code: e.target.value })}
+                        placeholder="مثال: EGG-01"
+                        className="input-modern font-mono ltr"
+                        dir="ltr"
+                        maxLength={30}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        بيض، بطاطس… ممكن تتفعّل بكود داخلي بدل باركود الشركة. باركود الشركة يبدأ دايماً بـ 622400320.
+                      </p>
+                    </div>
+                    {(() => {
+                      const m = marginPercent(Number(formData.price), Number(formData.cost_price));
+                      const lvl = marginLevel(Number(formData.price), Number(formData.cost_price), minMarginPercent);
+                      if (lvl === "unknown") return null;
+                      return (
+                        <p className={`text-xs rounded-md border p-2 ${lvl === "ok" ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "border-[#F37346] bg-[#F37346]/10 text-[#F37346]"}`}>
+                          هامش الربح من سعر البيع: <b dir="ltr">{formatMargin(m)}</b>
+                          {lvl === "low" && ` — أقل من الحد الأدنى ${minMarginPercent}%`}
+                          {lvl === "loss" && " — التكلفة أكبر من أو تساوي سعر البيع"}
+                        </p>
+                      );
+                    })()}
                     {formData.category === PROCESSED_MEAT_CATEGORY && (
                       <p className="text-xs rounded-md border border-amber-300 bg-amber-50 text-amber-800 p-2">
                         يجب أن يكون للمنتج المصنّع صنف تام في مصنع اللحوم مربوط به (بالمنتج نفسه أو بالاسم، مثال: «برجر نعام» ← «برجر»)
@@ -857,7 +962,7 @@ const Products = () => {
                     )}
                     {!editingProduct && (
                       <p className="text-xs text-muted-foreground">
-                        المنتج الجديد بيتضاف <b>موقوف</b>، ويتفعّل من المدير العام أو مدير المبيعات بعد ما يدخله رصيد.
+                        المنتج الجديد بيتضاف <b>موقوف</b>، ويتفعّل من مسؤولي المنتجات بعد ما يدخله رصيد.
                       </p>
                     )}
                     <Button onClick={handleSubmit} className="w-full btn-primary" disabled={checkingRename || updateMutation.isPending}>
@@ -921,6 +1026,7 @@ const Products = () => {
                   <TableHead className="text-right">الباركود</TableHead>
                   <TableHead className="text-right">التصنيف</TableHead>
                   {canViewFinancials && <TableHead className="text-right">السعر</TableHead>}
+                  {isProductAdmin && <TableHead className="text-right">التكلفة / الهامش</TableHead>}
                   <TableHead className="text-right">المخزون</TableHead>
                   <TableHead className="text-right">الحالة</TableHead>
                   <TableHead className="text-right">الإجراءات</TableHead>
@@ -1017,6 +1123,58 @@ const Products = () => {
                             </Popover>
                           )}
                         </div>
+                      </TableCell>
+                    )}
+                    {isProductAdmin && (
+                      <TableCell>
+                        {(() => {
+                          const cost = costMap[product.id] ?? null;
+                          const m = marginPercent(product.price, cost);
+                          const lvl = marginLevel(product.price, cost, minMarginPercent);
+                          const sg = suggestions[product.id];
+                          return (
+                            <div className="space-y-1 text-sm">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span dir="ltr">{cost ? formatMoney2(cost) : "—"}</span>
+                                <Badge
+                                  variant="outline"
+                                  className={
+                                    lvl === "ok" ? "border-emerald-500 text-emerald-700"
+                                      : lvl === "unknown" ? "text-muted-foreground"
+                                      : "border-[#F37346] bg-[#F37346]/10 text-[#F37346]"
+                                  }
+                                  title={`هامش الربح من سعر البيع — الحد الأدنى ${minMarginPercent}%`}
+                                >
+                                  {lvl === "loss" ? "خسارة" : lvl === "unknown" ? "بدون تكلفة" : formatMargin(m)}
+                                  {lvl === "low" && " ⚠"}
+                                </Badge>
+                              </div>
+                              {sg && (sg.mf_cost || sg.sh_cost) && (
+                                <div className="flex flex-col gap-1">
+                                  {([["meat_factory", sg.mf_cost, sg.mf_ref, "مصنع اللحوم"], ["slaughterhouse", sg.sh_cost, sg.sh_ref, "المجزر"]] as const)
+                                    .filter(([, c]) => c != null)
+                                    .map(([src, c, ref, label]) => (
+                                      <div key={src} className="flex items-center gap-1 text-xs">
+                                        <span className="text-[#662D8C]">تكلفة مقترحة ({label}{ref ? ` · ${ref}` : ""}): <b dir="ltr">{formatMoney2(c)}</b></span>
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          className="h-6 px-2 text-xs border-[#A4288A] text-[#A4288A]"
+                                          disabled={approveCostMutation.isPending}
+                                          onClick={() => {
+                                            if (!window.confirm(`اعتماد تكلفة «${product.name}» = ${formatMoney2(c)} بدل ${cost ? formatMoney2(cost) : "—"}؟`)) return;
+                                            approveCostMutation.mutate({ id: product.id, source: src, cost: Number(c) });
+                                          }}
+                                        >
+                                          موافقة وتطبيق
+                                        </Button>
+                                      </div>
+                                    ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </TableCell>
                     )}
                     <TableCell>
@@ -1125,14 +1283,18 @@ const Products = () => {
                             >
                               <Edit className="w-4 h-4" />
                             </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="text-destructive hover:text-destructive"
-                              onClick={() => handleDelete(product.id)}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
+                            {product.is_active && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                title="إيقاف المنتج (بدل الحذف)"
+                                className="text-[#F37346] hover:text-[#F37346]"
+                                disabled={setActiveMutation.isPending}
+                                onClick={() => handleDeactivate(product)}
+                              >
+                                <Power className="w-4 h-4" />
+                              </Button>
+                            )}
                           </>
                         )}
                       </div>

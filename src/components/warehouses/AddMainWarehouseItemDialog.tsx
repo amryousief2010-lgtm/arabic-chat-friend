@@ -12,6 +12,9 @@ import { useToast } from "@/hooks/use-toast";
 import { Loader2, Plus } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { productDbErrorMessage, validateProductGate } from "@/lib/productGate";
+import { useProductAdmin } from "@/hooks/useProductAdmin";
+import { PRODUCT_ADMIN_HINT } from "@/lib/productMaster";
+import { Link } from "react-router-dom";
 
 const CATEGORIES = ["لحوم", "علف", "كتاكيت", "مستلزمات", "تغليف", "منتجات أخرى"];
 const UNITS = ["كجم", "جرام", "قطعة", "كرتونة", "شيكارة", "وحدة", "لتر", "علبة"];
@@ -59,6 +62,7 @@ const genSku = () => `MAIN-${Date.now().toString(36).toUpperCase()}-${Math.floor
 export default function AddMainWarehouseItemDialog({ open, onOpenChange, mainWarehouseId, mainWarehouseName, onCreated }: Props) {
   const { user } = useAuth();
   const { toast } = useToast();
+  const { isProductAdmin, loading: adminLoading } = useProductAdmin();
   const [form, setForm] = useState<FormState>(initial);
   const [saving, setSaving] = useState(false);
 
@@ -66,6 +70,7 @@ export default function AddMainWarehouseItemDialog({ open, onOpenChange, mainWar
   const reset = () => setForm(initial);
 
   const validate = (): string | null => {
+    if (!isProductAdmin) return PRODUCT_ADMIN_HINT;
     if (!form.name.trim()) return "اسم الصنف مطلوب";
     if (!form.category) return "التصنيف مطلوب";
     if (!form.unit) return "وحدة القياس مطلوبة";
@@ -171,7 +176,7 @@ export default function AddMainWarehouseItemDialog({ open, onOpenChange, mainWar
       }
 
       // 5) Create product (master record). New products always start inactive;
-      // المدير العام أو مدير المبيعات يفعّله من شاشة المنتجات بعد دخول الرصيد.
+      // مسؤولو المنتجات (product_admins) يفعّلوه من شاشة المنتجات بعد استكمال الكارت.
       const prod = await (supabase as any)
         .from("products")
         .insert({
@@ -268,7 +273,7 @@ export default function AddMainWarehouseItemDialog({ open, onOpenChange, mainWar
 
       toast({
         title: "تمت الإضافة",
-        description: "تم إضافة الصنف للمخزن الرئيسي. المنتج موقوف للبيع لحد ما يتفعّل من المدير العام أو مدير المبيعات.",
+        description: "تم إضافة الصنف للمخزن الرئيسي. المنتج موقوف للبيع لحد ما يتفعّل من مسؤولي المنتجات.",
       });
       reset();
       onOpenChange(false);
@@ -278,7 +283,7 @@ export default function AddMainWarehouseItemDialog({ open, onOpenChange, mainWar
       try {
         if (createdProductId) await supabase.from("inventory_items").delete().eq("product_id", createdProductId);
         else if (createdItemId) await supabase.from("inventory_items").delete().eq("id", createdItemId);
-        if (createdProductId) await supabase.from("products").delete().eq("id", createdProductId);
+        // المنتجات ما بتتمسحش (DELETE ممنوع) — المنتج اتعمل موقوف ويفضل موقوف لحد ما يتراجع من «المنتجات».
       } catch {
         /* ignore rollback errors */
       }
@@ -287,6 +292,36 @@ export default function AddMainWarehouseItemDialog({ open, onOpenChange, mainWar
       setSaving(false);
     }
   };
+
+  if (!isProductAdmin) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-w-md" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Plus className="w-5 h-5 text-primary" />
+              إضافة صنف جديد
+            </DialogTitle>
+            <DialogDescription>
+              {adminLoading ? "جارٍ التحقق من الصلاحية…" : (
+                <>
+                  إنشاء منتج جديد بقى من مكان واحد بس: صفحة <b>المنتجات</b>. {PRODUCT_ADMIN_HINT}
+                  <br />
+                  لو الصنف موجود بالفعل، أضف رصيده بحركة <b>توريد</b>.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>إغلاق</Button>
+            <Button asChild className="bg-[#A4288A] hover:bg-[#662D8C] text-white">
+              <Link to="/products">فتح صفحة المنتجات</Link>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!saving) { onOpenChange(v); if (!v) reset(); } }}>
