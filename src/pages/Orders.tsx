@@ -3097,80 +3097,82 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                     key={order.id}
                     className={
                       isDuplicatePhone
-                        ? "rounded-lg border-2 border-red-500 bg-red-50 dark:bg-red-950/40 ring-2 ring-red-400/60 p-2.5 sm:p-3 space-y-2 shadow-md"
-                        : `rounded-lg border p-2.5 sm:p-3 space-y-2 ${cardColor}`
+                        ? "min-w-0 max-w-full rounded-lg border-2 border-red-500 bg-red-50 dark:bg-red-950/40 ring-2 ring-red-400/60 p-2.5 sm:p-3 space-y-2 shadow-md"
+                        : `min-w-0 max-w-full rounded-lg border p-2.5 sm:p-3 space-y-2 ${cardColor}`
                     }
                   >
-                    {/* السطر 1: رقم الأوردر + الحالة + الإجمالي */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
+                    {/* السطر 1: رقم الأوردر (يمين) + إجمالي الأوردر (يسار) — ظاهران دائمًا بدون سحب أفقي */}
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         <Checkbox
-                          checked={reviewedIds.has(order.id)}
-                          onCheckedChange={(v) => toggleReviewed(order.id, v === true)}
-                          aria-label="تمت المراجعة"
-                        />
+                              checked={reviewedIds.has(order.id)}
+                              onCheckedChange={(v) => toggleReviewed(order.id, v === true)}
+                              aria-label="تمت المراجعة"
+                            />
                         <button
-                          type="button"
-                          onClick={() => openMixedDialog(order.id)}
-                          className="font-mono font-semibold text-[11px] sm:text-xs text-primary hover:underline truncate"
-                          title="ضبط التحصيل"
-                        >
-                          {order.order_number}
-                        </button>
+                              type="button"
+                              onClick={() => openMixedDialog(order.id)}
+                              className="font-mono font-semibold text-[11px] sm:text-xs text-primary hover:underline truncate"
+                              title="ضبط التحصيل"
+                            >
+                              {order.order_number}
+                            </button>
                         {canViewOrderHistory && (
-                          <OrderHistoryChevron open={historyOpenIds.has(order.id)} onToggle={() => toggleHistory(order.id)} />
-                        )}
-                        {order.shipping_bill_no && (
-                          <span
-                            className="font-mono text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 border border-orange-300 truncate"
-                            title="رقم بوليصة مخزن العجوزة"
-                          >
-                            {order.shipping_bill_no}
-                          </span>
-                        )}
-                        {canEditShippingBill && shouldOfferManualWaybill(order) && (
-                          <button
-                            type="button"
-                            onClick={() => setBillOrder(order)}
-                            className="text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded border border-primary/40 text-primary hover:bg-primary/10 whitespace-nowrap"
-                            title={order.shipping_bill_no ? "تعديل رقم بوليصة زودكس" : "إضافة رقم بوليصة زودكس يدويًا"}
-                          >
-                            {order.shipping_bill_no ? "تعديل البوليصة" : "+ بوليصة"}
-                          </button>
-                        )}
-                        {user?.id === ALAA_USER_ID && isCairoOrGiza(order.governorate) && (
-                          <button
-                            type="button"
-                            onClick={() => setManualBillOrder(order)}
-                            className="text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded border border-primary/40 text-primary hover:bg-primary/10 whitespace-nowrap"
-                            title={order.shipping_bill_no ? "تعديل البوليصة" : "إدخال بوليصة"}
-                          >
-                            {order.shipping_bill_no ? "تعديل البوليصة" : "إدخال بوليصة"}
-                          </button>
-                        )}
+                              <OrderHistoryChevron open={historyOpenIds.has(order.id)} onToggle={() => toggleHistory(order.id)} />
+                            )}
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {isDuplicatePhone && (
-                          <Badge className="bg-red-600 hover:bg-red-600 text-white text-[10px] gap-1">
-                            <AlertCircle className="w-3 h-3" /> مكرر
-                          </Badge>
-                        )}
-                        <Badge className={`${statusColors[order.status]} flex items-center gap-1 text-[11px] py-0.5`}>
-                          {getStatusIcon(order.status)}
-                          {statusLabels[order.status]}
-                        </Badge>
-                        <CocgoOrderBadges b={cocgoBadges[order.id]} />
-                        <span className="flex flex-col items-end shrink-0">
-                          <span className="font-bold text-primary text-sm sm:text-base whitespace-nowrap">
-                            {order.total.toLocaleString("en-US")} ج.م
-                          </span>
-                          {orderHasOffer(order) && (
-                            <span className="text-[10px] text-muted-foreground whitespace-nowrap" dir="rtl">
-                              {formatOfferTotalsLine(order.subtotal, order.delivery_fee)}
-                            </span>
-                          )}
+                      <div className="shrink-0 flex flex-col items-end rounded-md bg-background/70 dark:bg-background/40 border border-primary/20 px-2 py-0.5">
+                        <span className="font-extrabold text-primary text-base sm:text-lg leading-tight whitespace-nowrap">
+                          {order.total.toLocaleString("en-US")} ج.م
                         </span>
+                        {orderHasOffer(order) && (
+                          <span className="text-[10px] text-muted-foreground whitespace-nowrap" dir="rtl">
+                            {formatOfferTotalsLine(order.subtotal, order.delivery_fee)}
+                          </span>
+                        )}
                       </div>
+                    </div>
+
+                    {/* السطر 1ب: شارات الحالة والمندوب والبوليصة — تلتف داخل عرض الشاشة */}
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                      {isDuplicatePhone && (
+                              <Badge className="bg-red-600 hover:bg-red-600 text-white text-[10px] gap-1">
+                                <AlertCircle className="w-3 h-3" /> مكرر
+                              </Badge>
+                            )}
+                      <Badge className={`${statusColors[order.status]} flex items-center gap-1 text-[11px] py-0.5`}>
+                              {getStatusIcon(order.status)}
+                              {statusLabels[order.status]}
+                            </Badge>
+                      <CocgoOrderBadges b={cocgoBadges[order.id]} />
+                      {order.shipping_bill_no && (
+                              <span
+                                className="font-mono text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 border border-orange-300 truncate"
+                                title="رقم بوليصة مخزن العجوزة"
+                              >
+                                {order.shipping_bill_no}
+                              </span>
+                            )}
+                      {canEditShippingBill && shouldOfferManualWaybill(order) && (
+                              <button
+                                type="button"
+                                onClick={() => setBillOrder(order)}
+                                className="text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded border border-primary/40 text-primary hover:bg-primary/10 whitespace-nowrap"
+                                title={order.shipping_bill_no ? "تعديل رقم بوليصة زودكس" : "إضافة رقم بوليصة زودكس يدويًا"}
+                              >
+                                {order.shipping_bill_no ? "تعديل البوليصة" : "+ بوليصة"}
+                              </button>
+                            )}
+                      {user?.id === ALAA_USER_ID && isCairoOrGiza(order.governorate) && (
+                              <button
+                                type="button"
+                                onClick={() => setManualBillOrder(order)}
+                                className="text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded border border-primary/40 text-primary hover:bg-primary/10 whitespace-nowrap"
+                                title={order.shipping_bill_no ? "تعديل البوليصة" : "إدخال بوليصة"}
+                              >
+                                {order.shipping_bill_no ? "تعديل البوليصة" : "إدخال بوليصة"}
+                              </button>
+                            )}
                     </div>
 
                     {/* السطر 2: اسم العميل + الهاتف + المسؤولة */}
