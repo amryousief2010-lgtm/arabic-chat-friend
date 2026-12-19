@@ -20,6 +20,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Egg, Plus, Truck, Wheat, Syringe, Users, Calendar, TrendingUp, Trash2, Search, BarChart3, Download, LayoutDashboard, Eye, Printer } from "lucide-react";
 import * as XLSX from "xlsx";
+import {
+  exportBreederFarmExcel, buildTransferIndex, dayTransferStatus, recordTransferInfo,
+} from "@/lib/breederFarmExcelExport";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend, CartesianGrid } from "recharts";
@@ -137,7 +140,7 @@ const Farm = () => {
 
           <TabsContent value="dashboard"><MotherFarmDashboard families={families} eggs={eggs} transfers={transfers} /></TabsContent>
           <TabsContent value="families"><FamiliesTab families={families} qc={qc} /></TabsContent>
-          <TabsContent value="eggs"><EggsTab eggs={eggs} families={families} qc={qc} /></TabsContent>
+          <TabsContent value="eggs"><EggsTab eggs={eggs} families={families} qc={qc} transfers={transfers} /></TabsContent>
           <TabsContent value="transfers"><TransfersTab transfers={transfers} families={families} eggs={eggs} qc={qc} /></TabsContent>
           <TabsContent value="feed_inventory"><MotherFarmFeedInventory /></TabsContent>
           <TabsContent value="feed"><FeedTab logs={feedLogs} qc={qc} /></TabsContent>
@@ -242,7 +245,7 @@ const FamiliesTab = ({ families, qc }: any) => {
 };
 
 // ============ EGGS ============
-const EggsTab = ({ eggs, families, qc }: any) => {
+const EggsTab = ({ eggs, families, qc, transfers = [] }: any) => {
   const [open, setOpen] = useState(false);
   const [bulkDate, setBulkDate] = useState<string>(today());
   const [bulkNotes, setBulkNotes] = useState<string>("");
@@ -373,6 +376,19 @@ const EggsTab = ({ eggs, families, qc }: any) => {
     enabled: receiverIds.length > 0,
   });
 
+  // Idle-days threshold configured in farm settings (read-only, used by the Excel export)
+  const { data: idleDaysThreshold = 45 } = useQuery({
+    queryKey: ["farm_settings_idle_threshold"],
+    queryFn: async () => {
+      const { data } = await (supabase as any).from("farm_settings").select("idle_days_threshold").maybeSingle();
+      return data?.idle_days_threshold ?? 45;
+    },
+  });
+
+  // Real transfer status: farm_transfers (family + production date) or a "received" hatchery shipment.
+  // Auto-created "pending" shipment rows are not transfers, and received days used to be counted twice.
+  const transferIndex = useMemo(() => buildTransferIndex(transfers || [], labShipments || []), [transfers, labShipments]);
+
   // Group shipments by production_date
   const shipmentsByDate = useMemo(() => {
     const m: Record<string, any[]> = {};
@@ -439,29 +455,25 @@ const EggsTab = ({ eggs, families, qc }: any) => {
     return { todayTotal, todayFamilies, monthTotal, avgDaily, topDay };
   }, [eggs]);
 
-  const exportReport = () => {
+  const [exporting, setExporting] = useState(false);
+  const exportReport = async () => {
     if (filtered.length === 0) { toast.error("لا توجد بيانات للتصدير"); return; }
-    const summaryRows = dailySummary.map((d) => ({
-      "التاريخ": d.date,
-      "عدد الأسر المنتجة": d.familiesCount,
-      "إجمالي البيض": d.total,
-      "الأسر المنتجة": d.familyNumbers,
-      "متوسط إنتاج الأسرة": d.avg,
-      "ملاحظات": d.notes || "",
-    }));
-    summaryRows.push({
-      "التاريخ": "الإجمالي", "عدد الأسر المنتجة": "" as any, "إجمالي البيض": total,
-      "الأسر المنتجة": "", "متوسط إنتاج الأسرة": "" as any, "ملاحظات": "",
-    });
-    const detailRows = filtered.map((e: any) => ({
-      "التاريخ": e.production_date, "الأسرة": familyName(e.family_id), "عدد البيض": e.egg_count, "ملاحظات": e.notes || "",
-    }));
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), "ملخص الإنتاج اليومي");
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(detailRows), "تفاصيل الإنتاج");
-    const period = `${fFrom || "بداية"}_${fTo || "نهاية"}`;
-    XLSX.writeFile(wb, `تقرير_إنتاج_البيض_${period}.xlsx`);
-    toast.success("تم تصدير التقرير بنجاح");
+    setExporting(true);
+    try {
+      await exportBreederFarmExcel({
+        families,
+        eggs,
+        transfers,
+        shipments: labShipments,
+        filters: { family: fFamily, from: fFrom, to: fTo, month: fMonth, year: fYear },
+        idleDaysThreshold,
+      });
+      toast.success("تم تصدير التقرير بنجاح");
+    } catch (e: any) {
+      toast.error("تعذر تصدير التقرير: " + (e?.message || ""));
+    } finally {
+      setExporting(false);
+    }
   };
 
   const printDay = (day: typeof dailySummary[number]) => {
@@ -532,7 +544,7 @@ const EggsTab = ({ eggs, families, qc }: any) => {
         <div className="flex justify-between mb-3 flex-wrap gap-2">
           <h3 className="font-bold">ملخص الإنتاج اليومي ({total.toLocaleString()} بيضة)</h3>
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={exportReport} className="gap-1">
+            <Button size="sm" variant="outline" onClick={exportReport} disabled={exporting} className="gap-1">
               <Download className="w-4 h-4" />تصدير Excel
             </Button>
             <Dialog open={open} onOpenChange={(v) => (v ? openDialog() : setOpen(false))}>
@@ -658,14 +670,11 @@ const EggsTab = ({ eggs, families, qc }: any) => {
             </TableHeader>
             <TableBody>
               {dailySummary.map((d) => {
-                const ships = shipmentsByDate[d.date] || [];
-                const sentTotal = ships.reduce((s: number, x: any) => s + (Number(x.egg_count) || 0), 0);
+                const dayStatus = dayTransferStatus(d.rows || [], transferIndex);
+                const sentTotal = dayStatus.transferred;
                 const transferState: "none" | "partial" | "full" =
-                  ships.length === 0 ? "none" : sentTotal >= d.total ? "full" : "partial";
-                const latestShipDate = ships.reduce((acc: string, x: any) => {
-                  const v = (x.created_at || "").slice(0, 10);
-                  return v > acc ? v : acc;
-                }, "");
+                  dayStatus.state === "full" ? "full" : dayStatus.state === "partial" ? "partial" : "none";
+                const latestShipDate = dayStatus.lastTransferDate || "";
                 return (
                 <TableRow key={d.date}>
                   <TableCell className="font-medium">{d.date}</TableCell>
@@ -796,63 +805,81 @@ const EggsTab = ({ eggs, families, qc }: any) => {
             <DialogTitle>تفاصيل النقل للمعمل — {transferDetailDate}</DialogTitle>
           </DialogHeader>
           {(() => {
-            const ships = (transferDetailDate && shipmentsByDate[transferDetailDate]) || [];
-            if (!ships.length) return <div className="text-center text-muted-foreground py-6">لا توجد بيانات نقل لهذا اليوم</div>;
-            const sentTotal = ships.reduce((s: number, x: any) => s + (Number(x.egg_count) || 0), 0);
-            const recvTotal = ships.reduce((s: number, x: any) => s + (Number(x.received_egg_count) || 0), 0);
-            const damagedTotal = ships.reduce((s: number, x: any) => s + (Number(x.damaged_count) || 0), 0);
+            if (!transferDetailDate) return null;
+            const dayRows = (eggs || [])
+              .filter((e: any) => e.production_date === transferDetailDate && (!fFamily || fFamily === "all" || e.family_id === fFamily))
+              .sort((a: any, b: any) => {
+                const na = parseInt(String(familyName(a.family_id)), 10), nb = parseInt(String(familyName(b.family_id)), 10);
+                return (isNaN(na) ? 0 : na) - (isNaN(nb) ? 0 : nb);
+              });
+            if (!dayRows.length) return <div className="text-center text-muted-foreground py-6">لا توجد بيانات إنتاج لهذا اليوم</div>;
+            const ships = shipmentsByDate[transferDetailDate] || [];
+            const labShipFor = (e: any) => {
+              const cands = ships.filter((x: any) =>
+                x.status !== "rejected" && (x.production_id === e.id || (!x.production_id && x.family_id === e.family_id)));
+              const rank = (x: any) => (x.farm_transfer_id || x.transfer_batch_id ? 0 : 2) + (x.status === "received" ? 0 : 1);
+              return cands.sort((a: any, b: any) => rank(a) - rank(b))[0] || null;
+            };
+            const lines = dayRows.map((e: any) => ({ e, info: recordTransferInfo(e, transferIndex), ship: labShipFor(e) }));
+            const produced = dayRows.reduce((s: number, e: any) => s + (Number(e.egg_count) || 0), 0);
+            const sentTotal = lines.reduce((s: number, l: any) => s + (l.info.transferred ? (Number(l.e.egg_count) || 0) : 0), 0);
+            const waitingTotal = Math.max(0, produced - sentTotal);
+            const recvLines = lines.filter((l: any) => l.info.transferred && l.ship && l.ship.status === "received");
+            const recvTotal = recvLines.reduce((s: number, l: any) => s + (Number(l.e.egg_count) || 0), 0);
+            const damagedTotal = recvLines.reduce((s: number, l: any) => s + (Number(l.ship.damaged_count) || 0), 0);
+            const labLabel: Record<string, { t: string; cls: string }> = {
+              pending: { t: "بانتظار استلام المعمل", cls: "bg-amber-100 text-amber-800 border-amber-300" },
+              received: { t: "تم الاستلام", cls: "bg-emerald-100 text-emerald-800 border-emerald-300" },
+              partial: { t: "استلام جزئي", cls: "bg-orange-100 text-orange-800 border-orange-300" },
+            };
             return (
               <div className="space-y-4">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                  <Card className="p-3"><div className="text-xs text-muted-foreground">عدد الشحنات</div><div className="font-bold">{ships.length}</div></Card>
-                  <Card className="p-3"><div className="text-xs text-muted-foreground">إجمالي المرسل</div><div className="font-bold text-emerald-700">{sentTotal}</div></Card>
-                  <Card className="p-3"><div className="text-xs text-muted-foreground">إجمالي المستلم</div><div className="font-bold text-blue-700">{recvTotal || "—"}</div></Card>
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+                  <Card className="p-3"><div className="text-xs text-muted-foreground">إنتاج اليوم</div><div className="font-bold">{produced}</div></Card>
+                  <Card className="p-3"><div className="text-xs text-muted-foreground">المنقول للمعمل</div><div className="font-bold text-emerald-700">{sentTotal}</div></Card>
+                  <Card className="p-3"><div className="text-xs text-muted-foreground">بانتظار النقل</div><div className="font-bold text-orange-700">{waitingTotal}</div></Card>
+                  <Card className="p-3"><div className="text-xs text-muted-foreground">استلمه المعمل</div><div className="font-bold text-blue-700">{recvTotal || "—"}</div></Card>
                   <Card className="p-3"><div className="text-xs text-muted-foreground">تالف عند الاستلام</div><div className="font-bold text-red-600">{damagedTotal || 0}</div></Card>
                 </div>
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>تاريخ النقل</TableHead>
                       <TableHead>الأسرة</TableHead>
-                      <TableHead>العدد المرسل</TableHead>
-                      <TableHead>المستلم</TableHead>
-                      <TableHead>التالف</TableHead>
-                      <TableHead>الحالة</TableHead>
+                      <TableHead>عدد البيض</TableHead>
+                      <TableHead>حالة النقل</TableHead>
+                      <TableHead>تاريخ النقل</TableHead>
+                      <TableHead>حالة الاستلام بالمعمل</TableHead>
                       <TableHead>دفعة التفقيس</TableHead>
                       <TableHead>المستلم بواسطة</TableHead>
-                      <TableHead>رقم الحركة</TableHead>
-                      <TableHead>ملاحظات</TableHead>
+                      <TableHead>دفعة النقل</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {ships.map((s: any) => {
-                      const statusLabel: Record<string, { t: string; cls: string }> = {
-                        pending: { t: "قيد الاستلام", cls: "bg-amber-100 text-amber-800 border-amber-300" },
-                        received: { t: "تم الاستلام", cls: "bg-emerald-100 text-emerald-800 border-emerald-300" },
-                        partial: { t: "استلام جزئي", cls: "bg-orange-100 text-orange-800 border-orange-300" },
-                        rejected: { t: "مرفوض", cls: "bg-red-100 text-red-800 border-red-300" },
-                      };
-                      const st = statusLabel[s.status] || { t: s.status, cls: "" };
-                      const ref = s.transfer_batch_id || s.farm_transfer_id || s.id;
+                    {lines.map(({ e, info, ship }: any) => {
+                      const lab = info.transferred && ship ? (labLabel[ship.status] || { t: ship.status, cls: "" }) : null;
                       return (
-                        <TableRow key={s.id}>
-                          <TableCell className="whitespace-nowrap">{(s.created_at || "").slice(0, 10) || "—"}</TableCell>
-                          <TableCell>{s.family_number || familyName(s.family_id) || "—"}</TableCell>
-                          <TableCell className="font-semibold">{s.egg_count}</TableCell>
-                          <TableCell>{s.received_egg_count ?? "—"}</TableCell>
-                          <TableCell>{s.damaged_count || 0}</TableCell>
-                          <TableCell><Badge variant="outline" className={st.cls}>{st.t}</Badge></TableCell>
-                          <TableCell className="text-xs">{s.hatch_batch_id ? ((hatchBatchMap as any)[s.hatch_batch_id] || "—") : "—"}</TableCell>
-                          <TableCell className="text-xs">{s.received_by ? ((receiverMap as any)[s.received_by] || "—") : "—"}</TableCell>
-                          <TableCell className="text-[10px] font-mono">{String(ref).slice(0, 8)}</TableCell>
-                          <TableCell className="text-xs text-muted-foreground">{s.receipt_notes || s.rejection_reason || "—"}</TableCell>
+                        <TableRow key={e.id}>
+                          <TableCell>{familyName(e.family_id)}</TableCell>
+                          <TableCell className="font-semibold">{e.egg_count}</TableCell>
+                          <TableCell>
+                            {info.transferred ? (
+                              <Badge variant="outline" className="bg-emerald-100 text-emerald-800 border-emerald-300">تم النقل للمعمل</Badge>
+                            ) : (
+                              <Badge variant="outline" className="bg-orange-100 text-orange-800 border-orange-300">بانتظار النقل</Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">{info.transferDate || "—"}</TableCell>
+                          <TableCell>{lab ? <Badge variant="outline" className={lab.cls}>{lab.t}</Badge> : "—"}</TableCell>
+                          <TableCell className="text-xs">{info.transferred && ship?.hatch_batch_id ? ((hatchBatchMap as any)[ship.hatch_batch_id] || "—") : "—"}</TableCell>
+                          <TableCell className="text-xs">{info.transferred && ship?.received_by ? ((receiverMap as any)[ship.received_by] || "—") : "—"}</TableCell>
+                          <TableCell className="text-xs text-muted-foreground">{info.batchNote || "—"}</TableCell>
                         </TableRow>
                       );
                     })}
                   </TableBody>
                 </Table>
                 <div className="text-[11px] text-muted-foreground border-t pt-2">
-                  ملاحظة: البيانات أعلاه مستخرجة من شحنات النقل للمعمل (farm_to_hatchery_shipments). الحقول غير المتوفرة تظهر بـ "—" دون افتراض أي قيم.
+                  ملاحظة: حالة النقل محسوبة من سجل نقل المزرعة الفعلي (حركات النقل للمعمل)، وحالة الاستلام من شحنات المعمل. شحنات "بانتظار الاستلام" التي تُنشأ تلقائيًا عند تسجيل الإنتاج لا تُعتبر نقلًا.
                 </div>
               </div>
             );
