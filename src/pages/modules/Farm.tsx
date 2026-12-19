@@ -13,12 +13,17 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter,
 } from "@/components/ui/dialog";
 import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { useAuth } from "@/hooks/useAuth";
+import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
-import { Egg, Plus, Truck, Wheat, Syringe, Users, Calendar, TrendingUp, Trash2, Search, BarChart3, Download, LayoutDashboard, Eye, Printer } from "lucide-react";
+import { Egg, Plus, Truck, Wheat, Syringe, Users, Calendar, TrendingUp, Trash2, Pencil, Search, BarChart3, Download, LayoutDashboard, Eye, Printer } from "lucide-react";
 import * as XLSX from "xlsx";
 import {
   exportBreederFarmExcel, buildTransferIndex, dayTransferStatus, recordTransferInfo,
@@ -167,62 +172,144 @@ const KPI = ({ icon: Icon, label, value, sub, color }: any) => (
 );
 
 // ============ FAMILIES ============
+// إضافة/تعديل/حذف الأسر: م. عمرو يوسف (general_manager) وأحمد الجمل (executive_manager) والسيد الجمل (production_manager) فقط
+// (مطابق لسياسة manage_farm_families في قاعدة البيانات). باقي المستخدمين — ومنهم farm_manager — عرض فقط.
+const FAMILY_MANAGE_ROLES = ["general_manager", "executive_manager", "production_manager"];
+const emptyFamilyForm = () => ({ family_number: "", pen: "", status: "active", female_count: 0, male_count: 0, start_date: today(), notes: "" });
+
+const familyPayload = (form: any) => ({
+  family_number: String(form.family_number ?? "").trim(),
+  pen: String(form.pen ?? "").trim() || null,
+  status: form.status || "active",
+  female_count: Math.max(0, Math.trunc(Number(form.female_count) || 0)),
+  male_count: Math.max(0, Math.trunc(Number(form.male_count) || 0)),
+  start_date: form.start_date || null,
+  notes: String(form.notes ?? "").trim() || null,
+});
+
+const familyErrorMessage = (e: any) => {
+  const msg = String(e?.message || "");
+  if (e?.code === "23505" || /duplicate key/i.test(msg)) return "رقم الأسرة مسجّل من قبل";
+  if (e?.code === "23503" || /foreign key/i.test(msg)) return "لا يمكن حذف الأسرة لوجود سجلات مرتبطة بها";
+  if (e?.code === "42501" || /row-level security|permission denied/i.test(msg)) return "ليس لديك صلاحية تعديل الأسر";
+  return msg || "حدث خطأ غير متوقع";
+};
+
+const FamilyFormFields = ({ form, setForm }: { form: any; setForm: (f: any) => void }) => (
+  <div className="space-y-3">
+    <div><Label>رقم الأسرة</Label><Input value={form.family_number} onChange={(e) => setForm({ ...form, family_number: e.target.value })} /></div>
+    <div className="grid grid-cols-2 gap-2">
+      <div><Label>الملعب</Label><Input value={form.pen ?? ""} onChange={(e) => setForm({ ...form, pen: e.target.value })} /></div>
+      <div><Label>الحالة</Label>
+        <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="active">نشطة</SelectItem>
+            <SelectItem value="resting">راحة</SelectItem>
+            <SelectItem value="inactive">معطلة</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+    </div>
+    <div className="grid grid-cols-2 gap-2">
+      <div><Label>عدد الإناث</Label><Input type="number" min={0} value={form.female_count} onChange={(e) => setForm({ ...form, female_count: e.target.value === "" ? "" : +e.target.value })} /></div>
+      <div><Label>عدد الذكور</Label><Input type="number" min={0} value={form.male_count} onChange={(e) => setForm({ ...form, male_count: e.target.value === "" ? "" : +e.target.value })} /></div>
+    </div>
+    <div><Label>تاريخ البدء</Label><Input type="date" value={form.start_date ?? ""} onChange={(e) => setForm({ ...form, start_date: e.target.value })} /></div>
+    <div><Label>ملاحظات</Label><Textarea value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
+  </div>
+);
+
 const FamiliesTab = ({ families, qc }: any) => {
+  const { roles } = useAuth();
+  const canManageFamilies = (roles || []).some((r: string) => FAMILY_MANAGE_ROLES.includes(r));
+
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<any>({ family_number: "", pen: "", status: "active", female_count: 0, male_count: 0, start_date: today(), notes: "" });
+  const [form, setForm] = useState<any>(emptyFamilyForm());
+  const [editing, setEditing] = useState<any>(null);
+  const [editForm, setEditForm] = useState<any>(emptyFamilyForm());
+  const [deleteTarget, setDeleteTarget] = useState<any>(null);
+
+  const invalidateFamilies = () => {
+    qc.invalidateQueries({ queryKey: ["farm_families"] });
+    qc.invalidateQueries({ queryKey: ["all_families"] });
+  };
 
   const save = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.from("farm_families").insert(form);
+      const payload = familyPayload(form);
+      if (!payload.family_number) throw new Error("أدخل رقم الأسرة");
+      const { error } = await supabase.from("farm_families").insert(payload);
       if (error) throw error;
     },
-    onSuccess: () => { toast.success("تم إضافة الأسرة"); setOpen(false); setForm({ family_number: "", pen: "", status: "active", female_count: 0, male_count: 0, start_date: today(), notes: "" }); qc.invalidateQueries({ queryKey: ["farm_families"] }); },
-    onError: (e: any) => toast.error(e.message),
+    onSuccess: () => { toast.success("تم إضافة الأسرة"); setOpen(false); setForm(emptyFamilyForm()); invalidateFamilies(); },
+    onError: (e: any) => toast.error(familyErrorMessage(e)),
+  });
+
+  const openEdit = (f: any) => {
+    setEditForm({
+      family_number: f.family_number ?? "",
+      pen: f.pen ?? "",
+      status: f.status || "active",
+      female_count: f.female_count ?? 0,
+      male_count: f.male_count ?? 0,
+      start_date: f.start_date ?? "",
+      notes: f.notes ?? "",
+    });
+    setEditing(f);
+  };
+
+  const update = useMutation({
+    mutationFn: async () => {
+      if (!editing?.id) throw new Error("لم يتم تحديد الأسرة");
+      const payload = familyPayload(editForm);
+      if (!payload.family_number) throw new Error("أدخل رقم الأسرة");
+      const { data, error } = await supabase.from("farm_families").update(payload).eq("id", editing.id).select("id");
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error("لم يتم حفظ التعديل — ليس لديك صلاحية تعديل الأسر");
+    },
+    onSuccess: () => { toast.success("تم تحديث بيانات الأسرة"); setEditing(null); invalidateFamilies(); },
+    onError: (e: any) => toast.error(familyErrorMessage(e)),
   });
 
   const del = useMutation({
-    mutationFn: async (id: string) => { const { error } = await supabase.from("farm_families").delete().eq("id", id); if (error) throw error; },
-    onSuccess: () => { toast.success("حذف"); qc.invalidateQueries({ queryKey: ["farm_families"] }); },
+    mutationFn: async (id: string) => {
+      const { data, error } = await supabase.from("farm_families").delete().eq("id", id).select("id");
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error("لم يتم الحذف — ليس لديك صلاحية حذف الأسر");
+    },
+    onSuccess: () => {
+      toast.success("تم حذف الأسرة");
+      setDeleteTarget(null);
+      invalidateFamilies();
+      qc.invalidateQueries({ queryKey: ["farm_egg_production"] });
+      qc.invalidateQueries({ queryKey: ["farm_transfers"] });
+    },
+    onError: (e: any) => toast.error(familyErrorMessage(e)),
   });
 
   return (
     <Card className="p-4">
       <div className="flex justify-between mb-3">
         <h3 className="font-bold">قائمة الأسر</h3>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild><Button size="sm"><Plus className="w-4 h-4 ml-1" />إضافة أسرة</Button></DialogTrigger>
-          <DialogContent dir="rtl">
-            <DialogHeader><DialogTitle>إضافة أسرة جديدة</DialogTitle></DialogHeader>
-            <div className="space-y-3">
-              <div><Label>رقم الأسرة</Label><Input value={form.family_number} onChange={(e) => setForm({ ...form, family_number: e.target.value })} /></div>
-              <div className="grid grid-cols-2 gap-2">
-                <div><Label>الملعب</Label><Input value={form.pen} onChange={(e) => setForm({ ...form, pen: e.target.value })} /></div>
-                <div><Label>الحالة</Label>
-                  <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="active">نشطة</SelectItem>
-                      <SelectItem value="resting">راحة</SelectItem>
-                      <SelectItem value="inactive">معطلة</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div><Label>عدد الإناث</Label><Input type="number" value={form.female_count} onChange={(e) => setForm({ ...form, female_count: +e.target.value })} /></div>
-                <div><Label>عدد الذكور</Label><Input type="number" value={form.male_count} onChange={(e) => setForm({ ...form, male_count: +e.target.value })} /></div>
-              </div>
-              <div><Label>تاريخ البدء</Label><Input type="date" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} /></div>
-              <div><Label>ملاحظات</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
-            </div>
-            <DialogFooter><Button onClick={() => save.mutate()} disabled={save.isPending}>حفظ</Button></DialogFooter>
-          </DialogContent>
-        </Dialog>
+        {canManageFamilies && (
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild><Button size="sm"><Plus className="w-4 h-4 ml-1" />إضافة أسرة</Button></DialogTrigger>
+            <DialogContent dir="rtl">
+              <DialogHeader><DialogTitle>إضافة أسرة جديدة</DialogTitle></DialogHeader>
+              <FamilyFormFields form={form} setForm={setForm} />
+              <DialogFooter><Button onClick={() => save.mutate()} disabled={save.isPending}>حفظ</Button></DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
       </div>
       <div className="overflow-auto">
         <Table>
           <TableHeader>
-            <TableRow><TableHead>رقم</TableHead><TableHead>الملعب</TableHead><TableHead>الحالة</TableHead><TableHead>إناث</TableHead><TableHead>ذكور</TableHead><TableHead>بدء</TableHead><TableHead></TableHead></TableRow>
+            <TableRow>
+              <TableHead>رقم</TableHead><TableHead>الملعب</TableHead><TableHead>الحالة</TableHead><TableHead>إناث</TableHead><TableHead>ذكور</TableHead><TableHead>بدء</TableHead>
+              {canManageFamilies && <TableHead>إجراءات</TableHead>}
+            </TableRow>
           </TableHeader>
           <TableBody>
             {families.map((f: any) => (
@@ -233,13 +320,62 @@ const FamiliesTab = ({ families, qc }: any) => {
                 <TableCell>{f.female_count}</TableCell>
                 <TableCell>{f.male_count}</TableCell>
                 <TableCell>{f.start_date || "-"}</TableCell>
-                <TableCell><Button size="icon" variant="ghost" onClick={() => del.mutate(f.id)}><Trash2 className="w-4 h-4 text-destructive" /></Button></TableCell>
+                {canManageFamilies && (
+                  <TableCell>
+                    <div className="flex items-center gap-1">
+                      <Button size="icon" variant="ghost" title="تعديل" aria-label={"تعديل الأسرة " + f.family_number} onClick={() => openEdit(f)}>
+                        <Pencil className="w-4 h-4" />
+                      </Button>
+                      <Button size="icon" variant="ghost" title="حذف" aria-label={"حذف الأسرة " + f.family_number} onClick={() => setDeleteTarget(f)}>
+                        <Trash2 className="w-4 h-4 text-destructive" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                )}
               </TableRow>
             ))}
-            {families.length === 0 && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-6">لا توجد أسر بعد</TableCell></TableRow>}
+            {families.length === 0 && <TableRow><TableCell colSpan={canManageFamilies ? 7 : 6} className="text-center text-muted-foreground py-6">لا توجد أسر بعد</TableCell></TableRow>}
           </TableBody>
         </Table>
       </div>
+
+      {canManageFamilies && (
+        <>
+          {/* تعديل أسرة */}
+          <Dialog open={!!editing} onOpenChange={(o) => { if (!o && !update.isPending) setEditing(null); }}>
+            <DialogContent dir="rtl">
+              <DialogHeader><DialogTitle>تعديل بيانات الأسرة {editing?.family_number ?? ""}</DialogTitle></DialogHeader>
+              <FamilyFormFields form={editForm} setForm={setEditForm} />
+              <DialogFooter className="gap-2">
+                <Button variant="outline" onClick={() => setEditing(null)} disabled={update.isPending}>إلغاء</Button>
+                <Button onClick={() => update.mutate()} disabled={update.isPending}>حفظ التعديل</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* تأكيد الحذف */}
+          <AlertDialog open={!!deleteTarget} onOpenChange={(o) => { if (!o && !del.isPending) setDeleteTarget(null); }}>
+            <AlertDialogContent dir="rtl">
+              <AlertDialogHeader>
+                <AlertDialogTitle>تأكيد حذف الأسرة {deleteTarget?.family_number ?? ""}</AlertDialogTitle>
+                <AlertDialogDescription>
+                  سيتم حذف الأسرة نهائيًا، وسيتم حذف سجلات إنتاج البيض المسجلة لهذه الأسرة معها. لا يمكن التراجع عن هذا الإجراء. هل تريد المتابعة؟
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={del.isPending}>إلغاء</AlertDialogCancel>
+                <AlertDialogAction
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  disabled={del.isPending}
+                  onClick={(e) => { e.preventDefault(); if (deleteTarget?.id) del.mutate(deleteTarget.id); }}
+                >
+                  {del.isPending ? "جارٍ الحذف..." : "حذف الأسرة"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </>
+      )}
     </Card>
   );
 };
