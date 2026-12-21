@@ -24,7 +24,7 @@ export async function uploadRecording(callId: string, file: Blob & { name?: stri
 interface Planned { name: string; blob: Blob; call: MatchableCall | null; reason?: string }
 
 /** رفع جماعي (ملفات صوت أو zip) ومطابقتها بالمكالمات: Cdr Id في اسم الملف، وإلا الرقم + الوقت. SM/GM فقط. */
-export function RecordingUploadCard({ calls, onDone }: { calls: MatchableCall[]; onDone: () => void }) {
+export function RecordingUploadCard({ calls, onDone, hideTitle }: { calls: MatchableCall[]; onDone: () => void; hideTitle?: boolean }) {
   const [plan, setPlan] = useState<Planned[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<string[]>([]);
@@ -45,7 +45,7 @@ export function RecordingUploadCard({ calls, onDone }: { calls: MatchableCall[];
   const ok = plan?.filter((p) => p.call) ?? [];
   return (
     <Card>
-      <CardHeader><CardTitle>رفع تسجيلات المكالمات</CardTitle>
+      <CardHeader>{!hideTitle && <CardTitle>رفع تسجيلات المكالمات</CardTitle>}
         <CardDescription>صدّري التسجيلات من البوابة بأي طريقة وارفعيها هنا (ملفات أو zip). تُحفظ في تخزين خاص، وكل رفع يُسجَّل في سجل التدقيق. للرفع لمكالمة محددة استخدمي «رفع تسجيل» في الجدول.</CardDescription></CardHeader>
       <CardContent className="space-y-3">
         <p className="text-xs leading-relaxed text-muted-foreground">طريقة المطابقة: رقم المكالمة (<code dir="ltr" className="font-mono">Cdr Id</code>) داخل اسم الملف، مثل <code dir="ltr" className="font-mono">CDR.260901.120000.0000001.mp3</code>؛ أو رقم العميل مع وقت المكالمة بفارق دقيقتين على الأكثر، مثل <code dir="ltr" className="font-mono">01000000001_20260901_120000.mp3</code>. الحد الأقصى ٥٠ ميجا للملف.</p>

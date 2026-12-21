@@ -14,12 +14,14 @@ import { useAuth } from "@/hooks/useAuth";
 import { canImportCdr, canListenRecordings, canUploadRecordings, canManageHotlineUsernames, canManageConversations } from "@/config/chatManagement";
 import { useCmReadonlyViewer } from "@/hooks/useCmReadonlyViewer";
 import { CsvImportCard } from "@/components/chatManagement/CsvImportCard";
+import { CollapsibleSection } from "@/components/chatManagement/CollapsibleSection";
 import { readCdrFiles, toCdrPayload, audioMimeFor, type CdrRow, type NestedRecording, type MatchableCall } from "@/lib/chatManagement/csvImport";
 import { HotlineUsernamesCard } from "@/components/chatManagement/HotlineUsernamesCard";
 import { RecordingUploadCard, uploadRecording } from "@/components/chatManagement/RecordingUploadCard";
 import { CallAnalysisDialog } from "@/components/chatManagement/CallAnalysisDialog";
 import { CallAnalysisStrip, type CallAnalysisKpis } from "@/components/chatManagement/KpiStrip";
 import { OUTCOME_AR, ANALYSIS_STATUS_AR, type CallAnalysisRow } from "@/lib/chatManagement/callAnalysis";
+import { attributeMissedCall, missedAttributionText, type HotlineUsernameMap, type ShiftAssignment, type SwitchAttemptStored } from "@/lib/chatManagement/missedAttribution";
 import { CALLS_LIST_EMPTY_AR, CALLS_LIST_ERROR_AR, secondaryPlan, withOneListRetry, type SectionStatus } from "@/lib/chatManagement/callsLoad";
 
 const db = supabase as any;
@@ -106,6 +108,11 @@ export default function ChatCalls() {
   const [objectionsStatus, setObjectionsStatus] = useState<SectionStatus>("idle");
   const [matchableStatus, setMatchableStatus] = useState<SectionStatus>("idle");
   const [moreLoading, setMoreLoading] = useState(false);
+  // «فائتة من مين؟»: محاولات التحويل المحفوظة + ربط الأسماء + جدول الشيفتات (قراءة فقط).
+  const [attempts, setAttempts] = useState<Record<string, SwitchAttemptStored[]>>({});
+  const [hotlineUsers, setHotlineUsers] = useState<HotlineUsernameMap[]>([]);
+  const [shifts, setShifts] = useState<ShiftAssignment[] | null>(null);
+  const [attribReady, setAttribReady] = useState(false);
   const isGM = (roles ?? []).includes("general_manager");
   const readonlyViewer = useCmReadonlyViewer();
   // قرار م. عمرو 2026-12-16: القارئ فقط (محمد سيد) يستمع للتسجيلات ويظهر الرقم — يطابق cm_can_listen_recordings
@@ -247,6 +254,16 @@ export default function ChatCalls() {
       );
     }
 
+    const missedIds = rows.filter((r) => r.status === "missed" && r.direction === "inbound").map((r) => r.id);
+    if (missedIds.length) {
+      void Promise.resolve(db.from("cm_calls").select("id,switch_attempts").in("id", missedIds)).then(
+        (r: { data?: { id: string; switch_attempts: SwitchAttemptStored[] | null }[] | null; error?: unknown }) => {
+          if (generation.current !== gen || r?.error) return;
+          setAttempts((prev) => ({ ...(more ? prev : {}), ...Object.fromEntries((r.data ?? []).map((x) => [x.id, x.switch_attempts ?? []])) }));
+          setAttribReady(true);
+        }, () => {});
+    } else if (!more) setAttribReady(true);
+
     const secondary: Promise<unknown>[] = [fetchSummary(gen, f), fetchMissed(gen)];
     if (plan.matchable) secondary.push(fetchMatchable(gen));
     if (plan.analysis) secondary.push(fetchAnalysis(gen));
@@ -254,6 +271,14 @@ export default function ChatCalls() {
     void Promise.allSettled(secondary);
   }, [filters, plan.analysis, plan.matchable, plan.objections, fetchSummary, fetchMissed, fetchMatchable, fetchAnalysis, fetchObjections]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let alive = true;
+    void Promise.resolve(db.from("cm_hotline_usernames").select("username,moderator_id")).then(
+      (u: { data?: HotlineUsernameMap[] | null; error?: unknown }) => { if (alive && !u?.error) setHotlineUsers(u.data ?? []); }, () => {});
+    void Promise.resolve(db.from("cm_shift_assignments").select("work_date,starts_at,ends_at,moderator_id").order("work_date", { ascending: false }).limit(2000)).then(
+      (s: { data?: ShiftAssignment[] | null; error?: unknown }) => { if (alive && !s?.error) setShifts(s.data ?? []); }, () => {});
+    return () => { alive = false; };
+  }, []);
   const setF = (k: keyof Filters, v: string) => {
     setListStatus("loading");
     setSummaryStatus("loading");
@@ -358,7 +383,8 @@ export default function ChatCalls() {
       <div dir="rtl" className="space-y-4">
         <Header title="مكالمات الخط الساخن" subtitle="الفائتة يجب متابعتها خلال ساعة — بمكالمة أو رسالة أو تعليم يدوي" />
         {canImportCdr(roles) && (
-          <CsvImportCard<CdrRow> title="استيراد سجل المكالمات (CDR)"
+          <CollapsibleSection id="cdr-import" title="استيراد سجل المكالمات (CDR)">
+          <CsvImportCard<CdrRow> hideTitle title="استيراد سجل المكالمات (CDR)"
             description="ارفعي ملف zip كما نزل من البوابة (CDR.csv + Switched.csv) أو الملفين معاً؛ تسجيلات callRecords.zip داخله تُرفع تلقائياً. Cdr Id يمنع التكرار؛ إعادة الرفع تُحدِّث فقط. السجلات تختفي من البوابة بعد 5 أيام — الرفع كل يومين أو ثلاثة على الأكثر."
             columnsHint={<><p>ملف السجل <code dir="ltr" className="font-mono">CDR.csv</code>: رقم المكالمة <code dir="ltr" className="font-mono">Cdr Id</code>، رقم المتصل <code dir="ltr" className="font-mono">A Number</code>، الرقم المطلوب <code dir="ltr" className="font-mono">B Number</code>، وقت البدء <code dir="ltr" className="font-mono">Start Time</code> بصيغة <code dir="ltr" className="font-mono">DD-MM-YYYY HH:MM:SS</code> بتوقيت القاهرة، النتيجة <code dir="ltr" className="font-mono">Call Result</code>، المدة <code dir="ltr" className="font-mono">Call Duration</code>، الاتجاه <code dir="ltr" className="font-mono">Call Direction</code>.</p><p>ملف التحويل <code dir="ltr" className="font-mono">Switched.csv</code>: <code dir="ltr" className="font-mono">Cdr Id</code>، اسم المستخدم <code dir="ltr" className="font-mono">Username</code>، حالة التحويل <code dir="ltr" className="font-mono">Switching Status</code> (رُدّ عليها <code dir="ltr" className="font-mono">ACCEPTED</code> أو فائتة <code dir="ltr" className="font-mono">MISSED</code>). تُعدّ المكالمة فائتة إذا لم تُقبل في أي محاولة.</p></>}
             accept=".zip,.csv,application/zip,text/csv" multiple maxBytes={200_000_000}
@@ -370,15 +396,22 @@ export default function ChatCalls() {
             previewHeaders={["Cdr Id", "الاتجاه", "البدء", "الحالة", "الرقم", "اسم المستخدم", "النتيجة"]}
             preview={(r) => [r.cdr_id, r.call_direction === "INBOUND" ? "وارد" : "صادر", r.start_time, STATUS_AR[r.preview.status], r.preview.phone ?? "—",
               r.preview.username ?? "—", (r.call_result ?? "—") + (r.preview.unknownResult ? " ⚠" : "")]}
-            onImport={importRows} />)}
-        {canManageHotlineUsernames(roles) && <HotlineUsernamesCard onChange={() => load()} />}
+            onImport={importRows} />
+          </CollapsibleSection>)}
+        {canManageHotlineUsernames(roles) && (
+          <CollapsibleSection id="hotline-usernames" title="ربط مستخدمي الهوت لاين بالمودريتورز">
+            <HotlineUsernamesCard hideTitle onChange={() => load()} />
+          </CollapsibleSection>)}
         {canUploadRecordings(roles) && matchableStatus === "error" && (
           <p className="text-center text-xs text-muted-foreground">
             تعذّر تحميل فهرس مطابقة التسجيلات{" "}
             <button type="button" className="text-[#A4288A] underline" onClick={() => void fetchMatchable(generation.current)} aria-label="إعادة تحميل فهرس المكالمات">إعادة</button>
           </p>
         )}
-        {canUploadRecordings(roles) && <RecordingUploadCard calls={matchable} onDone={() => load()} />}
+        {canUploadRecordings(roles) && (
+          <CollapsibleSection id="recording-upload" title="رفع تسجيلات المكالمات">
+            <RecordingUploadCard hideTitle calls={matchable} onDone={() => load()} />
+          </CollapsibleSection>)}
         {plan.analysis && analysisStatus !== "idle" && (
           <CallAnalysisStrip k={kpis} status={analysisStatus === "error" ? "error" : analysisStatus === "ready" ? "ready" : "loading"} objectionsStatus={objectionsStatus}
             onRetry={() => void fetchAnalysis(generation.current)} onRetryObjections={() => void fetchObjections(generation.current)} />
@@ -408,7 +441,11 @@ export default function ChatCalls() {
                 <td className="p-2 whitespace-nowrap">{fmt(c.started_at)}</td><td className="p-2">{c.direction === "inbound" ? "وارد" : "صادر"}</td>
                 <td className="p-2"><Badge variant={c.status === "missed" ? "destructive" : "secondary"}>{STATUS_AR[c.status] ?? c.status}</Badge>{c.is_sales === false && <Badge variant="outline" className="ms-1">غير المبيعات</Badge>}{c.category === "ivr" && <Badge variant="outline" className="ms-1">القائمة الصوتية</Badge>}</td>
                 <td className="p-2" onClick={(e) => e.stopPropagation()}>{phoneCell(c)}</td><td className="p-2">{Math.round(c.duration_sec / 60)} د</td>
-                <td className="p-2">{c.moderator_id ? mods[c.moderator_id] ?? "—" : "—"}</td>
+                <td className="p-2">{c.status === "missed" && c.direction === "inbound" && attribReady && c.id in attempts
+                  ? (() => { const at = attributeMissedCall({ started_at: c.started_at, switch_attempts: attempts[c.id] }, hotlineUsers, mods, shifts);
+                      return <span data-testid="missed-attribution" className={at.kind === "rung" ? "text-xs font-medium text-[#A4288A]" : "text-xs text-muted-foreground"}
+                        title={at.kind === "shift" ? "لا توجد محاولات رنّ مسجَّلة لهذه المكالمة — الاسم من جدول الشيفتات وهو تقديري" : undefined}>{missedAttributionText(at)}</span>; })()
+                  : c.moderator_id ? mods[c.moderator_id] ?? "—" : "—"}</td>
                 <td className="p-2" onClick={(e) => e.stopPropagation()}>{c.status !== "missed" || c.direction !== "inbound" || c.is_sales === false ? "—"
                   : missedStatus === "loading" ? <Skeleton className="h-4 w-16" data-testid="missed-skeleton" />
                   : missedStatus === "error" ? "—"

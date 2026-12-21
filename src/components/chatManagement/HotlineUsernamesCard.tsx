@@ -9,7 +9,7 @@ const db = supabase as any;
 interface Mapping { username: string; moderator_id: string | null; notes: string | null }
 
 /** ربط Username في Switched.csv بالمودريتور (SM/GM). أي تعديل يعيد نسب المكالمات السابقة لنفس الاسم تلقائياً. */
-export function HotlineUsernamesCard({ onChange }: { onChange: () => void }) {
+export function HotlineUsernamesCard({ onChange, hideTitle }: { onChange: () => void; hideTitle?: boolean }) {
   const [rows, setRows] = useState<Mapping[]>([]);
   const [mods, setMods] = useState<{ id: string; display_name: string }[]>([]);
   const [draft, setDraft] = useState({ username: "", moderator_id: "" });
@@ -30,7 +30,7 @@ export function HotlineUsernamesCard({ onChange }: { onChange: () => void }) {
       <option value="">— بدون —</option>{mods.map((m) => <option key={m.id} value={m.id}>{m.display_name}</option>)}</select>);
   return (
     <Card>
-      <CardHeader><CardTitle>ربط مستخدمي الهوت لاين بالمودريتورز</CardTitle>
+      <CardHeader>{!hideTitle && <CardTitle>ربط مستخدمي الهوت لاين بالمودريتورز</CardTitle>}
         <CardDescription>Username كما يظهر في Switched.csv. المكالمة تُنسب لمن قبلها (ACCEPTED)، والفائتة لآخر من رُنّت عليه.</CardDescription></CardHeader>
       <CardContent className="space-y-2">
         <table className="w-full text-sm"><tbody>{rows.map((r) => (
