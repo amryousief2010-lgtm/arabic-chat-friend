@@ -78,6 +78,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AGOUZA_WAREHOUSE_ID, reserveAgouzaForOrder } from '@/lib/agouzaReservations';
 import { getSalesInventoryAvailability, sumAvailableByProduct } from '@/lib/inventoryReadApi';
 import { offerBoxIsSelectable } from "@/lib/offerValidity";
+import { ZodexSectorField, type ZodexSectorChoice } from "@/components/orders/ZodexSectorField";
+import { setOrderZodexSector } from "@/hooks/useZodexSectors";
 
 
 interface Product {
@@ -379,6 +381,9 @@ const NewOrder = () => {
   const [shippingCustom, setShippingCustom] = useState('');
   // Fulfillment source — مصدر تنفيذ الطلب
   const [fulfillmentKey, setFulfillmentKey] = useState<'pickup_agouza'|'delivery_agouza'|'pickup_main'|'delivery_main'|''>('');
+  // قطاع زودكس: المقترح يتملّى تلقائي، والمودريتور يأكده (التأكيد بيعلّم الذاكرة)
+  const [zodexSector, setZodexSector] = useState<ZodexSectorChoice>({ id: null, confirmed: false });
+  const isZodexBound = fulfillmentKey === 'delivery_agouza' && !((shippingCompany === 'أخرى' ? shippingCustom.trim() : shippingCompany) || '');
   // أخطاء التحقق لنموذج العميل الجديد (كل الحقول إجبارية عدا رقم هاتف آخر)
   const emptyCustomerErrors = { name: false, phone: false, address: false, city: false, governorate: false, source: false, fulfillment: false };
   const [customerErrors, setCustomerErrors] = useState(emptyCustomerErrors);
@@ -1490,6 +1495,15 @@ const NewOrder = () => {
       // Affects ONLY orders whose source warehouse is Agouza. Other warehouses untouched.
       if (sourceWh.id === AGOUZA_WAREHOUSE_ID) {
         await reserveAgouzaForOrder(order.id);
+      }
+
+      // قطاع زودكس (غير حرج): فشله ما بيوقفش إنشاء الطلب
+      if (zodexSector.id != null && fulfillmentType === 'delivery' && !effectiveShippingCompany) {
+        try {
+          await setOrderZodexSector(order.id, zodexSector.id, zodexSector.confirmed);
+        } catch (e) {
+          console.warn('zodex sector save failed', e);
+        }
       }
 
 
@@ -2659,6 +2673,17 @@ const NewOrder = () => {
                         سيتم خصم المخزون من المخزن المختار. لو الكمية غير كافية يدخل تلقائياً فى أمر إنتاج/ذبح.
                       </p>
                     </div>
+
+                    {isZodexBound && selectedCustomer && (
+                      <ZodexSectorField
+                        gov={(selectedCustomer as any).governorate}
+                        city={(selectedCustomer as any).city}
+                        address={deliveryAddress.trim() || (selectedCustomer as any).address}
+                        resetKey={selectedCustomer.id}
+                        value={zodexSector}
+                        onChange={setZodexSector}
+                      />
+                    )}
 
                     {/* Notes */}
                     <div className="space-y-2">
