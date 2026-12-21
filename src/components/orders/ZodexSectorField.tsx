@@ -2,8 +2,8 @@ import { useEffect } from "react";
 import { BadgeCheck, MapPinned, Sparkles } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { ZodexSectorPicker } from "@/components/orders/ZodexSectorPicker";
-import { useZodexSectors, useZodexSuggestion } from "@/hooks/useZodexSectors";
+import { ZodexSectorSelect } from "@/components/orders/ZodexSectorSelect";
+import { useZodexSuggestion } from "@/hooks/useZodexSectors";
 import { CONFIDENCE_LABEL_AR } from "@/lib/zodexSector";
 
 export interface ZodexSectorChoice { id: number | null; confirmed: boolean }
@@ -16,7 +16,6 @@ interface Props {
 
 /** New-order form field: pre-fills the suggested Zodex sector (unconfirmed). Picking a sector or pressing «تأكيد» confirms it. */
 export function ZodexSectorField({ gov, city, address, resetKey, value, onChange }: Props) {
-  const sectorsQ = useZodexSectors();
   const sugQ = useZodexSuggestion(gov, city, address);
   const sug = sugQ.data;
 
@@ -28,8 +27,8 @@ export function ZodexSectorField({ gov, city, address, resetKey, value, onChange
   return (
     <div className="space-y-2" dir="rtl" data-testid="zodex-sector-field">
       <Label className="flex items-center gap-1.5 font-cairo"><MapPinned className="h-4 w-4 text-[#662D8C]" />قطاع زودكس</Label>
-      <ZodexSectorPicker sectors={sectorsQ.data || []} value={value.id} suggestedId={sug?.sector_id ?? null}
-        onChange={(id) => onChange({ id, confirmed: true })} disabled={sectorsQ.isLoading} />
+      <ZodexSectorSelect value={value.id} gov={gov} city={city} address={address}
+        onPick={(id) => onChange({ id, confirmed: true })} />
       <div className="flex items-center justify-between gap-2 text-xs">
         {sug?.sector_id != null ? (
           <span className="flex items-center gap-1.5 text-muted-foreground"><Sparkles className="h-3.5 w-3.5 text-[#F37346]" />{CONFIDENCE_LABEL_AR[sug.confidence]}: <b className="text-foreground">{sug.sector_name}</b></span>

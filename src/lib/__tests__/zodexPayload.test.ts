@@ -38,11 +38,13 @@ describe("addBulkShipments dry-run payload builder", () => {
     expect(res.dry_run).toBe(true);
     expect(JSON.stringify(res.body)).not.toMatch(/password|"user"/);
   });
-  it("excludes pickup orders and non-Zodex carriers", () => {
-    expect(codes(base({ fulfillment_type: "pickup" }))).toContain("PICKUP_EXCLUDED");
+  it("includes Agouza pickup orders like regular orders (2026-12-21) and excludes non-Zodex carriers", () => {
+    expect(buildOrderShipment(base({ fulfillment_type: "pickup" }), sectors).ok).toBe(true);
+    expect(codes(base({ fulfillment_type: "pickup" }))).not.toContain("PICKUP_EXCLUDED");
+    expect(codes(base({ fulfillment_type: null }))).toContain("PICKUP_EXCLUDED");
     expect(codes(base({ shipping_company: "مندوب خاص" }))).toContain("NOT_ZODEX_CARRIER");
   });
-  it("blocks already-sent orders and supports allow_pickup option", () => {
+  it("blocks already-sent orders and pickup stays eligible with allow_pickup option", () => {
     expect(codes(base({ zodex_sent_at: "2026-12-21T10:00:00Z" }))).toContain("ALREADY_SENT");
     expect(buildOrderShipment(base({ fulfillment_type: "pickup" }), sectors, { allow_pickup: true }).ok).toBe(true);
   });

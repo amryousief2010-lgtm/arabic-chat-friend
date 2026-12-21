@@ -30,7 +30,8 @@ export type ReviewReason =
   | "replacement_or_partial_service" // «نوع الخدمة» / «نوع التاسك» says replacement / partial / return
   | "order_total_missing"
   | "coc_cancelled_but_zodex_delivered" // backlog only: coc says cancelled, Zodex says delivered
-  | "manual_waybill";       // backlog only: waybill typed by staff (lock_manual_waybill) → never auto-confirmed
+  | "manual_waybill"        // backlog only: waybill typed by staff (lock_manual_waybill) → never auto-confirmed
+  | "items_changed_after_send"; // addBulkShipments waybill: coc items/quantities edited after sending
 
 export interface ShipmentSnapshot {
   cod: number | null;
@@ -106,6 +107,7 @@ export const REASON_AR: Record<ReviewReason, string> = {
   order_total_missing: "إجمالي الأوردر غير مسجل",
   coc_cancelled_but_zodex_delivered: "الأوردر ملغي في coc وزودكس بيقول اتسلّم",
   manual_waybill: "بوليصة مسجلة يدوي",
+  items_changed_after_send: "الأصناف أو الكميات اتعدلت في coc بعد إرسال البوليصة لزودكس",
 };
 
 export interface OrderItemLite { product_name?: string | null; offer_name?: string | null; quantity?: number | string | null; is_gift?: boolean | null }
@@ -151,4 +153,83 @@ export function reviewNotification(e: {
       "السبب: " + e.reasons.map((r) => REASON_AR[r]).join("، "),
     ].join(" • ").slice(0, 1900),
   };
+}
+
+// ---------- Orders created from coc via addBulkShipments (2026-12-21, option 1) ----------
+// coc itself sent the COD (price), items and quantities to Zodex, and code 5 «تسليم ناجح» means the shipment was
+// delivered as sent. So the sent COD (zodex_bulk_sent_cod) stands in for the missing Zodex COD — but only compared
+// apples-to-apples with the CURRENT order: expected COD = current total − current prepaid. Any edit after sending
+// (total, prepaid/deposit, items or quantities) → review by م. آلاء. Codes 18 / 21 are always review (existing rule).
+
+export interface BulkSentCod {
+  sent_cod: number | null;
+  order_total_at_send?: number | null;
+  prepaid_at_send?: number | null;
+  items_fingerprint?: string | null;
+  product_desc?: string | null;
+}
+
+export interface PrepaidFields {
+  deposit_amount?: number | string | null; vodafone_cash_amount?: number | string | null;
+  instapay_amount?: number | string | null; bank_transfer_amount?: number | string | null; other_amount?: number | string | null;
+}
+
+const n0 = (v: unknown): number => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
+
+/** Same prepaid definition as zodexPayload.ts (orders with prepaid > 0 are not sent via addBulkShipments today). */
+export function prepaidAmount(o: PrepaidFields | null | undefined): number {
+  if (!o) return 0;
+  return n0(o.deposit_amount) + n0(o.vodafone_cash_amount) + n0(o.instapay_amount) + n0(o.bank_transfer_amount) + n0(o.other_amount);
+}
+
+/** Normalized fingerprint of the coc items: name × quantity (+ gift flag), grouped and sorted. */
+export function itemsFingerprint(items: OrderItemLite[]): string {
+  const m = new Map<string, number>();
+  for (const i of items || []) {
+    const name = String(i.product_name || i.offer_name || "").trim().replace(/\s+/g, " ");
+    const k = name + (i.is_gift ? " (هدية)" : "");
+    m.set(k, (m.get(k) || 0) + n0(i.quantity));
+  }
+  return [...m.entries()].map(([k, q]) => k + " × " + (Math.round(q * 1000) / 1000)).sort().join(" | ");
+}
+
+export interface BulkConfirmContext {
+  order_total: number | null | undefined;
+  prepaid_now: number;
+  items_fingerprint_now: string | null;
+  sent: BulkSentCod | null | undefined;
+  /** true when a real Zodex COD (scrape snapshot / link-time) exists for this waybill → existing rules unchanged. */
+  has_zodex_cod: boolean;
+}
+
+/**
+ * Adjusts a confirmation result for a waybill created by addBulkShipments.
+ * Returns the result unchanged when there is no sent-COD record or a real Zodex COD exists.
+ */
+export function applyBulkSentCod(res: ConfirmResult, ctx: BulkConfirmContext): ConfirmResult {
+  const sent = ctx.sent;
+  if (!sent || ctx.has_zodex_cod) return res;
+  const sentCod = sent.sent_cod != null && Number.isFinite(Number(sent.sent_cod)) ? Number(sent.sent_cod) : null;
+  const reasons: ReviewReason[] = res.reasons.filter((r) => r !== "amount_unknown" && r !== "amount_differs" && r !== "order_total_missing");
+  let amountMatch: ConfirmResult["amount_match"] = null;
+  const total = ctx.order_total != null && Number.isFinite(Number(ctx.order_total)) ? Number(ctx.order_total) : null;
+  if (total == null || !(total > 0)) reasons.push("order_total_missing");
+  else if (sentCod == null) reasons.push("amount_unknown");
+  else {
+    const expected = total - n0(ctx.prepaid_now);
+    // strict: the price we sent must equal what the courier should collect now (no shipping-fee allowance —
+    // coc sent the exact price itself).
+    if (expected > 0 && Math.abs(sentCod - expected) < CENT) amountMatch = "exact";
+    else reasons.push("amount_differs");
+    if (sent.order_total_at_send != null && Math.abs(Number(sent.order_total_at_send) - total) >= CENT && !reasons.includes("amount_differs")) {
+      reasons.push("amount_differs");
+    }
+    if (sent.prepaid_at_send != null && Math.abs(n0(sent.prepaid_at_send) - n0(ctx.prepaid_now)) >= CENT && !reasons.includes("amount_differs")) {
+      reasons.push("amount_differs");
+    }
+  }
+  if (sent.items_fingerprint != null && ctx.items_fingerprint_now != null && sent.items_fingerprint !== ctx.items_fingerprint_now) {
+    reasons.push("items_changed_after_send");
+  }
+  return { verdict: reasons.length ? "review" : "auto_confirm", reasons, delivered_amount: sentCod, amount_match: amountMatch };
 }

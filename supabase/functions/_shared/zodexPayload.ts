@@ -127,9 +127,8 @@ export function buildOrderShipment(o: OrderSnap, sectors: Map<number, SectorSnap
   const W = (code: WarningCode) => warnings.push({ code, message: MESSAGES_AR[code] });
 
   if (o.shipping_company != null && String(o.shipping_company).trim() !== "") E("NOT_ZODEX_CARRIER");
-  if (o.fulfillment_type === "pickup") {
-    if (!opts.allow_pickup) E("PICKUP_EXCLUDED");
-  } else if (o.fulfillment_type !== "delivery") {
+  // 2026-12-21 (م. عمرو يوسف): طلبات الاستلام من العجوزة (pickup) تتسجل وتتربط زي الطلبات العادية.
+  if (o.fulfillment_type !== "pickup" && o.fulfillment_type !== "delivery") {
     E("PICKUP_EXCLUDED");
   }
   if (!o.status || (FINAL_STATUSES as readonly string[]).includes(o.status)) E("STATUS_NOT_SHIPPABLE");
