@@ -34,7 +34,8 @@ import {
   MANUAL_WAYBILL_SKIP, noteLineFromPatch, notesAfterConfirmedChange, parseSettings, statusOnlyPatch, type OrderSnap,
 } from "../_shared/zodexApiAutoStatus.ts";
 import {
-  confirmationPatch, decideDeliveryConfirmation, itemsSummary, reviewNotification, type ConfirmResult, type OrderItemLite,
+  applyBulkSentCod, confirmationPatch, decideDeliveryConfirmation, itemsFingerprint, itemsSummary, prepaidAmount,
+  type BulkSentCod, reviewNotification, type ConfirmResult, type OrderItemLite,
   type ReviewReason, type ShipmentSnapshot,
 } from "../_shared/zodexDeliveryConfirm.ts";
 
@@ -98,7 +99,40 @@ Deno.serve(async (req) => {
       if (error) throw new Error("order_items read: " + error.message);
       for (const it of (data || []) as any[]) { const a = items.get(it.order_id) || []; a.push(it); items.set(it.order_id, a); }
     }
-    return { cod, items };
+    // addBulkShipments waybills: what coc itself sent (2026-12-21). Keyed order_id|BILL.
+    const sent = new Map<string, BulkSentCod>();
+    const prepaid = new Map<string, number>();
+    for (const part of chunk([...new Set(orderIds)], 200)) {
+      const { data, error } = await sb.from("zodex_bulk_sent_cod")
+        .select("order_id, bill_no, sent_cod, order_total_at_send, prepaid_at_send, items_fingerprint, product_desc").in("order_id", part);
+      if (error) throw new Error("zodex_bulk_sent_cod read: " + error.message);
+      for (const r of (data || []) as any[]) sent.set(r.order_id + "|" + String(r.bill_no).toUpperCase(), {
+        sent_cod: r.sent_cod == null ? null : Number(r.sent_cod), order_total_at_send: r.order_total_at_send,
+        prepaid_at_send: r.prepaid_at_send, items_fingerprint: r.items_fingerprint, product_desc: r.product_desc,
+      });
+      const { data: po, error: pErr } = await sb.from("orders")
+        .select("id, deposit_amount, vodafone_cash_amount, instapay_amount, bank_transfer_amount, other_amount").in("id", part);
+      if (pErr) throw new Error("orders prepaid read: " + pErr.message);
+      for (const r of (po || []) as any[]) prepaid.set(r.id, prepaidAmount(r));
+    }
+    return { cod, items, sent, prepaid };
+  }
+  /** Confirmation incl. the addBulkShipments sent-COD rule. */
+  function confirmWithBulk(o: any, bill: string, apiCode: number | null, allowances: number[],
+    ci: { cod: Map<string, ShipmentSnapshot & { source: string | null }>; items: Map<string, OrderItemLite[]>; sent: Map<string, BulkSentCod>; prepaid: Map<string, number> }): ConfirmResult {
+    const snap = ci.cod.get(bill) ?? null;
+    const base = decideDeliveryConfirmation({
+      order_total: o.total, order_delivery_fee: o.delivery_fee, api_code: apiCode, snapshot: snap, shipping_fee_allowances: allowances,
+    });
+    const sent = ci.sent.get(o.id + "|" + bill);
+    if (!sent) return base;
+    const hasZodex = !!snap && snap.cod != null && Number(snap.cod) > 0;
+    const res = applyBulkSentCod(base, {
+      order_total: o.total, prepaid_now: ci.prepaid.get(o.id) ?? 0, items_fingerprint_now: itemsFingerprint(ci.items.get(o.id) || []),
+      sent, has_zodex_cod: hasZodex,
+    });
+    if (!hasZodex && !snap?.product_text && sent.product_desc) ci.cod.set(bill, { cod: null, product_text: sent.product_desc, source: "bulk_sent", ...(snap || {}) } as any);
+    return res;
   }
   function groupItems(list: OrderItemLite[]): OrderItemLite[] {
     const m = new Map<string, OrderItemLite>();
@@ -233,7 +267,7 @@ Deno.serve(async (req) => {
           : [];
         const confIn = confOrders.length
           ? await loadConfirmInputs(confOrders.map((o) => o.id), confOrders.map((o) => String(o.shipping_bill_no).trim().toUpperCase()))
-          : { cod: new Map(), items: new Map() };
+          : { cod: new Map(), items: new Map(), sent: new Map(), prepaid: new Map() };
         const actionRows: Record<string, unknown>[] = [];
         let applied = 0;
         let historyCalls = 0;
@@ -260,10 +294,7 @@ Deno.serve(async (req) => {
           }
           let conf: ConfirmResult | null = null;
           if (d.action === "mark_delivered" && settings.apply_delivery_confirmation && d.patch) {
-            conf = decideDeliveryConfirmation({
-              order_total: o.total, order_delivery_fee: o.delivery_fee, api_code: api.code,
-              snapshot: confIn.cod.get(bill) ?? null, shipping_fee_allowances: settings.shipping_fee_allowances,
-            });
+            conf = confirmWithBulk(o, bill, api.code, settings.shipping_fee_allowances, confIn as any);
             d = { ...d, patch: { ...d.patch, ...confirmationPatch(conf, nowIso) } };
             counts["confirm:" + conf.verdict] = (counts["confirm:" + conf.verdict] || 0) + 1;
           }
@@ -347,7 +378,8 @@ Deno.serve(async (req) => {
         if (error) throw new Error("orders read: " + error.message);
         orders.push(...(data || []));
       }
-      const { cod, items } = await loadConfirmInputs(orders.map((o) => o.id), orders.map((o) => String(o.shipping_bill_no).toUpperCase()));
+      const confIn = await loadConfirmInputs(orders.map((o) => o.id), orders.map((o) => String(o.shipping_bill_no).toUpperCase()));
+      const { cod, items } = confIn;
       const counts: Record<string, number> = {};
       const list: Record<string, unknown>[] = [];
       for (const o of orders) {
@@ -357,10 +389,7 @@ Deno.serve(async (req) => {
         if (o.delivery_confirmation) { counts.already_flagged = (counts.already_flagged || 0) + 1; continue; }
         if (o.collection_status === "collected") { counts.already_collected = (counts.already_collected || 0) + 1; continue; }
         if (st !== "delivered" && st !== "cancelled") { counts.not_delivered_in_coc = (counts.not_delivered_in_coc || 0) + 1; continue; }
-        let conf = decideDeliveryConfirmation({
-          order_total: o.total, order_delivery_fee: o.delivery_fee, api_code: api.code, snapshot: cod.get(bill) ?? null,
-          shipping_fee_allowances: settings.shipping_fee_allowances,
-        });
+        let conf = confirmWithBulk(o, bill, api.code, settings.shipping_fee_allowances, confIn as any);
         const extra: ReviewReason[] = [];
         if (st === "cancelled") extra.push("coc_cancelled_but_zodex_delivered");
         if (isManualWaybillOrder(o.shipping_bill_source)) extra.push("manual_waybill");

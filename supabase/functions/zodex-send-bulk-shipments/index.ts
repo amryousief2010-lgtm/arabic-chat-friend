@@ -24,6 +24,7 @@ import {
   type OrderSnap,
   type SectorSnap,
 } from "../_shared/zodexPayload.ts";
+import { itemsFingerprint, prepaidAmount } from "../_shared/zodexDeliveryConfirm.ts";
 
 const ALLOWED = [
   "general_manager",
@@ -121,7 +122,7 @@ Deno.serve(async (req) => {
         "id, order_number, status, shipping_company, fulfillment_type, shipping_bill_no, zodex_sent_at, subtotal, discount, delivery_fee, extra_charge, total, " +
           "deposit_amount, vodafone_cash_amount, instapay_amount, bank_transfer_amount, other_amount, notes, delivery_address, " +
           "zodex_sector_id, zodex_sector_confirmed, zodex_sector_basis, " +
-          "customers(name, phone, phone2, address, governorate, city), order_items(quantity, product_name, product_id)",
+          "customers(name, phone, phone2, address, governorate, city), order_items(quantity, product_name, offer_name, is_gift, product_id)",
       )
       .in("id", part);
     if (error) return json({ error: "تعذّر قراءة بيانات الطلبات" }, 500);
@@ -145,6 +146,17 @@ Deno.serve(async (req) => {
     for (const p of (prods || []) as any[]) {
       prodMap.set(String(p.id), { unit: p.unit ?? null, pack_weight_kg: p.pack_weight_kg ?? null });
     }
+  }
+
+  // Sent-COD record inputs (delivery confirmation for addBulkShipments waybills, 2026-12-21)
+  const sentInfoByOrderId = new Map<string, { total: number | null; prepaid: number; delivery_fee: number | null; items_fingerprint: string }>();
+  for (const r of rawOrders) {
+    sentInfoByOrderId.set(r.id, {
+      total: r.total == null ? null : Number(r.total),
+      prepaid: prepaidAmount(r),
+      delivery_fee: r.delivery_fee == null ? null : Number(r.delivery_fee),
+      items_fingerprint: itemsFingerprint((r.order_items || []) as any[]),
+    });
   }
 
   const orders: OrderSnap[] = rawOrders.map((r) => {
@@ -402,6 +414,28 @@ Deno.serve(async (req) => {
         });
       } else {
         succeededCount++;
+        // Record the exact COD / total / prepaid / items sent, so sync-zodex-api-status can auto-confirm code 5
+        // when the order is unchanged (and route any later edit to م. آلاء). Failure is non-fatal → amount_unknown review.
+        try {
+          const info = sentInfoByOrderId.get(r.order_id);
+          const sentCod = r.shipment?.price ?? r.cod ?? null;
+          if (sentCod != null) {
+            const { error: scErr } = await admin.from("zodex_bulk_sent_cod").upsert({
+              order_id: r.order_id,
+              bill_no: String(matched.waybill).trim().toUpperCase(),
+              batch_id: batchId,
+              sent_cod: Number(sentCod),
+              order_total_at_send: info?.total ?? null,
+              prepaid_at_send: info?.prepaid ?? 0,
+              delivery_fee_at_send: info?.delivery_fee ?? null,
+              items_fingerprint: info?.items_fingerprint ?? null,
+              product_desc: r.shipment?.product_desc ?? null,
+            }, { onConflict: "order_id,bill_no" });
+            if (scErr) console.error("zodex_bulk_sent_cod upsert failed", scErr.message);
+          }
+        } catch (e) {
+          console.error("zodex_bulk_sent_cod upsert failed", e instanceof Error ? e.message : String(e));
+        }
         // Record in zodex_bill_link_audit so sync-zodex-api-status knows linked_at
         try {
           await admin.from("zodex_bill_link_audit").insert({
