@@ -44,7 +44,7 @@ export const MESSAGES_AR: Record<ErrorCode | WarningCode, string> = {
   NOTES_TRUNCATED: "الملاحظات اتقصّت",
 };
 
-export interface OrderItemSnap { quantity: number; unit: string | null; pack_weight_kg: number | null; product_name: string | null }
+export interface OrderItemSnap { quantity: number; unit: string | null; pack_weight_kg: number | null; product_name: string | null; product_id?: string | null; is_gift?: boolean | null; offer_name?: string | null }
 export interface OrderSnap {
   id: string; order_number: string; status: string | null;
   shipping_company: string | null; fulfillment_type: string | null; shipping_bill_no: string | null;
@@ -56,6 +56,8 @@ export interface OrderSnap {
   customer_governorate: string | null; customer_city: string | null;
   zodex_sector_id: number | null; zodex_sector_confirmed: boolean; zodex_sector_basis: string | null;
   items: OrderItemSnap[];
+  /** orders -> order_offer_instances (offer/box badge on the coceg order card). Optional. */
+  offer_instances?: { offer_name: string | null; quantity?: number | null }[] | null;
 }
 export interface SectorSnap { sector_id: number; is_active: boolean }
 
@@ -104,17 +106,111 @@ export function formatWeight(kg: number): string {
   return (s + " kg").slice(0, 20);
 }
 
-function productNames(items: OrderItemSnap[]): string {
-  const names: string[] = [];
-  for (const it of items) { const n = String(it.product_name ?? "").trim(); if (n && !names.includes(n)) names.push(n); }
-  return names.join("، ").slice(0, 250);
+// -- Item text sent to Zodex, in the SAME wording as the coceg order card (2026-12-22, m. Amr / m. Alaa) --
+// Mirrors src/pages/Orders.tsx (formatItemQty + name cleaning + summarizeOrderItems): e.g. "2 ك رقاب", "ك كفتة",
+// "نص لحم قطع", "ربع ك لحم مدخن". Keep in sync with the card.
+
+export const PRODUCT_NAME_MAX = 250;
+
+const CARD_MASS_UNITS = ["كجم", "كيلو", "كيلوجرام", "kg", "جم", "جرام", "g"];
+const isCardMass = (u?: string | null) => CARD_MASS_UNITS.includes((u || "").trim().toLowerCase());
+
+/** Same as Orders.tsx formatItemQty. */
+export function formatCardQty(qty: number, unit?: string | null): string {
+  const mass = isCardMass(unit);
+  let q = qty;
+  let suffix = unit || "";
+  if (mass) {
+    suffix = "ك";
+    if (unit === "جم" || unit === "جرام" || unit === "g") q = qty / 1000;
+  }
+  const fractions: Record<string, string> = { "0.25": "ربع", "0.5": "نص", "0.75": "٣/٤" };
+  const whole = Math.floor(q);
+  const frac = +(q - whole).toFixed(2);
+  const fracLabel = fractions[String(frac)];
+  let qtyStr: string;
+  if (whole === 0 && fracLabel) qtyStr = fracLabel;
+  else if (whole > 0 && fracLabel) qtyStr = `${whole + " و" + fracLabel}`;
+  else if (whole === 1 && frac === 0) qtyStr = "";
+  else qtyStr = q % 1 === 0 ? String(whole) : String(q);
+  if (mass && whole === 0 && fracLabel === "نص") suffix = "";
+  if (!suffix) return qtyStr || String(q);
+  return qtyStr ? `${qtyStr + " " + suffix}` : suffix;
 }
-function productDesc(items: OrderItemSnap[]): string {
-  return items.map((it) => {
-    const n = String(it.product_name ?? "").trim(); if (!n) return "";
-    const q = Math.round(num(it.quantity) * 1000) / 1000;
-    return n + " × " + q + (it.unit === "كجم" ? " كجم" : "");
-  }).filter(Boolean).join("، ");
+
+/** Same name cleaning as the coceg order card: drops "(عرض)" and the word "نعام". */
+export function cleanCardName(name: string): string {
+  const cleaned = String(name ?? "")
+    .replace(/\s*\(عرض\)\s*/g, " ")
+    .replace(/(^|\s)نعام(?=\s|$)/g, "$1")
+    .replace(/\s+/g, " ").trim();
+  return cleaned || String(name ?? "").trim();
+}
+
+const normSummaryName = (name: string) =>
+  (name || "").replace(/[\u064B-\u0652]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ").trim().toLowerCase();
+
+/** Same grouping as src/lib/orderItemSummary.ts summarizeOrderItems (same product + unit, mass unified to kg),
+ *  plus gift lines kept separate so the "(هدية)" tag stays accurate. */
+export function cardItemLines(items: OrderItemSnap[]): string[] {
+  const map = new Map<string, { name: string; quantity: number; unit: string | null; gift: boolean }>();
+  for (const it of items || []) {
+    const rawName = String(it.product_name ?? "");
+    // Orders.tsx: unit = products.unit || 'كجم'
+    const unit0 = it.unit || "كجم";
+    const mass = isCardMass(unit0);
+    const u = unit0.trim().toLowerCase();
+    const unitKey = mass ? "kg" : u;
+    const idKey = it.product_id ? "id:" + it.product_id : "nm:" + normSummaryName(rawName);
+    const gift = !!it.is_gift;
+    const key = idKey + "|" + unitKey + (gift ? "|gift" : "");
+    const qty = num(it.quantity) / (["جم", "جرام", "g"].includes(u) ? 1000 : 1);
+    const ex = map.get(key);
+    if (ex) ex.quantity = +(ex.quantity + qty).toFixed(4);
+    else map.set(key, { name: rawName, quantity: +qty.toFixed(4), unit: mass ? "كجم" : unit0, gift });
+  }
+  const lines: string[] = [];
+  for (const g of map.values()) {
+    const name = cleanCardName(g.name);
+    if (!name) continue;
+    lines.push(formatCardQty(g.quantity, g.unit) + " " + name + (g.gift ? " (هدية)" : ""));
+  }
+  return lines;
+}
+
+/** Offer / box badge(s) exactly as the coceg card shows them (offer instances first, else item offer_name). */
+export function cardOfferLabels(o: Pick<OrderSnap, "items" | "offer_instances">): string[] {
+  const inst = (o.offer_instances || []).filter((e) => String(e?.offer_name ?? "").trim() !== "");
+  if (inst.length) return inst.map((e) => { const q = num(e.quantity) || 1; return String(e.offer_name).trim() + (q > 1 ? " × " + q : ""); });
+  const set: string[] = [];
+  for (const it of o.items || []) { const n = String(it.offer_name ?? "").trim(); if (n && !set.includes(n)) set.push(n); }
+  return set;
+}
+
+/** Join lines with "، " and cut at a whole line when longer than max (adds "…" only when something was cut). */
+export function joinWithin(lines: string[], max: number, sep = "، "): string {
+  const full = lines.join(sep);
+  if (full.length <= max) return full;
+  const kept: string[] = [];
+  for (const l of lines) {
+    const cand = [...kept, l].join(sep) + "…";
+    if (cand.length > max) break;
+    kept.push(l);
+  }
+  if (kept.length) return kept.join(sep) + "…";
+  return (lines[0] ?? "").slice(0, Math.max(0, max - 1)) + "…";
+}
+
+/** product_name (<=250): coceg-card item lines, e.g. "2 ك رقاب" or "نص لحم قطع، ك كفتة، …". */
+function productNames(items: OrderItemSnap[]): string {
+  return joinWithin(cardItemLines(items), PRODUCT_NAME_MAX);
+}
+/** product_desc: offer/box name (if any) + every coceg-card item line, e.g. "بوكس العاصمة 1420: نص لحم قطع، ك كفتة، …". */
+function productDesc(o: Pick<OrderSnap, "items" | "offer_instances">): string {
+  const lines = cardItemLines(o.items || []);
+  const offers = cardOfferLabels(o);
+  const body = lines.join("، ");
+  return offers.length ? offers.join(" + ") + ": " + body : body;
 }
 
 /** Validate ONE order and build its shipment. The order is never modified; delivery_fee / offer prices are read only for the total check. */
@@ -180,7 +276,7 @@ export function buildOrderShipment(o: OrderSnap, sectors: Map<number, SectorSnap
   const shipment: ZodexShipment = {
     sector_id: String(o.zodex_sector_id),
     product_name: productNames(o.items) || "منتجات لحوم",
-    product_desc: productDesc(o.items),
+    product_desc: productDesc(o),
     phone_1: phone1!,
     ...(phone2 ? { phone_2: phone2 } : {}),
     service_type: SERVICE_DELIVER_AND_COLLECT,
