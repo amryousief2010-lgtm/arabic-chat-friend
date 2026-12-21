@@ -15,12 +15,15 @@ export interface ProductReadiness {
   factory_items: string[];
   stock_total: number;
   can_activate_role: boolean;
+  internal_code?: string | null;
   blockers: string[];
 }
 
 export interface ProductGateInput {
   barcode: string;
   barcodePending: boolean;
+  /** كود داخلي للأصناف اللي مش من إنتاج الشركة — بديل عن باركود الشركة */
+  internalCode?: string;
   costPrice: string;
   packWeightKg: string;
 }
@@ -36,11 +39,16 @@ export function validateProductGate(
 ): string[] {
   const errors: string[] = [];
   const bc = input.barcode.trim();
+  const ic = (input.internalCode ?? "").trim();
   if (!bc) {
-    if (!input.barcodePending) errors.push("اكتب كود المنتج (13 رقم) أو علّم «الكود تحت التسجيل»");
-  } else if (!/^\d{13}$/.test(bc)) {
-    errors.push("كود المنتج لازم يكون 13 رقم بالظبط");
+    if (!input.barcodePending && !ic) {
+      errors.push("اكتب باركود الشركة (13 رقم يبدأ بـ 622400320) أو علّم «الكود تحت التسجيل» أو اكتب كود داخلي");
+    }
+  } else if (!/^622400320\d{4}$/.test(bc)) {
+    errors.push("باركود الشركة لازم يكون 13 رقم ويبدأ بـ 622400320");
   }
+  if (ic.length > 30) errors.push("الكود الداخلي أقصاه 30 حرف");
+  else if (ic.startsWith("622400320")) errors.push("الكود الداخلي لا يبدأ بـ 622400320 — ده مكان باركود الشركة");
 
   const cost = input.costPrice.trim();
   if (req.requireCost || cost !== "") {

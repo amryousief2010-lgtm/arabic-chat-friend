@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
-import { getLandingForRole } from '@/constants/roleLandings';
+import { getLandingForCurrentWindow } from '@/constants/roleLandings';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -35,7 +35,7 @@ const Auth = () => {
         window.location.replace(nextPath);
         return;
       }
-      navigate(role ? getLandingForRole(role) : '/', { replace: true });
+      navigate(role ? getLandingForCurrentWindow(role) : '/', { replace: true });
     }
   }, [user, role, authLoading, navigate, nextPath]);
 

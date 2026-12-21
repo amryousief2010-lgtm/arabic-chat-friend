@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
-  apiBucket, assertSafeOrderPatch, decideStatusAction, DEFAULT_SETTINGS, parseSettings, returnNoteLine, type OrderSnap,
+  apiBucket, assertSafeOrderPatch, classifyStatusWrite, decideStatusAction, DEFAULT_SETTINGS, hasReturnNote,
+  isManualWaybillOrder, noteLineFromPatch, notesAfterConfirmedChange, parseSettings, returnNoteLine, statusOnlyPatch,
+  type OrderSnap,
 } from "../../../supabase/functions/_shared/zodexApiAutoStatus";
 import { RateLimiter, zodexCall, ZodexRateLimitError } from "../../../supabase/functions/_shared/zodexApiStatus";
 
@@ -73,7 +75,8 @@ describe("zodex API auto status — decisions", () => {
 
   it("order patch allow-list: never the waybill, collection or money columns", () => {
     expect(() => assertSafeOrderPatch({ status: "delivered", delivered_at: NOW })).not.toThrow();
-    for (const k of ["shipping_bill_no", "collection_status", "total", "total_at_delivery", "customer_id"]) {
+    // collection_status / total_at_delivery are allowed since the delivery-confirmation step (2026-12-14).
+    for (const k of ["shipping_bill_no", "total", "customer_id", "moderator", "notes_extra"]) {
       expect(() => assertSafeOrderPatch({ [k]: 1 })).toThrow();
     }
   });
@@ -96,5 +99,47 @@ describe("zodex API rate limit", () => {
     try { await zodexCall("getCurrentStatus", { waybill: ["ZX1"] }, { user: "u", password: "p" }, lim, fakeFetch, async () => {}); } catch (e) { err = e; }
     expect(err instanceof ZodexRateLimitError).toBe(true);
     expect(calls).toBe(1);
+  });
+});
+
+describe("zodex API auto status — manual waybill skip + confirmed-change notes", () => {
+  it("manual waybill = same condition as lock_manual_waybill (shipping_bill_source = 'manual')", () => {
+    expect(isManualWaybillOrder("manual")).toBe(true);
+    for (const v of [null, undefined, "", "auto", "zodex", "Manual", "MANUAL", " manual"]) expect(isManualWaybillOrder(v)).toBe(false);
+  });
+
+  it("status write is sent without notes; the note line is recovered from the decision patch", () => {
+    const d = decideStatusAction(order({ notes: "old note" }), { code: 14, status_ar: "تم الارتجاع للراسل" }, ON, ctx);
+    expect(statusOnlyPatch(d.patch!)).toEqual({
+      status: "cancelled", update_status_marker: "cancelled", update_status_updated_at: NOW,
+    });
+    expect(noteLineFromPatch(d.patch, "old note")).toBe(returnNoteLine(ctx.stamp, "تم الارتجاع للراسل"));
+    const d2 = decideStatusAction(order(), { code: 14, status_ar: "تم الارتجاع للراسل" }, ON, ctx);
+    expect(noteLineFromPatch(d2.patch, null)).toBe(returnNoteLine(ctx.stamp, "تم الارتجاع للراسل"));
+    const dd = decideStatusAction(order(), { code: 5, status_ar: "تسليم ناجح" }, ON, ctx);
+    expect(noteLineFromPatch(dd.patch, null)).toBeNull();
+    expect(statusOnlyPatch(dd.patch!)).toEqual(dd.patch);
+  });
+
+  it("write outcome is judged on the row returned after triggers", () => {
+    expect(classifyStatusWrite({ rows: [{ status: "cancelled" }] }, "cancelled").outcome).toBe("applied");
+    expect(classifyStatusWrite({ rows: [{ status: "delivered" }] }, "delivered").outcome).toBe("applied");
+    // lock_manual_waybill reverted the status → blocked
+    expect(classifyStatusWrite({ rows: [{ status: "pending" }] }, "cancelled").outcome).toBe("blocked_by_trigger");
+    expect(classifyStatusWrite({ rows: [] }, "cancelled").outcome).toBe("status_changed_meanwhile");
+    expect(classifyStatusWrite({ rows: null }, "cancelled").outcome).toBe("status_changed_meanwhile");
+    expect(classifyStatusWrite({ error: { message: "boom" }, rows: null }, "cancelled")).toEqual({ outcome: "error", error: "boom" });
+  });
+
+  it("note is appended once; an existing API return note (any stamp) is not duplicated", () => {
+    const line = returnNoteLine("14/12/2026 2:00 م", "تم الارتجاع للراسل");
+    expect(notesAfterConfirmedChange(null, line)).toBe(line);
+    expect(notesAfterConfirmedChange("old", line)).toBe("old\n" + line);
+    const earlier = returnNoteLine("14/12/2026 1:40 م", "تم الارتجاع للراسل");
+    expect(hasReturnNote("x\n" + earlier)).toBe(true);
+    expect(notesAfterConfirmedChange("x\n" + earlier, line)).toBeNull();
+    expect(notesAfterConfirmedChange("old", null)).toBeNull();
+    // prod case ORD-20261208-085027: three repeated notes → nothing more would be added
+    expect(notesAfterConfirmedChange([earlier, earlier, earlier].join("\n"), line)).toBeNull();
   });
 });

@@ -13,13 +13,21 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter,
 } from "@/components/ui/dialog";
 import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { useAuth } from "@/hooks/useAuth";
+import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
-import { Egg, Plus, Truck, Wheat, Syringe, Users, Calendar, TrendingUp, Trash2, Search, BarChart3, Download, LayoutDashboard, Eye, Printer } from "lucide-react";
+import { Egg, Plus, Truck, Wheat, Syringe, Users, Calendar, TrendingUp, Trash2, Pencil, Search, BarChart3, Download, LayoutDashboard, Eye, Printer } from "lucide-react";
 import * as XLSX from "xlsx";
+import {
+  exportBreederFarmExcel, buildTransferIndex, dayTransferStatus, recordTransferInfo,
+} from "@/lib/breederFarmExcelExport";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend, CartesianGrid } from "recharts";
@@ -137,7 +145,7 @@ const Farm = () => {
 
           <TabsContent value="dashboard"><MotherFarmDashboard families={families} eggs={eggs} transfers={transfers} /></TabsContent>
           <TabsContent value="families"><FamiliesTab families={families} qc={qc} /></TabsContent>
-          <TabsContent value="eggs"><EggsTab eggs={eggs} families={families} qc={qc} /></TabsContent>
+          <TabsContent value="eggs"><EggsTab eggs={eggs} families={families} qc={qc} transfers={transfers} /></TabsContent>
           <TabsContent value="transfers"><TransfersTab transfers={transfers} families={families} eggs={eggs} qc={qc} /></TabsContent>
           <TabsContent value="feed_inventory"><MotherFarmFeedInventory /></TabsContent>
           <TabsContent value="feed"><FeedTab logs={feedLogs} qc={qc} /></TabsContent>
@@ -164,62 +172,144 @@ const KPI = ({ icon: Icon, label, value, sub, color }: any) => (
 );
 
 // ============ FAMILIES ============
+// إضافة/تعديل/حذف الأسر: م. عمرو يوسف (general_manager) وأحمد الجمل (executive_manager) والسيد الجمل (production_manager) فقط
+// (مطابق لسياسة manage_farm_families في قاعدة البيانات). باقي المستخدمين — ومنهم farm_manager — عرض فقط.
+const FAMILY_MANAGE_ROLES = ["general_manager", "executive_manager", "production_manager"];
+const emptyFamilyForm = () => ({ family_number: "", pen: "", status: "active", female_count: 0, male_count: 0, start_date: today(), notes: "" });
+
+const familyPayload = (form: any) => ({
+  family_number: String(form.family_number ?? "").trim(),
+  pen: String(form.pen ?? "").trim() || null,
+  status: form.status || "active",
+  female_count: Math.max(0, Math.trunc(Number(form.female_count) || 0)),
+  male_count: Math.max(0, Math.trunc(Number(form.male_count) || 0)),
+  start_date: form.start_date || null,
+  notes: String(form.notes ?? "").trim() || null,
+});
+
+const familyErrorMessage = (e: any) => {
+  const msg = String(e?.message || "");
+  if (e?.code === "23505" || /duplicate key/i.test(msg)) return "رقم الأسرة مسجّل من قبل";
+  if (e?.code === "23503" || /foreign key/i.test(msg)) return "لا يمكن حذف الأسرة لوجود سجلات مرتبطة بها";
+  if (e?.code === "42501" || /row-level security|permission denied/i.test(msg)) return "ليس لديك صلاحية تعديل الأسر";
+  return msg || "حدث خطأ غير متوقع";
+};
+
+const FamilyFormFields = ({ form, setForm }: { form: any; setForm: (f: any) => void }) => (
+  <div className="space-y-3">
+    <div><Label>رقم الأسرة</Label><Input value={form.family_number} onChange={(e) => setForm({ ...form, family_number: e.target.value })} /></div>
+    <div className="grid grid-cols-2 gap-2">
+      <div><Label>الملعب</Label><Input value={form.pen ?? ""} onChange={(e) => setForm({ ...form, pen: e.target.value })} /></div>
+      <div><Label>الحالة</Label>
+        <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="active">نشطة</SelectItem>
+            <SelectItem value="resting">راحة</SelectItem>
+            <SelectItem value="inactive">معطلة</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+    </div>
+    <div className="grid grid-cols-2 gap-2">
+      <div><Label>عدد الإناث</Label><Input type="number" min={0} value={form.female_count} onChange={(e) => setForm({ ...form, female_count: e.target.value === "" ? "" : +e.target.value })} /></div>
+      <div><Label>عدد الذكور</Label><Input type="number" min={0} value={form.male_count} onChange={(e) => setForm({ ...form, male_count: e.target.value === "" ? "" : +e.target.value })} /></div>
+    </div>
+    <div><Label>تاريخ البدء</Label><Input type="date" value={form.start_date ?? ""} onChange={(e) => setForm({ ...form, start_date: e.target.value })} /></div>
+    <div><Label>ملاحظات</Label><Textarea value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
+  </div>
+);
+
 const FamiliesTab = ({ families, qc }: any) => {
+  const { roles } = useAuth();
+  const canManageFamilies = (roles || []).some((r: string) => FAMILY_MANAGE_ROLES.includes(r));
+
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<any>({ family_number: "", pen: "", status: "active", female_count: 0, male_count: 0, start_date: today(), notes: "" });
+  const [form, setForm] = useState<any>(emptyFamilyForm());
+  const [editing, setEditing] = useState<any>(null);
+  const [editForm, setEditForm] = useState<any>(emptyFamilyForm());
+  const [deleteTarget, setDeleteTarget] = useState<any>(null);
+
+  const invalidateFamilies = () => {
+    qc.invalidateQueries({ queryKey: ["farm_families"] });
+    qc.invalidateQueries({ queryKey: ["all_families"] });
+  };
 
   const save = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.from("farm_families").insert(form);
+      const payload = familyPayload(form);
+      if (!payload.family_number) throw new Error("أدخل رقم الأسرة");
+      const { error } = await supabase.from("farm_families").insert(payload);
       if (error) throw error;
     },
-    onSuccess: () => { toast.success("تم إضافة الأسرة"); setOpen(false); setForm({ family_number: "", pen: "", status: "active", female_count: 0, male_count: 0, start_date: today(), notes: "" }); qc.invalidateQueries({ queryKey: ["farm_families"] }); },
-    onError: (e: any) => toast.error(e.message),
+    onSuccess: () => { toast.success("تم إضافة الأسرة"); setOpen(false); setForm(emptyFamilyForm()); invalidateFamilies(); },
+    onError: (e: any) => toast.error(familyErrorMessage(e)),
+  });
+
+  const openEdit = (f: any) => {
+    setEditForm({
+      family_number: f.family_number ?? "",
+      pen: f.pen ?? "",
+      status: f.status || "active",
+      female_count: f.female_count ?? 0,
+      male_count: f.male_count ?? 0,
+      start_date: f.start_date ?? "",
+      notes: f.notes ?? "",
+    });
+    setEditing(f);
+  };
+
+  const update = useMutation({
+    mutationFn: async () => {
+      if (!editing?.id) throw new Error("لم يتم تحديد الأسرة");
+      const payload = familyPayload(editForm);
+      if (!payload.family_number) throw new Error("أدخل رقم الأسرة");
+      const { data, error } = await supabase.from("farm_families").update(payload).eq("id", editing.id).select("id");
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error("لم يتم حفظ التعديل — ليس لديك صلاحية تعديل الأسر");
+    },
+    onSuccess: () => { toast.success("تم تحديث بيانات الأسرة"); setEditing(null); invalidateFamilies(); },
+    onError: (e: any) => toast.error(familyErrorMessage(e)),
   });
 
   const del = useMutation({
-    mutationFn: async (id: string) => { const { error } = await supabase.from("farm_families").delete().eq("id", id); if (error) throw error; },
-    onSuccess: () => { toast.success("حذف"); qc.invalidateQueries({ queryKey: ["farm_families"] }); },
+    mutationFn: async (id: string) => {
+      const { data, error } = await supabase.from("farm_families").delete().eq("id", id).select("id");
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error("لم يتم الحذف — ليس لديك صلاحية حذف الأسر");
+    },
+    onSuccess: () => {
+      toast.success("تم حذف الأسرة");
+      setDeleteTarget(null);
+      invalidateFamilies();
+      qc.invalidateQueries({ queryKey: ["farm_egg_production"] });
+      qc.invalidateQueries({ queryKey: ["farm_transfers"] });
+    },
+    onError: (e: any) => toast.error(familyErrorMessage(e)),
   });
 
   return (
     <Card className="p-4">
       <div className="flex justify-between mb-3">
         <h3 className="font-bold">قائمة الأسر</h3>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild><Button size="sm"><Plus className="w-4 h-4 ml-1" />إضافة أسرة</Button></DialogTrigger>
-          <DialogContent dir="rtl">
-            <DialogHeader><DialogTitle>إضافة أسرة جديدة</DialogTitle></DialogHeader>
-            <div className="space-y-3">
-              <div><Label>رقم الأسرة</Label><Input value={form.family_number} onChange={(e) => setForm({ ...form, family_number: e.target.value })} /></div>
-              <div className="grid grid-cols-2 gap-2">
-                <div><Label>الملعب</Label><Input value={form.pen} onChange={(e) => setForm({ ...form, pen: e.target.value })} /></div>
-                <div><Label>الحالة</Label>
-                  <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="active">نشطة</SelectItem>
-                      <SelectItem value="resting">راحة</SelectItem>
-                      <SelectItem value="inactive">معطلة</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div><Label>عدد الإناث</Label><Input type="number" value={form.female_count} onChange={(e) => setForm({ ...form, female_count: +e.target.value })} /></div>
-                <div><Label>عدد الذكور</Label><Input type="number" value={form.male_count} onChange={(e) => setForm({ ...form, male_count: +e.target.value })} /></div>
-              </div>
-              <div><Label>تاريخ البدء</Label><Input type="date" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} /></div>
-              <div><Label>ملاحظات</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
-            </div>
-            <DialogFooter><Button onClick={() => save.mutate()} disabled={save.isPending}>حفظ</Button></DialogFooter>
-          </DialogContent>
-        </Dialog>
+        {canManageFamilies && (
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild><Button size="sm"><Plus className="w-4 h-4 ml-1" />إضافة أسرة</Button></DialogTrigger>
+            <DialogContent dir="rtl">
+              <DialogHeader><DialogTitle>إضافة أسرة جديدة</DialogTitle></DialogHeader>
+              <FamilyFormFields form={form} setForm={setForm} />
+              <DialogFooter><Button onClick={() => save.mutate()} disabled={save.isPending}>حفظ</Button></DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
       </div>
       <div className="overflow-auto">
         <Table>
           <TableHeader>
-            <TableRow><TableHead>رقم</TableHead><TableHead>الملعب</TableHead><TableHead>الحالة</TableHead><TableHead>إناث</TableHead><TableHead>ذكور</TableHead><TableHead>بدء</TableHead><TableHead></TableHead></TableRow>
+            <TableRow>
+              <TableHead>رقم</TableHead><TableHead>الملعب</TableHead><TableHead>الحالة</TableHead><TableHead>إناث</TableHead><TableHead>ذكور</TableHead><TableHead>بدء</TableHead>
+              {canManageFamilies && <TableHead>إجراءات</TableHead>}
+            </TableRow>
           </TableHeader>
           <TableBody>
             {families.map((f: any) => (
@@ -230,19 +320,68 @@ const FamiliesTab = ({ families, qc }: any) => {
                 <TableCell>{f.female_count}</TableCell>
                 <TableCell>{f.male_count}</TableCell>
                 <TableCell>{f.start_date || "-"}</TableCell>
-                <TableCell><Button size="icon" variant="ghost" onClick={() => del.mutate(f.id)}><Trash2 className="w-4 h-4 text-destructive" /></Button></TableCell>
+                {canManageFamilies && (
+                  <TableCell>
+                    <div className="flex items-center gap-1">
+                      <Button size="icon" variant="ghost" title="تعديل" aria-label={"تعديل الأسرة " + f.family_number} onClick={() => openEdit(f)}>
+                        <Pencil className="w-4 h-4" />
+                      </Button>
+                      <Button size="icon" variant="ghost" title="حذف" aria-label={"حذف الأسرة " + f.family_number} onClick={() => setDeleteTarget(f)}>
+                        <Trash2 className="w-4 h-4 text-destructive" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                )}
               </TableRow>
             ))}
-            {families.length === 0 && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-6">لا توجد أسر بعد</TableCell></TableRow>}
+            {families.length === 0 && <TableRow><TableCell colSpan={canManageFamilies ? 7 : 6} className="text-center text-muted-foreground py-6">لا توجد أسر بعد</TableCell></TableRow>}
           </TableBody>
         </Table>
       </div>
+
+      {canManageFamilies && (
+        <>
+          {/* تعديل أسرة */}
+          <Dialog open={!!editing} onOpenChange={(o) => { if (!o && !update.isPending) setEditing(null); }}>
+            <DialogContent dir="rtl">
+              <DialogHeader><DialogTitle>تعديل بيانات الأسرة {editing?.family_number ?? ""}</DialogTitle></DialogHeader>
+              <FamilyFormFields form={editForm} setForm={setEditForm} />
+              <DialogFooter className="gap-2">
+                <Button variant="outline" onClick={() => setEditing(null)} disabled={update.isPending}>إلغاء</Button>
+                <Button onClick={() => update.mutate()} disabled={update.isPending}>حفظ التعديل</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* تأكيد الحذف */}
+          <AlertDialog open={!!deleteTarget} onOpenChange={(o) => { if (!o && !del.isPending) setDeleteTarget(null); }}>
+            <AlertDialogContent dir="rtl">
+              <AlertDialogHeader>
+                <AlertDialogTitle>تأكيد حذف الأسرة {deleteTarget?.family_number ?? ""}</AlertDialogTitle>
+                <AlertDialogDescription>
+                  سيتم حذف الأسرة نهائيًا، وسيتم حذف سجلات إنتاج البيض المسجلة لهذه الأسرة معها. لا يمكن التراجع عن هذا الإجراء. هل تريد المتابعة؟
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={del.isPending}>إلغاء</AlertDialogCancel>
+                <AlertDialogAction
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  disabled={del.isPending}
+                  onClick={(e) => { e.preventDefault(); if (deleteTarget?.id) del.mutate(deleteTarget.id); }}
+                >
+                  {del.isPending ? "جارٍ الحذف..." : "حذف الأسرة"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </>
+      )}
     </Card>
   );
 };
 
 // ============ EGGS ============
-const EggsTab = ({ eggs, families, qc }: any) => {
+const EggsTab = ({ eggs, families, qc, transfers = [] }: any) => {
   const [open, setOpen] = useState(false);
   const [bulkDate, setBulkDate] = useState<string>(today());
   const [bulkNotes, setBulkNotes] = useState<string>("");
@@ -373,6 +512,19 @@ const EggsTab = ({ eggs, families, qc }: any) => {
     enabled: receiverIds.length > 0,
   });
 
+  // Idle-days threshold configured in farm settings (read-only, used by the Excel export)
+  const { data: idleDaysThreshold = 45 } = useQuery({
+    queryKey: ["farm_settings_idle_threshold"],
+    queryFn: async () => {
+      const { data } = await (supabase as any).from("farm_settings").select("idle_days_threshold").maybeSingle();
+      return data?.idle_days_threshold ?? 45;
+    },
+  });
+
+  // Real transfer status: farm_transfers (family + production date) or a "received" hatchery shipment.
+  // Auto-created "pending" shipment rows are not transfers, and received days used to be counted twice.
+  const transferIndex = useMemo(() => buildTransferIndex(transfers || [], labShipments || []), [transfers, labShipments]);
+
   // Group shipments by production_date
   const shipmentsByDate = useMemo(() => {
     const m: Record<string, any[]> = {};
@@ -439,29 +591,25 @@ const EggsTab = ({ eggs, families, qc }: any) => {
     return { todayTotal, todayFamilies, monthTotal, avgDaily, topDay };
   }, [eggs]);
 
-  const exportReport = () => {
+  const [exporting, setExporting] = useState(false);
+  const exportReport = async () => {
     if (filtered.length === 0) { toast.error("لا توجد بيانات للتصدير"); return; }
-    const summaryRows = dailySummary.map((d) => ({
-      "التاريخ": d.date,
-      "عدد الأسر المنتجة": d.familiesCount,
-      "إجمالي البيض": d.total,
-      "الأسر المنتجة": d.familyNumbers,
-      "متوسط إنتاج الأسرة": d.avg,
-      "ملاحظات": d.notes || "",
-    }));
-    summaryRows.push({
-      "التاريخ": "الإجمالي", "عدد الأسر المنتجة": "" as any, "إجمالي البيض": total,
-      "الأسر المنتجة": "", "متوسط إنتاج الأسرة": "" as any, "ملاحظات": "",
-    });
-    const detailRows = filtered.map((e: any) => ({
-      "التاريخ": e.production_date, "الأسرة": familyName(e.family_id), "عدد البيض": e.egg_count, "ملاحظات": e.notes || "",
-    }));
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), "ملخص الإنتاج اليومي");
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(detailRows), "تفاصيل الإنتاج");
-    const period = `${fFrom || "بداية"}_${fTo || "نهاية"}`;
-    XLSX.writeFile(wb, `تقرير_إنتاج_البيض_${period}.xlsx`);
-    toast.success("تم تصدير التقرير بنجاح");
+    setExporting(true);
+    try {
+      await exportBreederFarmExcel({
+        families,
+        eggs,
+        transfers,
+        shipments: labShipments,
+        filters: { family: fFamily, from: fFrom, to: fTo, month: fMonth, year: fYear },
+        idleDaysThreshold,
+      });
+      toast.success("تم تصدير التقرير بنجاح");
+    } catch (e: any) {
+      toast.error("تعذر تصدير التقرير: " + (e?.message || ""));
+    } finally {
+      setExporting(false);
+    }
   };
 
   const printDay = (day: typeof dailySummary[number]) => {
@@ -532,7 +680,7 @@ const EggsTab = ({ eggs, families, qc }: any) => {
         <div className="flex justify-between mb-3 flex-wrap gap-2">
           <h3 className="font-bold">ملخص الإنتاج اليومي ({total.toLocaleString()} بيضة)</h3>
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={exportReport} className="gap-1">
+            <Button size="sm" variant="outline" onClick={exportReport} disabled={exporting} className="gap-1">
               <Download className="w-4 h-4" />تصدير Excel
             </Button>
             <Dialog open={open} onOpenChange={(v) => (v ? openDialog() : setOpen(false))}>
@@ -658,14 +806,11 @@ const EggsTab = ({ eggs, families, qc }: any) => {
             </TableHeader>
             <TableBody>
               {dailySummary.map((d) => {
-                const ships = shipmentsByDate[d.date] || [];
-                const sentTotal = ships.reduce((s: number, x: any) => s + (Number(x.egg_count) || 0), 0);
+                const dayStatus = dayTransferStatus(d.rows || [], transferIndex);
+                const sentTotal = dayStatus.transferred;
                 const transferState: "none" | "partial" | "full" =
-                  ships.length === 0 ? "none" : sentTotal >= d.total ? "full" : "partial";
-                const latestShipDate = ships.reduce((acc: string, x: any) => {
-                  const v = (x.created_at || "").slice(0, 10);
-                  return v > acc ? v : acc;
-                }, "");
+                  dayStatus.state === "full" ? "full" : dayStatus.state === "partial" ? "partial" : "none";
+                const latestShipDate = dayStatus.lastTransferDate || "";
                 return (
                 <TableRow key={d.date}>
                   <TableCell className="font-medium">{d.date}</TableCell>
@@ -796,63 +941,81 @@ const EggsTab = ({ eggs, families, qc }: any) => {
             <DialogTitle>تفاصيل النقل للمعمل — {transferDetailDate}</DialogTitle>
           </DialogHeader>
           {(() => {
-            const ships = (transferDetailDate && shipmentsByDate[transferDetailDate]) || [];
-            if (!ships.length) return <div className="text-center text-muted-foreground py-6">لا توجد بيانات نقل لهذا اليوم</div>;
-            const sentTotal = ships.reduce((s: number, x: any) => s + (Number(x.egg_count) || 0), 0);
-            const recvTotal = ships.reduce((s: number, x: any) => s + (Number(x.received_egg_count) || 0), 0);
-            const damagedTotal = ships.reduce((s: number, x: any) => s + (Number(x.damaged_count) || 0), 0);
+            if (!transferDetailDate) return null;
+            const dayRows = (eggs || [])
+              .filter((e: any) => e.production_date === transferDetailDate && (!fFamily || fFamily === "all" || e.family_id === fFamily))
+              .sort((a: any, b: any) => {
+                const na = parseInt(String(familyName(a.family_id)), 10), nb = parseInt(String(familyName(b.family_id)), 10);
+                return (isNaN(na) ? 0 : na) - (isNaN(nb) ? 0 : nb);
+              });
+            if (!dayRows.length) return <div className="text-center text-muted-foreground py-6">لا توجد بيانات إنتاج لهذا اليوم</div>;
+            const ships = shipmentsByDate[transferDetailDate] || [];
+            const labShipFor = (e: any) => {
+              const cands = ships.filter((x: any) =>
+                x.status !== "rejected" && (x.production_id === e.id || (!x.production_id && x.family_id === e.family_id)));
+              const rank = (x: any) => (x.farm_transfer_id || x.transfer_batch_id ? 0 : 2) + (x.status === "received" ? 0 : 1);
+              return cands.sort((a: any, b: any) => rank(a) - rank(b))[0] || null;
+            };
+            const lines = dayRows.map((e: any) => ({ e, info: recordTransferInfo(e, transferIndex), ship: labShipFor(e) }));
+            const produced = dayRows.reduce((s: number, e: any) => s + (Number(e.egg_count) || 0), 0);
+            const sentTotal = lines.reduce((s: number, l: any) => s + (l.info.transferred ? (Number(l.e.egg_count) || 0) : 0), 0);
+            const waitingTotal = Math.max(0, produced - sentTotal);
+            const recvLines = lines.filter((l: any) => l.info.transferred && l.ship && l.ship.status === "received");
+            const recvTotal = recvLines.reduce((s: number, l: any) => s + (Number(l.e.egg_count) || 0), 0);
+            const damagedTotal = recvLines.reduce((s: number, l: any) => s + (Number(l.ship.damaged_count) || 0), 0);
+            const labLabel: Record<string, { t: string; cls: string }> = {
+              pending: { t: "بانتظار استلام المعمل", cls: "bg-amber-100 text-amber-800 border-amber-300" },
+              received: { t: "تم الاستلام", cls: "bg-emerald-100 text-emerald-800 border-emerald-300" },
+              partial: { t: "استلام جزئي", cls: "bg-orange-100 text-orange-800 border-orange-300" },
+            };
             return (
               <div className="space-y-4">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                  <Card className="p-3"><div className="text-xs text-muted-foreground">عدد الشحنات</div><div className="font-bold">{ships.length}</div></Card>
-                  <Card className="p-3"><div className="text-xs text-muted-foreground">إجمالي المرسل</div><div className="font-bold text-emerald-700">{sentTotal}</div></Card>
-                  <Card className="p-3"><div className="text-xs text-muted-foreground">إجمالي المستلم</div><div className="font-bold text-blue-700">{recvTotal || "—"}</div></Card>
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+                  <Card className="p-3"><div className="text-xs text-muted-foreground">إنتاج اليوم</div><div className="font-bold">{produced}</div></Card>
+                  <Card className="p-3"><div className="text-xs text-muted-foreground">المنقول للمعمل</div><div className="font-bold text-emerald-700">{sentTotal}</div></Card>
+                  <Card className="p-3"><div className="text-xs text-muted-foreground">بانتظار النقل</div><div className="font-bold text-orange-700">{waitingTotal}</div></Card>
+                  <Card className="p-3"><div className="text-xs text-muted-foreground">استلمه المعمل</div><div className="font-bold text-blue-700">{recvTotal || "—"}</div></Card>
                   <Card className="p-3"><div className="text-xs text-muted-foreground">تالف عند الاستلام</div><div className="font-bold text-red-600">{damagedTotal || 0}</div></Card>
                 </div>
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>تاريخ النقل</TableHead>
                       <TableHead>الأسرة</TableHead>
-                      <TableHead>العدد المرسل</TableHead>
-                      <TableHead>المستلم</TableHead>
-                      <TableHead>التالف</TableHead>
-                      <TableHead>الحالة</TableHead>
+                      <TableHead>عدد البيض</TableHead>
+                      <TableHead>حالة النقل</TableHead>
+                      <TableHead>تاريخ النقل</TableHead>
+                      <TableHead>حالة الاستلام بالمعمل</TableHead>
                       <TableHead>دفعة التفقيس</TableHead>
                       <TableHead>المستلم بواسطة</TableHead>
-                      <TableHead>رقم الحركة</TableHead>
-                      <TableHead>ملاحظات</TableHead>
+                      <TableHead>دفعة النقل</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {ships.map((s: any) => {
-                      const statusLabel: Record<string, { t: string; cls: string }> = {
-                        pending: { t: "قيد الاستلام", cls: "bg-amber-100 text-amber-800 border-amber-300" },
-                        received: { t: "تم الاستلام", cls: "bg-emerald-100 text-emerald-800 border-emerald-300" },
-                        partial: { t: "استلام جزئي", cls: "bg-orange-100 text-orange-800 border-orange-300" },
-                        rejected: { t: "مرفوض", cls: "bg-red-100 text-red-800 border-red-300" },
-                      };
-                      const st = statusLabel[s.status] || { t: s.status, cls: "" };
-                      const ref = s.transfer_batch_id || s.farm_transfer_id || s.id;
+                    {lines.map(({ e, info, ship }: any) => {
+                      const lab = info.transferred && ship ? (labLabel[ship.status] || { t: ship.status, cls: "" }) : null;
                       return (
-                        <TableRow key={s.id}>
-                          <TableCell className="whitespace-nowrap">{(s.created_at || "").slice(0, 10) || "—"}</TableCell>
-                          <TableCell>{s.family_number || familyName(s.family_id) || "—"}</TableCell>
-                          <TableCell className="font-semibold">{s.egg_count}</TableCell>
-                          <TableCell>{s.received_egg_count ?? "—"}</TableCell>
-                          <TableCell>{s.damaged_count || 0}</TableCell>
-                          <TableCell><Badge variant="outline" className={st.cls}>{st.t}</Badge></TableCell>
-                          <TableCell className="text-xs">{s.hatch_batch_id ? ((hatchBatchMap as any)[s.hatch_batch_id] || "—") : "—"}</TableCell>
-                          <TableCell className="text-xs">{s.received_by ? ((receiverMap as any)[s.received_by] || "—") : "—"}</TableCell>
-                          <TableCell className="text-[10px] font-mono">{String(ref).slice(0, 8)}</TableCell>
-                          <TableCell className="text-xs text-muted-foreground">{s.receipt_notes || s.rejection_reason || "—"}</TableCell>
+                        <TableRow key={e.id}>
+                          <TableCell>{familyName(e.family_id)}</TableCell>
+                          <TableCell className="font-semibold">{e.egg_count}</TableCell>
+                          <TableCell>
+                            {info.transferred ? (
+                              <Badge variant="outline" className="bg-emerald-100 text-emerald-800 border-emerald-300">تم النقل للمعمل</Badge>
+                            ) : (
+                              <Badge variant="outline" className="bg-orange-100 text-orange-800 border-orange-300">بانتظار النقل</Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">{info.transferDate || "—"}</TableCell>
+                          <TableCell>{lab ? <Badge variant="outline" className={lab.cls}>{lab.t}</Badge> : "—"}</TableCell>
+                          <TableCell className="text-xs">{info.transferred && ship?.hatch_batch_id ? ((hatchBatchMap as any)[ship.hatch_batch_id] || "—") : "—"}</TableCell>
+                          <TableCell className="text-xs">{info.transferred && ship?.received_by ? ((receiverMap as any)[ship.received_by] || "—") : "—"}</TableCell>
+                          <TableCell className="text-xs text-muted-foreground">{info.batchNote || "—"}</TableCell>
                         </TableRow>
                       );
                     })}
                   </TableBody>
                 </Table>
                 <div className="text-[11px] text-muted-foreground border-t pt-2">
-                  ملاحظة: البيانات أعلاه مستخرجة من شحنات النقل للمعمل (farm_to_hatchery_shipments). الحقول غير المتوفرة تظهر بـ "—" دون افتراض أي قيم.
+                  ملاحظة: حالة النقل محسوبة من سجل نقل المزرعة الفعلي (حركات النقل للمعمل)، وحالة الاستلام من شحنات المعمل. شحنات "بانتظار الاستلام" التي تُنشأ تلقائيًا عند تسجيل الإنتاج لا تُعتبر نقلًا.
                 </div>
               </div>
             );

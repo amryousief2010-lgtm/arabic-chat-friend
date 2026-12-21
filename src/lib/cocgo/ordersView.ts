@@ -1,5 +1,6 @@
 import type { CocgoOrder, CocgoRouteRow } from "./api";
 import { normalizeEgyptMobile, toLatinDigits } from "./format";
+import { prepaidSummary } from "./prepaid";
 
 /**
  * cocgo «طلباتي» — pure view logic (grouping by route, due-date rule, search, filters).
@@ -16,8 +17,9 @@ export const UNCLASSIFIED = "غير مصنّف";
 export const UNKNOWN_AREA = "منطقة غير محددة";
 
 /** 'YYYY-MM-DD' of an instant in Cairo time. */
+const CAIRO_DAY_FMT = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" });
 export function cairoDay(d: Date | string | number): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(d));
+  return CAIRO_DAY_FMT.format(new Date(d)); // one shared formatter: building a new Intl formatter per call made every keystroke slow on phones
 }
 /** Pure calendar arithmetic on 'YYYY-MM-DD'. */
 export function addDays(day: string, n: number): string {
@@ -50,45 +52,116 @@ export function urgencyLabel(n: number): string {
 // ------------------------------------------------------------------ routes (خط السير)
 export interface AreaInfo { gov: string; area: string; key: string; classified: boolean }
 
+export const UNKNOWN_CITY = "مدينة غير محددة";
+/** Area text longer than this (or a multi-part address) is treated as a street address, not a city name. */
+export const LONG_AREA_CHARS = 32;
+
 /**
  * Same identity as «خط السير»: area_key / area_governorate come from cocgo_my_orders (same RPC helper
- * functions + alias table as cocgo_my_routes). When cocgo_my_routes is available its row decides
- * (is_aliased=false → غير مصنّف); orders without an area key or governorate are غير مصنّف.
+ * functions + alias table as cocgo_my_routes).
+ * An area missing from the alias table (cocgo_my_routes is_aliased=false) still belongs to its governorate
+ * when the order has a known one — it is grouped there under a city label (raw area if short; for a long
+ * street address, a city of that governorate named in the address, else «مدينة غير محددة»).
+ * «غير مصنّف» only when the order has no known governorate.
  */
+function knownGov(g: string | null | undefined): string {
+  const v = (g ?? "").trim();
+  return v && v !== "غير محدد" && v !== UNCLASSIFIED ? v : "";
+}
+
+/** Street-address heuristic: long text, several comma/dash parts, or street words. */
+export function isLongAddress(area: string): boolean {
+  const t = area.trim();
+  if (t.length > LONG_AREA_CHARS) return true;
+  if (t.split(/[,،\-–]/).filter((x) => x.trim()).length >= 3) return true;
+  return /(^|\s)(ش|شارع|بجوار|امام|أمام|خلف|عماره|عمارة|برج)\s/.test(t) && t.split(/\s+/).length > 3;
+}
+
+/** City of the same governorate (from the alias table, via cocgo_my_routes rows) named inside a long address. */
+function cityFromAddress(address: string, gov: string, routes?: Map<string, CocgoRouteRow>): CocgoRouteRow | undefined {
+  if (!routes) return undefined;
+  const hay = " " + normText(address).replace(/[^\p{L}\p{N}]+/gu, " ") + " ";
+  const g = normText(gov);
+  let best: CocgoRouteRow | undefined;
+  let bestLen = 0;
+  for (const r of routes.values()) {
+    if (!r.is_aliased || normText(r.governorate) !== g) continue;
+    // «دسوق», «محرم بك (الإسكندرية)» → «محرم بك»; skip governorate-only labels and the governorate name itself
+    const name = normText(String(r.area ?? "").replace(/\([^)]*\)/g, " "));
+    if (!name || name === g || name.includes("المحافظه فقط")) continue;
+    if (hay.includes(" " + name + " ") && name.length > bestLen) { best = r; bestLen = name.length; }
+  }
+  return best;
+}
+
 export function areaInfo(o: CocgoOrder, routes?: Map<string, CocgoRouteRow>): AreaInfo {
   const key = (o.area_key ?? "").trim();
   const route = key ? routes?.get(key) : undefined;
-  const gov = ((route?.is_aliased === false ? "" : route?.governorate) ?? o.area_governorate ?? "").trim();
-  const area = (route?.area ?? o.area ?? "").trim() || UNKNOWN_AREA;
-  const aliased = route ? route.is_aliased : true;
-  const classified = !!key && !!gov && gov !== "غير محدد" && aliased;
-  return classified ? { gov, area, key, classified } : { gov: UNCLASSIFIED, area, key: key || "~" + area, classified: false };
+  const rawArea = (route?.area ?? o.area ?? "").trim();
+  const area = rawArea || UNKNOWN_AREA;
+  const gov = knownGov(route?.governorate) || knownGov(o.area_governorate);
+  const unclassified = (): AreaInfo => ({ gov: UNCLASSIFIED, area, key: key || "~" + area, classified: false });
+  if (!gov) return unclassified();
+  // routes unavailable → alias status unknown; only a long street address is treated as unlisted
+  const aliased = route ? route.is_aliased : !isLongAddress(rawArea);
+  if (aliased) return { gov, area, key: key || "~" + area, classified: true };
+  // not in the alias table, but the governorate is known → keep it under that governorate
+  if (!isLongAddress(rawArea)) return { gov, area, key: key || "~" + area, classified: true };
+  const city = cityFromAddress(rawArea, gov, routes);
+  if (city) return { gov, area: city.area, key: city.area_key, classified: true };
+  return { gov, area: UNKNOWN_CITY, key: "~unknown-city|" + gov, classified: true };
 }
 
 // ------------------------------------------------------------------ search
 const AR_DIACRITICS = /[\u064B-\u0652\u0640]/g;
+/** Bidi / zero-width marks that phones add when a number or name is copied from WhatsApp, contacts or a web page (they break digit-only checks). */
+const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u00ad]/g;
 export function normText(s: string | null | undefined): string {
   return toLatinDigits(String(s ?? "")).toLowerCase().replace(AR_DIACRITICS, "")
     .replace(/[إأآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ").trim();
 }
+/** Search-only normalisation: normText + invisible marks removed + ؤ→و, ئ→ي, ٱ→ا (so «رؤوف»/«رووف», «هيئة»/«هيية» match). */
+export function searchText(s: string | null | undefined): string {
+  return normText(String(s ?? "").replace(INVISIBLE, "").replace(/\u00a0/g, " ")).replace(/ٱ/g, "ا").replace(/ؤ/g, "و").replace(/ئ/g, "ي");
+}
 function phoneForms(p: string | null | undefined): string[] {
   if (!p) return [];
-  const digits = toLatinDigits(p).replace(/\D/g, "");
-  const core = normalizeEgyptMobile(p);
-  return core ? [digits, core] : [digits];
+  const digits = toLatinDigits(p.replace(INVISIBLE, "")).replace(/\D/g, "");
+  if (!digits) return [];
+  const core = normalizeEgyptMobile(digits);
+  return core ? [digits, core, "0" + core, "20" + core] : [digits];
 }
-export function matchesSearch(o: CocgoOrder, rawQuery: string): boolean {
-  const q = normText(rawQuery);
-  if (!q) return true;
-  const hay = normText([o.order_number, o.customer_name, o.customer_first_name, o.area, o.governorate, o.area_governorate].filter(Boolean).join(" "));
-  if (hay.includes(q)) return true;
-  const qd = q.replace(/\D/g, "");
-  if (qd.length >= 2 && qd.length === q.replace(/[\s+-]/g, "").length) {
-    const forms = [...phoneForms(o.customer_phone), ...phoneForms(o.customer_phone2)];
-    const qs = qd.replace(/^0020|^20(?=1)|^0/, "");
-    if (forms.some((f) => f.includes(qd) || (qs.length >= 2 && f.includes(qs)))) return true;
+interface SearchIndex { hay: string; hayTight: string; phones: string[] }
+const indexCache = new WeakMap<CocgoOrder, SearchIndex>();
+function searchIndex(o: CocgoOrder): SearchIndex {
+  let ix = indexCache.get(o);
+  if (!ix) {
+    const hay = searchText([o.order_number, o.customer_name, o.customer_first_name, o.area, o.governorate, o.area_governorate].filter(Boolean).join(" "));
+    ix = { hay, hayTight: hay.replace(/ /g, ""), phones: [...phoneForms(o.customer_phone), ...phoneForms(o.customer_phone2)] };
+    indexCache.set(o, ix);
   }
-  return false;
+  return ix;
+}
+/**
+ * cocgo search: order number, customer name (any word order, «عبد الله»/«عبدالله», hamza/yaa/taa normalisation),
+ * area/governorate, and mobile — full or partial, Arabic/Persian/Latin digits, 0 / +20 / 0020 / 20 prefixes, spaces, dashes, brackets, bidi marks.
+ */
+export function matchesSearch(o: CocgoOrder, rawQuery: string): boolean {
+  const q = searchText(rawQuery);
+  if (!q) return true;
+  const ix = searchIndex(o);
+  if (ix.hay.includes(q)) return true;
+  // phone: the query is only digits once phone punctuation is ignored
+  const compact = q.replace(/[\s+\-().,/\\\u066c\u066b]/g, "");
+  if (/^\d+$/.test(compact) && compact.length >= 2) {
+    const qs = compact.replace(/^0020|^20(?=1)|^0/, "");
+    if (ix.phones.some((f) => f.includes(compact) || (qs.length >= 2 && f.includes(qs)))) return true;
+    return false;
+  }
+  const tight = q.replace(/ /g, "");
+  if (tight.length > 1 && ix.hayTight.includes(tight)) return true;
+  const tokens = q.split(" ").filter(Boolean);
+  return tokens.length > 1 && tokens.every((t) => ix.hay.includes(t) || ix.hayTight.includes(t));
 }
 
 // ------------------------------------------------------------------ filters
@@ -155,4 +228,22 @@ export function groupOrders(rows: CocgoOrder[], today: string, routes?: Map<stri
     return { gov, areas: list, total: list.reduce((n, a) => n + a.orders.length, 0), urgent: list.reduce((n, a) => n + a.urgent, 0) };
   });
   return out.sort((x, y) => (x.gov === UNCLASSIFIED ? 1 : 0) - (y.gov === UNCLASSIFIED ? 1 : 0) || y.urgent - x.urgent || y.total - x.total || x.gov.localeCompare(y.gov, "ar"));
+}
+
+// ------------------------------------------------------------------ sort + money (t825u)
+export type SortKey = "area" | "newest" | "oldest" | "amount";
+export const SORT_LABEL: Record<SortKey, string> = { area: "حسب المنطقة", newest: "الأحدث", oldest: "الأقدم", amount: "المبلغ (الأعلى)" };
+
+/** «المطلوب تحصيله» لطلب = نفس رقم الكارت (remaining_due بعد المدفوع مقدماً). */
+export function dueAmount(o: CocgoOrder): number { return prepaidSummary(o).remaining; }
+export function sumDue(rows: CocgoOrder[]): number { return Math.round(rows.reduce((s, o) => s + dueAmount(o), 0) * 100) / 100; }
+
+/** Flat sort for newest / oldest / amount. "area" keeps the input order (grouping decides). */
+export function sortOrders(rows: CocgoOrder[], key: SortKey): CocgoOrder[] {
+  const t = (o: CocgoOrder) => new Date(o.order_date).getTime() || 0;
+  const list = [...rows];
+  if (key === "newest") return list.sort((a, b) => t(b) - t(a) || b.order_number.localeCompare(a.order_number));
+  if (key === "oldest") return list.sort(byOldest);
+  if (key === "amount") return list.sort((a, b) => dueAmount(b) - dueAmount(a) || byOldest(a, b));
+  return list;
 }

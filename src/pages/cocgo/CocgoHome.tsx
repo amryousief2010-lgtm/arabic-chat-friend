@@ -27,13 +27,13 @@ export function HomeView({ s, onOpen }: { s: CocgoSummary | null; onOpen: (v: Co
         <div className="font-extrabold" style={{ fontSize: G.lg - 4, color: C.purple }}>أهلاً، {(s.full_name || "").split(" ")[0]}</div>
         <div style={{ fontSize: 14, color: "#6b5b78" }}>اتبع المراحل بالترتيب: ① ثم ② ثم ③ — و④ للمناطق والأسعار</div>
       </div>
-      <div className="grid grid-cols-2" style={{ gap: G.sm + 2 }}>
+      <div className="grid grid-cols-2" style={{ gap: G.sm + 2, gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
         {tiles.map((t) => {
           const Icon = t.icon;
           return (
             <button key={t.k} onClick={() => onOpen(t.k)} aria-label={`${t.n}. ${t.title}: ${t.count}`}
               className="bg-white rounded-2xl shadow-sm text-start active:scale-[0.98] transition flex flex-col justify-between"
-              style={{ aspectRatio: `${PHI} / 1`, minHeight: 118, padding: G.sm + 2, borderTop: `4px solid ${t.tone}` }}>
+              style={{ aspectRatio: `${PHI} / 1`, minHeight: 118, width: "100%", minWidth: 0, padding: G.sm + 2, borderTop: `4px solid ${t.tone}` }}>
               <div className="flex items-center justify-between">
                 <span className="rounded-full text-white font-extrabold text-center" dir="ltr"
                   style={{ background: t.tone, width: G.lg, height: G.lg, lineHeight: G.lg + "px", fontSize: 14 }}>{t.n}</span>

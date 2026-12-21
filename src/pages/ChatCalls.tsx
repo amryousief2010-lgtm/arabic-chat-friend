@@ -11,7 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { canImportCdr, canListenRecordings, canUploadRecordings, canManageHotlineUsernames } from "@/config/chatManagement";
+import { canImportCdr, canListenRecordings, canUploadRecordings, canManageHotlineUsernames, canManageConversations } from "@/config/chatManagement";
+import { useCmReadonlyViewer } from "@/hooks/useCmReadonlyViewer";
 import { CsvImportCard } from "@/components/chatManagement/CsvImportCard";
 import { readCdrFiles, toCdrPayload, audioMimeFor, type CdrRow, type NestedRecording, type MatchableCall } from "@/lib/chatManagement/csvImport";
 import { HotlineUsernamesCard } from "@/components/chatManagement/HotlineUsernamesCard";
@@ -106,8 +107,12 @@ export default function ChatCalls() {
   const [matchableStatus, setMatchableStatus] = useState<SectionStatus>("idle");
   const [moreLoading, setMoreLoading] = useState(false);
   const isGM = (roles ?? []).includes("general_manager");
+  const readonlyViewer = useCmReadonlyViewer();
+  // قرار م. عمرو 2026-12-16: القارئ فقط (محمد سيد) يستمع للتسجيلات ويظهر الرقم — يطابق cm_can_listen_recordings
+  const canListen = canListenRecordings(roles) || readonlyViewer;
   const canAnalyze = canUploadRecordings(roles);
-  const plan = secondaryPlan(roles);
+  const basePlan = secondaryPlan(roles);
+  const plan = readonlyViewer ? { ...basePlan, analysis: true, objections: true } : basePlan;
   const generation = useRef(0);
   const callsLen = useRef(0);
   callsLen.current = calls.length;
@@ -271,7 +276,7 @@ export default function ChatCalls() {
         <a className="text-xs text-green-700 underline" href={`https://wa.me/${intl(phones[c.id])}`} target="_blank" rel="noreferrer">واتساب</a>
         <button type="button" className="text-xs underline" onClick={() => navigator.clipboard?.writeText(phones[c.id]).then(() => toast.success("تم النسخ"))}>نسخ</button></span>
     : <span className="flex items-center gap-2"><span dir="ltr">{c.phone_masked ?? "—"}</span>
-        {c.has_phone && canListenRecordings(roles) && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-[#A4288A]" onClick={() => reveal(c)}>إظهار</Button>}</span>;
+        {c.has_phone && canListen && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-[#A4288A]" onClick={() => reveal(c)}>إظهار</Button>}</span>;
 
   const listen = async (c: Call) => {
     // كل استماع يُسجَّل أولاً في cm_recording_access_log؛ ثم رابط موقّع قصير العمر من التخزين الخاص.
@@ -410,7 +415,7 @@ export default function ChatCalls() {
                   : m?.followed_within_target
                   ? <span className="text-green-700">خلال ساعة</span>
                   : <span className="flex items-center gap-2 text-[#F37346]">{m?.followup_at ? "متأخرة" : "لم تُتابَع"}
-                      {!c.followed_up_at && <Button size="sm" variant="outline" onClick={() => markFollowed(c)}>تمت المتابعة</Button>}</span>}</td>
+                      {!c.followed_up_at && canManageConversations(roles) && <Button size="sm" variant="outline" onClick={() => markFollowed(c)}>تمت المتابعة</Button>}</span>}</td>
                 <td className="p-2" onClick={(e) => e.stopPropagation()}>{(() => {
                   const a = analysis[c.id];
                   const analyzeBtn = canAnalyze && c.recording_path && c.is_sales !== false && a?.status !== "done" &&
@@ -425,7 +430,7 @@ export default function ChatCalls() {
                     {a && a.status !== "done" && <Badge variant={a.status === "error" ? "destructive" : "secondary"} title={a.error ?? undefined}>{ANALYSIS_STATUS_AR[a.status]}</Badge>}
                     {analyzeBtn}
                   </span>); })()}</td>
-                <td className="p-2" onClick={(e) => e.stopPropagation()}><span className="flex items-center gap-1">{c.recording_path && canListenRecordings(roles) && (audio?.id === c.id
+                <td className="p-2" onClick={(e) => e.stopPropagation()}><span className="flex items-center gap-1">{c.recording_path && canListen && (audio?.id === c.id
                   ? <audio controls autoPlay src={audio.url} className="h-8" />
                   : <Button size="sm" variant="outline" onClick={() => listen(c)}>استماع</Button>)}
                   {canUploadRecordings(roles) && <label className="cursor-pointer text-xs text-[#A4288A] underline">{c.recording_path ? "استبدال" : "رفع تسجيل"}
@@ -440,12 +445,12 @@ export default function ChatCalls() {
             {hasMore && listStatus !== "error" && <div className="mt-3 text-center"><Button size="sm" variant="outline" disabled={moreLoading} onClick={() => load(true)}>{moreLoading ? "جارٍ التحميل…" : "تحميل المزيد"}</Button></div>}
             {missedStatus === "error" && <p className="mt-2 text-center text-xs text-muted-foreground">تعذّر تحميل متابعة الفائتة{" "}
               <button type="button" className="text-[#A4288A] underline" onClick={() => void fetchMissed(generation.current)} aria-label="إعادة تحميل المتابعات">إعادة</button></p>}
-            {canListenRecordings(roles) && <p className="mt-2 text-xs text-muted-foreground">زر «إظهار» يعرض رقم العميل كاملاً مع روابط الاتصال والواتساب، وكل إظهار يُسجَّل باسمك ووقته.</p>}
-            {canListenRecordings(roles) && <p className="mt-2 text-xs text-muted-foreground">كل استماع يُسجَّل باسمك ووقته، والرابط صالح لدقيقتين فقط.</p>}
+            {canListen && <p className="mt-2 text-xs text-muted-foreground">زر «إظهار» يعرض رقم العميل كاملاً مع روابط الاتصال والواتساب، وكل إظهار يُسجَّل باسمك ووقته.</p>}
+            {canListen && <p className="mt-2 text-xs text-muted-foreground">كل استماع يُسجَّل باسمك ووقته، والرابط صالح لدقيقتين فقط.</p>}
           </CardContent></Card>
         <CallAnalysisDialog callId={openCall?.id ?? null} onClose={() => setOpenCall(null)}
           title={openCall ? `${fmt(openCall.started_at)} — ${openCall.moderator_id ? mods[openCall.moderator_id] ?? "—" : "بدون مودريتور"} — ${Math.round(openCall.duration_sec / 60)} د` : ""}
-          canListen={!!openCall?.recording_path && canListenRecordings(roles)} canAnalyze={canAnalyze && !!openCall?.recording_path && openCall?.is_sales !== false}
+          canListen={!!openCall?.recording_path && canListen} canAnalyze={canAnalyze && !!openCall?.recording_path && openCall?.is_sales !== false}
           analyzing={!!openCall && busy.has(openCall.id)} onAnalyze={analyzeOne} />
       </div>
     </DashboardLayout>

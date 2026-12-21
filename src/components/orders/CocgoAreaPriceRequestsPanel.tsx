@@ -10,8 +10,9 @@ const money = (n: number | null | undefined) => (n == null ? "—" : Number(n).t
 /**
  * لوحة في «الطلبات» (t755u): سجل تغييرات أسعار شحن المناطق اللي المندوب الخاص بيسجّلها/يعدّلها بنفسه من cocgo،
  * + الاقتراحات القديمة (لو فيه) للمعرفة فقط. مفيش اعتماد أو رفض من المبيعات. قراءة فقط.
+ * `embedded`: بتتعرض جوه درج «المندوب الخاص» في صفحة الطلبات (من غير الإطار والعنوان العلوي).
  */
-export function CocgoAreaPriceRequestsPanel() {
+export function CocgoAreaPriceRequestsPanel({ embedded = false }: { embedded?: boolean } = {}) {
   const [rows, setRows] = useState<CocgoAreaPriceQueueRow[]>([]);
   const [history, setHistory] = useState<CocgoAreaPriceHistoryRow[]>([]);
   const [showAll, setShowAll] = useState(false);
@@ -31,17 +32,19 @@ export function CocgoAreaPriceRequestsPanel() {
     return () => { void supabase.removeChannel(ch); window.clearInterval(iv); };
   }, [load]);
 
-  if (rows.length === 0 && history.length === 0) return null;
+  if (rows.length === 0 && history.length === 0) return embedded ? <p className="text-sm text-muted-foreground" dir="rtl">مفيش تغييرات في أسعار الشحن لسه.</p> : null;
   const fmtAt = (t: string) => new Date(t).toLocaleString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
   const shown = showAll ? history : history.slice(0, 10);
   return (
-    <div className="rounded-xl border-2 mb-4" style={{ borderColor: "#662D8C", background: "#FAF5FC" }} dir="rtl">
-      <div className="flex items-center gap-2 p-3 font-bold" style={{ color: "#662D8C" }}>
-        <MapPinned className="w-5 h-5" />
-        {TITLE}
-        <span className="rounded-full text-white text-xs px-2" style={{ background: "#A4288A" }}>{history.length}</span>
-      </div>
-      <div className="px-3 pb-3 space-y-2">
+    <div className={embedded ? "" : "rounded-xl border-2 mb-4"} style={embedded ? undefined : { borderColor: "#662D8C", background: "#FAF5FC" }} dir="rtl">
+      {!embedded && (
+        <div className="flex items-center gap-2 p-3 font-bold" style={{ color: "#662D8C" }}>
+          <MapPinned className="w-5 h-5" />
+          {TITLE}
+          <span className="rounded-full text-white text-xs px-2" style={{ background: "#A4288A" }}>{history.length}</span>
+        </div>
+      )}
+      <div className={embedded ? "space-y-2" : "px-3 pb-3 space-y-2"}>
         {rows.map((r) => (
           <div key={r.proposal_id} className="rounded-lg bg-white border p-3 space-y-2">
             <div className="flex flex-wrap items-center gap-2 text-sm">

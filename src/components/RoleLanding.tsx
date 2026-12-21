@@ -1,7 +1,8 @@
 import { lazy, Suspense } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
-import { getLandingForRole } from "@/constants/roleLandings";
+import { getLandingForCurrentWindow, isCourierOnlySession } from "@/constants/roleLandings";
+import CourierSessionNotice from "@/components/CourierSessionNotice";
 import PageTransition from "@/components/layout/PageTransition";
 import ForcePasswordChange from "@/components/ForcePasswordChange";
 import { mustChangePassword } from "@/lib/mustChangePassword";
@@ -15,7 +16,7 @@ const Index = lazy(() => import("@/pages/Index"));
  * redirect silently. Only roles whose landing IS "/" actually mount Index.
  */
 const RoleLanding = () => {
-  const { user, role, loading } = useAuth();
+  const { user, role, roles, loading } = useAuth();
 
   if (loading) {
     return (
@@ -33,7 +34,11 @@ const RoleLanding = () => {
     return <ForcePasswordChange />;
   }
 
-  const target = getLandingForRole(role);
+  if (isCourierOnlySession(role, roles)) {
+    return <CourierSessionNotice />;
+  }
+
+  const target = getLandingForCurrentWindow(role);
   if (target !== "/") {
     return <Navigate to={target} replace />;
   }

@@ -13,6 +13,8 @@ const UpdateToastNotifier = () => {
   useEffect(() => {
     const unsubscribe = subscribeToUpdateAvailable((info) => {
       if (dismissed.current === info.remoteVersion) return;
+      // /go has its own update bar + safe auto-reload (CocgoPwaBars)
+      if (/^\/go(\/|$)/.test(window.location.pathname)) return;
       toast(
         <div className="flex flex-col gap-2 text-right" dir="rtl">
           <div className="font-semibold">تم نشر تحديث جديد</div>

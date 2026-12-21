@@ -713,7 +713,7 @@ export function ValidityDialog({
 
   const save = async () => {
     const parsed = parseValidityInput(mode, starts, expires);
-    if (!parsed.ok) return void toast.error(syncErrorMessage(parsed.error));
+    if ("error" in parsed) return void toast.error(syncErrorMessage(parsed.error));
     setBusy(true);
     const { data, error } = await db.rpc("website_set_offer_validity", {
       _box_id: ctx.id,

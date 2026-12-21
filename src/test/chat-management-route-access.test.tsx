@@ -16,8 +16,9 @@ vi.mock("@/hooks/useAuth", async () => {
 });
 let gateMode: "general_manager_only" | "roles" = "roles";
 let gateLoading = false;
+let gateAllowed: boolean | null = null;
 vi.mock("@/hooks/useCmFeatureGate", () => ({
-  useCmFeatureGate: () => ({ mode: gateMode, loading: gateLoading, allowed: null }),
+  useCmFeatureGate: () => ({ mode: gateMode, loading: gateLoading, allowed: gateAllowed }),
   setCmGateModeCache: vi.fn(), resetCmGateCache: vi.fn(), loadCmGateMode: vi.fn(),
 }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
@@ -50,16 +51,15 @@ describe("chat management route access (roles mode = old matrix)", () => {
     }
   });
 
-  it("marketing_sales_manager alone: only KPIs + ad-spend, not shifts/settings", async () => {
+  it("marketing_sales_manager alone: whole section reachable when the DB gate allows (read-only viewer, 2026-12-16); inbox stays moderator-only", async () => {
     currentRoles = ["marketing_sales_manager"];
-    for (const [p, roles] of [[CHAT_KPIS_PATH, CHAT_KPIS_ROLES], [CHAT_AD_SPEND_PATH, CHAT_AD_SPEND_ROLES]] as const) {
+    for (const [p, roles] of ALL_CM_ROUTES) {
+      if (p === CHAT_INBOX_PATH) continue;
       cleanup(); renderAt(p, roles);
       await waitFor(() => expect(screen.getByTestId("page")).toBeInTheDocument());
     }
-    for (const p of [CHAT_MANAGEMENT_SHIFTS_PATH, CHAT_MANAGEMENT_SETTINGS_PATH]) {
-      cleanup(); renderAt(p);
-      await waitFor(() => expect(screen.getByTestId("redirected")).toBeInTheDocument());
-    }
+    cleanup(); renderAt(CHAT_INBOX_PATH, CHAT_INBOX_ROLES);
+    await waitFor(() => expect(screen.getByTestId("redirected")).toBeInTheDocument());
   });
 
   it.each([[["accountant"]], [["warehouse_supervisor"]], [["financial_manager"]]])("blocks %j", async (roles) => {
@@ -225,5 +225,30 @@ describe("chat management master gate (general_manager_only)", () => {
   it("only general_manager may flip the gate switch", () => {
     expect(canChangeCmGate(["general_manager"])).toBe(true);
     for (const r of ["executive_manager", "sales_manager", "marketing_sales_manager", "sales_moderator"]) expect(canChangeCmGate([r])).toBe(false);
+  });
+});
+
+describe("read-only viewer (محمد سيد) under the GM-only gate", () => {
+  beforeEach(() => { cleanup(); gateMode = "general_manager_only"; gateLoading = false; gateAllowed = null; });
+
+  it("DB gate allows (cm_readonly_viewer_allowlist) ⇒ every section page opens except the moderator inbox", async () => {
+    currentRoles = ["marketing_sales_manager"];
+    gateAllowed = true;
+    for (const [p, r] of ALL_CM_ROUTES) {
+      if (p === CHAT_INBOX_PATH) continue;
+      cleanup(); renderGate(p, r);
+      await waitFor(() => expect(screen.getByTestId("page")).toBeInTheDocument());
+    }
+    cleanup(); renderGate(CHAT_INBOX_PATH, CHAT_INBOX_ROLES);
+    await waitFor(() => expect(screen.getByTestId("redirected")).toBeInTheDocument());
+  });
+
+  it("DB gate denies ⇒ still /unauthorized on every page", async () => {
+    currentRoles = ["marketing_sales_manager"];
+    gateAllowed = false;
+    for (const [p, r] of ALL_CM_ROUTES) {
+      cleanup(); renderGate(p, r);
+      await waitFor(() => expect(screen.getByTestId("unauthorized")).toBeInTheDocument());
+    }
   });
 });

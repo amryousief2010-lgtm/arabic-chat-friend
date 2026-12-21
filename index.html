@@ -21,14 +21,56 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="/pwa-512x512.png" />
-    <!-- cocgo (/go) installs as its own home-screen app: scoped manifest + icon; everything else keeps the coceg app -->
+    <!-- Main coc app manifest + iOS icon are STATIC, so the main app is always the default install identity.
+         Only a real /go page load swaps them to cocgo (below). The manifest tags are not injected by script text: that source would contain the
+         cocgo <link> tags, which non-JS HTML scanners could mistake for the page manifest. -->
+    <link id="app-manifest" rel="manifest" href="/manifest.webmanifest" />
+    <link id="app-apple-touch-icon" rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <script>
       (function () {
         var go = /^\/go(\/|$)/.test(location.pathname);
-        document.write(go
-          ? '<link rel="manifest" href="/cocgo.webmanifest" /><link rel="apple-touch-icon" sizes="180x180" href="/cocgo-apple-touch.png" /><meta name="apple-mobile-web-app-title" content="cocgo" />'
-          : '<link rel="manifest" href="/manifest.webmanifest" /><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />');
-        if (go) { var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", "#662D8C"); }
+        // Which installed app does this window belong to? sessionStorage is per window/app, so the main coc app
+        // window and the cocgo window keep separate marks (localStorage is shared by both and cannot be used).
+        //  - any page outside /go  -> this window is the main coc app
+        //  - a launch at the cocgo start_url carrying ?source=pwa -> this window is the cocgo app
+        try {
+          var MAIN_KEY = "coc-main-app-window";
+          var params = new URLSearchParams(location.search);
+          if (!go) sessionStorage.setItem(MAIN_KEY, "1");
+          else if (params.get("source") === "pwa") sessionStorage.setItem(MAIN_KEY, "0");
+          var standalone = false;
+          try {
+            standalone = !!window.navigator.standalone || (!!window.matchMedia &&
+              (window.matchMedia("(display-mode: standalone)").matches || window.matchMedia("(display-mode: fullscreen)").matches ||
+               window.matchMedia("(display-mode: minimal-ui)").matches));
+          } catch (e2) { /* ignore */ }
+          // Only inside an installed app window; a normal browser tab may open /go freely.
+          if (go && standalone && sessionStorage.getItem(MAIN_KEY) === "1") window.__cocMainAppResumeOnGo = true;
+        } catch (e) { /* storage blocked: keep default behaviour */ }
+        // Installed main coc app resumed on /go (Android/desktop can restore the last page of the app window):
+        // this window belongs to the main app, so return to the main app home instead of showing cocgo.
+        if (go && window.__cocMainAppResumeOnGo) { location.replace("/"); return; }
+        if (go) {
+          // cocgo (/go) installs as its own home-screen app: its own manifest, icon and title.
+          var man = document.getElementById("app-manifest");
+          if (man) man.setAttribute("href", "/cocgo.webmanifest");
+          var apple = document.getElementById("app-apple-touch-icon");
+          if (apple) apple.setAttribute("href", "/cocgo-icon-v2-apple-touch.png");
+          var t = document.createElement("meta"); t.name = "apple-mobile-web-app-title"; t.content = "cocgo";
+          document.head.appendChild(t);
+          var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", "#662D8C");
+          // /go tab icon = the cocgo icon (the main coc favicon stays on every other page)
+          var icons = document.querySelectorAll('link[rel="icon"]');
+          for (var i = 0; i < icons.length; i++) icons[i].parentNode.removeChild(icons[i]);
+          var fav = document.createElement('link'); fav.rel = 'icon'; fav.type = 'image/png'; fav.href = '/cocgo-icon-v2-favicon.png';
+          document.head.appendChild(fav);
+          // cocgo install prompt: capture it before the React app mounts (the event can fire early); CocgoPwaBars uses it.
+          window.addEventListener("beforeinstallprompt", function (e) {
+            e.preventDefault();
+            window.__cocgoBIP = e;
+            window.dispatchEvent(new Event("cocgo-bip"));
+          });
+        }
       })();
     </script>
 

@@ -64,6 +64,8 @@ export const normalizeCutName = (s: string): string =>
     .replace(/\s+/g, " ")
     .trim();
 
+const round2 = (n: number): number => Math.round((Number(n) || 0) * 100) / 100;
+
 const DEFAULT_YIELD_CUTS = ["لحمه","استيك","موزه","فراشه","قطعيه دبوس","دبوس بالعظم","فخده","صندوق","نعامه صندوق","تربيانكو","اسكالوب","رول النعام","فرم نعام"];
 type AuditEntry = { id: string; action: string; target_type: string; target_id: string | null; batch_id: string | null; transfer_id: string | null; performed_by: string | null; performed_at: string; old_value: any; new_value: any; notes: string | null };
 
@@ -2468,29 +2470,49 @@ const BatchOutputsDialog = ({ batchId, batch, yields, outputs, branches, yieldCu
   const b: any = batch as any;
   const [costAuditOpen, setCostAuditOpen] = useState(false);
   const [sourcesSnapshotTotal, setSourcesSnapshotTotal] = useState<number>(0);
-  const canUpdateGlobalPrice = (roles || []).some((r: string) => r === "general_manager" || r === "executive_manager");
-
-  // Products menu (name -> price) — source of truth for suggested sale price.
-  const [productMap, setProductMap] = useState<Record<string, { id: string; price: number }>>({});
+  // سعر البيع المقترح لكل صنف ذبح — بالـ product_id مش بالاسم (كارت المنتج الموحد):
+  //   1) سعر التحويل الداخلي على معيار الصنف (لو محدد)
+  //   2) سعر المنتج المربوط بمعيار الصنف (slaughter_yield_standards.product_id)
+  //   3) سعر المنتج من جدول الربط الاحتياطي (slaughter_output_product_map)
+  //   4) أخيرًا: تطابق الاسم (للأصناف القديمة غير المربوطة)
+  const [productMap, setProductMap] = useState<Record<string, { id: string | null; price: number; source: string }>>({});
+  const [productMapLoaded, setProductMapLoaded] = useState(false);
   useEffect(() => {
     (async () => {
-      const { data } = await supabase.from("products").select("id,name,price");
-      const map: Record<string, { id: string; price: number }> = {};
-      for (const p of (data as any[]) || []) {
-        map[normalizeCutName(p.name)] = { id: p.id, price: Number(p.price) || 0 };
+      const [pr, ys, mp] = await Promise.all([
+        supabase.from("products").select("id,name,price"),
+        supabase.from("slaughter_yield_standards" as any).select("cut_name_ar,product_id,internal_transfer_price"),
+        supabase.from("slaughter_output_product_map" as any).select("cut_name_norm,cut_name_sample,product_id"),
+      ]);
+      const priceById = new Map<string, number>();
+      const map: Record<string, { id: string | null; price: number; source: string }> = {};
+      for (const p of (pr.data as any[]) || []) {
+        priceById.set(p.id, Number(p.price) || 0);
+        map[normalizeCutName(p.name)] = { id: p.id, price: Number(p.price) || 0, source: "name" };
+      }
+      for (const m of (mp.data as any[]) || []) {
+        if (!m.product_id) continue;
+        const entry = { id: m.product_id, price: priceById.get(m.product_id) ?? 0, source: "map" };
+        if (m.cut_name_sample) map[normalizeCutName(m.cut_name_sample)] = entry;
+        if (m.cut_name_norm) map[normalizeCutName(m.cut_name_norm)] = entry;
+      }
+      for (const y of (ys.data as any[]) || []) {
+        const key = normalizeCutName(y.cut_name_ar);
+        const itp = Number(y.internal_transfer_price) || 0;
+        if (itp > 0) map[key] = { id: y.product_id ?? null, price: itp, source: "internal_transfer" };
+        else if (y.product_id) map[key] = { id: y.product_id, price: priceById.get(y.product_id) ?? 0, source: "product" };
       }
       setProductMap(map);
+      setProductMapLoaded(true);
     })();
   }, []);
   const productPriceOf = (name: string) => productMap[normalizeCutName(name)]?.price ?? 0;
-  const productIdOf = (name: string) => productMap[normalizeCutName(name)]?.id ?? null;
 
   // Per-row audit dialog state
   const [editRow, setEditRow] = useState<null | { index: number }>(null);
   const [editReason, setEditReason] = useState("");
   const [editCost, setEditCost] = useState<string>("");
   const [editSale, setEditSale] = useState<string>("");
-  const [editUpdateGlobal, setEditUpdateGlobal] = useState(false);
 
 
   // Breakdown of batch cost by component (purchase / feed / mortality / other)
@@ -2615,14 +2637,14 @@ const BatchOutputsDialog = ({ batchId, batch, yields, outputs, branches, yieldCu
           quarantined_weight_kg: 0,
           package_count: Number(o.package_count) || 0,
           standard_weight_kg: Number(o.standard_weight_kg) || 0,
-          auto_cost_per_kg: autoCost || batchCostPerKg,
+          auto_cost_per_kg: round2(autoCost || batchCostPerKg),
           manual_cost_per_kg: manualCost,
           suggested_sale_price_per_kg: suggestedSale || productPriceOf(o.cut_name_ar),
           manual_sale_price_per_kg: manualSale,
           price_edit_reason: oa.price_edit_reason || "",
           // COST source rule (locked): manual (if explicitly set) → auto (per-batch snapshot) → batchCostPerKg.
           // NEVER use products.cost, last-saved o.unit_cost, or a global average — see mem://features/slaughterhouse/output-cost-per-batch.
-          unit_cost: manualCost != null && manualCost > 0 ? manualCost : (autoCost || batchCostPerKg),
+          unit_cost: round2(manualCost != null && manualCost > 0 ? manualCost : (autoCost || batchCostPerKg)),
           unit_price: manualSale != null && manualSale > 0 ? manualSale : (suggestedSale || Number(o.unit_price) || productPriceOf(o.cut_name_ar)),
           destination: o.destination,
           branch_id: o.branch_id || "",
@@ -2643,6 +2665,25 @@ const BatchOutputsDialog = ({ batchId, batch, yields, outputs, branches, yieldCu
     return Array.from(map.values());
   })();
   const [rows, setRows] = useState(initial);
+  // لما قائمة المنتجات توصل بعد أول رسم: املأ سعر البيع المقترح للصفوف اللي سعرها صفر
+  // (الدفعات المعتمدة ما بتتغيرش — readOnly)
+  const filledSaleFromProducts = useRef(false);
+  useEffect(() => {
+    if (!productMapLoaded || filledSaleFromProducts.current) return;
+    filledSaleFromProducts.current = true;
+    if (readOnly) return;
+    setRows(prev => prev.map((r: any) => {
+      const sug = productPriceOf(r.cut_name_ar);
+      if (sug <= 0) return r;
+      const hasManual = r.manual_sale_price_per_kg != null && Number(r.manual_sale_price_per_kg) > 0;
+      return {
+        ...r,
+        suggested_sale_price_per_kg: Number(r.suggested_sale_price_per_kg) > 0 ? r.suggested_sale_price_per_kg : sug,
+        unit_price: hasManual || Number(r.unit_price) > 0 ? r.unit_price : sug,
+      };
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productMapLoaded]);
   const appliedSourceCost = useRef(false);
   useEffect(() => {
     if (appliedSourceCost.current) return;
@@ -2758,12 +2799,12 @@ const BatchOutputsDialog = ({ batchId, batch, yields, outputs, branches, yieldCu
       quarantined_weight_kg: 0,
       package_count: 0,
       standard_weight_kg: y ? (Number(batch.total_live_weight_kg) * Number(y.standard_yield_pct)) / 100 : 0,
-      auto_cost_per_kg: batchCostPerKg,
+      auto_cost_per_kg: round2(batchCostPerKg),
       manual_cost_per_kg: null,
       suggested_sale_price_per_kg: suggested,
       manual_sale_price_per_kg: null,
       price_edit_reason: "",
-      unit_cost: batchCostPerKg,
+      unit_cost: round2(batchCostPerKg),
       unit_price: suggested,
       destination: "warehouse",
       branch_id: "",
@@ -2930,6 +2971,17 @@ const BatchOutputsDialog = ({ batchId, batch, yields, outputs, branches, yieldCu
     if (mismatch.length > 0) {
       setPendingConfirm({ mismatchRows: mismatch });
       return;
+    }
+    // حماية: صنف له وزن مقبول وسعر بيعه صفر = غالبًا مش مربوط بمنتج أو المنتج سعره صفر
+    const zeroSale = rows.filter((r: any) => acceptedOf(r) > 0 && (Number(r.unit_price) || 0) <= 0);
+    if (zeroSale.length > 0) {
+      const names = zeroSale.map((r: any) => r.cut_name_ar).join("، ");
+      const ok = window.confirm(
+        `⚠ سعر البيع = 0 لـ ${zeroSale.length} صنف: ${names}\n\n` +
+        "ده معناه إن الصنف مش مربوط بمنتج أو إن سعر المنتج صفر، والقيمة هتتسجل 0.\n" +
+        "الأفضل: اربط الصنف من «ربط نواتج الذبح بالمنتجات» أو حدّث السعر من «المنتجات».\n\nتكمل الحفظ برضه؟"
+      );
+      if (!ok) return;
     }
     setPendingFinancialConfirm(true);
   };
@@ -3390,7 +3442,7 @@ const BatchOutputsDialog = ({ batchId, batch, yields, outputs, branches, yieldCu
                         step="0.01"
                         min={0}
                         inputMode="decimal"
-                        value={r.unit_cost ?? ""}
+                        value={r.unit_cost === "" || r.unit_cost == null ? "" : round2(Number(r.unit_cost))}
                         onChange={e => {
                           const v = Math.max(0, +e.target.value || 0);
                           updateRow(i, { unit_cost: v });
@@ -3470,7 +3522,6 @@ const BatchOutputsDialog = ({ batchId, batch, yields, outputs, branches, yieldCu
                           setEditCost(String(Number(r.unit_cost) || 0));
                           setEditSale(String(Number(r.unit_price) || 0));
                           setEditReason(r.price_edit_reason || "");
-                          setEditUpdateGlobal(false);
                         }} title="تعديل الأسعار (مع سبب وسجل مراجعة)">
                           <Pencil className="w-4 h-4 text-blue-600" />
                         </Button>
@@ -3730,17 +3781,10 @@ const BatchOutputsDialog = ({ batchId, batch, yields, outputs, branches, yieldCu
                     <label className="text-xs text-muted-foreground">سبب التعديل</label>
                     <Input value={editReason} onChange={e => setEditReason(e.target.value)} placeholder="مثال: خصم على العميل / تكلفة إضافية" />
                   </div>
-                  {canUpdateGlobalPrice && (
-                    <label className="flex items-center gap-2 text-xs">
-                      <input type="checkbox" checked={editUpdateGlobal} onChange={e => setEditUpdateGlobal(e.target.checked)} />
-                      تحديث سعر البيع في قائمة الأسعار العامة أيضاً (المدير العام/التنفيذي فقط)
-                    </label>
-                  )}
-                  {!editUpdateGlobal && (
-                    <div className="text-[11px] text-emerald-700 bg-emerald-50 p-2 rounded">
-                      ✓ سيتم تطبيق التعديل على هذه الدفعة فقط ولن يتأثر سعر المنتج في النظام.
-                    </div>
-                  )}
+                  <div className="text-[11px] text-emerald-700 bg-emerald-50 p-2 rounded">
+                    ✓ سيتم تطبيق التعديل على هذه الدفعة فقط ولن يتأثر سعر المنتج في النظام.
+                    سعر المنتج نفسه يتعدّل من صفحة «المنتجات» (مسؤولي المنتجات فقط).
+                  </div>
                 </div>
               );
             })()}
@@ -3775,15 +3819,6 @@ const BatchOutputsDialog = ({ batchId, batch, yields, outputs, branches, yieldCu
                   if (error) { toast.error(error.message); return; }
                 }
 
-                // Optional: update global products.price
-                if (editUpdateGlobal && canUpdateGlobalPrice) {
-                  const pid = productIdOf(r.cut_name_ar);
-                  if (pid) {
-                    const { error } = await supabase.from("products").update({ price: newSale }).eq("id", pid);
-                    if (error) toast.error("تعذر تحديث السعر العام: " + error.message);
-                    else toast.success("تم تحديث السعر العام لهذا المنتج");
-                  }
-                }
                 toast.success("تم التعديل — احفظ التقييم لتثبيت التغييرات على المخرجات.");
                 setEditRow(null);
               }}>حفظ التعديل</Button>

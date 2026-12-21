@@ -14,6 +14,13 @@
 //                       logged in zodex_api_status_actions; orders patched ONLY when enabled && !dry_run && the per-action
 //                       switch is on. Body {dry_run:true} forces a report-only run even when the switch is off.
 //                       It never writes orders.shipping_bill_no (linking stays with the scrape sync: the API has no phone/COD).
+//                       DELIVERY CONFIRMATION (2026-12-14, switch apply_delivery_confirmation): a delivered decision is compared
+//                       with the Zodex COD (zodex_bill_cod: scrape snapshot / link-time COD) and partial-delivery signals —
+//                       match → confirmed receipt (collection_status collected, delivery_confirmation auto_confirmed);
+//                       difference → delivery_confirmation pending_review + zodex_delivery_reviews row + notification to م. آلاء.
+//   {mode:"confirm_backlog"} ONE-TIME, idempotent pass over orders ALREADY delivered (or cancelled) whose last logged Zodex API
+//                       status is delivered (5/18/21) and that have no delivery_confirmation yet; also lists open
+//                       waybill_sync_conflicts for review. Dry-run (counts + list) unless body {apply:true}. No Zodex API calls.
 // A "Limit exceeded" answer stops the run as status=rate_limited (next tick retries); nothing is retried inside the run.
 // A 401 / "User Not Found" stops the run immediately and is never retried.
 
@@ -22,11 +29,24 @@ import { matchesCronSecret, readCronSecretHeader, ZODEX_CRON_SECRET_ENV } from "
 import {
   chunk, mapStatusCode, MAX_WAYBILLS_PER_CALL, normalizeStatusText, parseCairoDate, RateLimiter, zodexCall, ZodexAuthError, ZodexRateLimitError,
 } from "../_shared/zodexApiStatus.ts";
-import { assertSafeOrderPatch, decideStatusAction, parseSettings, type OrderSnap } from "../_shared/zodexApiAutoStatus.ts";
+import {
+  assertSafeOrderPatch, BLOCKED_BY_TRIGGER_SKIP, classifyStatusWrite, decideStatusAction, isManualWaybillOrder,
+  MANUAL_WAYBILL_SKIP, noteLineFromPatch, notesAfterConfirmedChange, parseSettings, statusOnlyPatch, type OrderSnap,
+} from "../_shared/zodexApiAutoStatus.ts";
+import {
+  confirmationPatch, decideDeliveryConfirmation, itemsSummary, reviewNotification, type ConfirmResult, type OrderItemLite,
+  type ReviewReason, type ShipmentSnapshot,
+} from "../_shared/zodexDeliveryConfirm.ts";
+
+const ALAA_USER_ID = "77b71c5f-cfa8-42bc-85de-ae536a3ec1c1"; // م. آلاء حامد (sales manager)
+const CONFIRM_CODES = new Set([5, 18, 21]);
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 /** The ONLY tables this function may write. orders and every pre-existing table are read-only here. */
-const WRITABLE = new Set(["zodex_api_shipments", "zodex_api_reference", "zodex_api_sync_runs", "zodex_api_status_actions"]);
+const WRITABLE = new Set([
+  "zodex_api_shipments", "zodex_api_reference", "zodex_api_sync_runs", "zodex_api_status_actions",
+  "zodex_delivery_reviews", "notifications", // delivery confirmation (2026-12-14)
+]);
 /** Open (non-final) order statuses the auto updater may move forward. */
 const FINAL_FILTER = '("delivered","cancelled","returned","draft")';
 const WALL_BUDGET_MS = 115_000;
@@ -42,13 +62,15 @@ Deno.serve(async (req) => {
 
   const user = Deno.env.get("ZODEX_API_USERNAME") || "";
   const password = Deno.env.get("ZODEX_API_PASSWORD") || "";
-  if (!user || !password) return reply({ error: "Zodex API credentials are not configured" }, 500);
   const creds = { user, password };
 
   let body: any = {};
   try { body = await req.json(); } catch { /* defaults */ }
-  const mode = body.mode === "reference" ? "reference" : body.mode === "auto" ? "auto" : "status";
+  const mode = body.mode === "reference" ? "reference" : body.mode === "auto" ? "auto"
+    : body.mode === "confirm_backlog" ? "confirm_backlog" : "status";
   const triggerSource = body.trigger_source === "schedule" ? "schedule" : "manual";
+  // confirm_backlog makes no Zodex API call, so it runs without API credentials.
+  if (mode !== "confirm_backlog" && (!user || !password)) return reply({ error: "Zodex API credentials are not configured" }, 500);
 
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { autoRefreshToken: false, persistSession: false },
@@ -58,6 +80,54 @@ Deno.serve(async (req) => {
     if (!WRITABLE.has(table)) throw new Error("write blocked: " + table + " is read-only for this function");
     return sb.from(table);
   };
+
+  // ---------- delivery confirmation helpers (2026-12-14) ----------
+  async function loadConfirmInputs(orderIds: string[], bills: string[]) {
+    const cod = new Map<string, ShipmentSnapshot & { source: string | null }>();
+    for (const part of chunk([...new Set(bills)], 200)) {
+      const { data, error } = await sb.rpc("zodex_bill_cod", { p_bills: part });
+      if (error) throw new Error("zodex_bill_cod: " + error.message);
+      for (const r of (data || []) as any[]) cod.set(String(r.bill_no).toUpperCase(), {
+        cod: r.cod == null ? null : Number(r.cod), cod_first: r.cod_first == null ? null : Number(r.cod_first),
+        product_text: r.product_text, service_type: r.service_type, task_type: r.task_type, source: r.source,
+      });
+    }
+    const items = new Map<string, OrderItemLite[]>();
+    for (const part of chunk([...new Set(orderIds)], 200)) {
+      const { data, error } = await sb.from("order_items").select("order_id, product_name, offer_name, quantity, is_gift").in("order_id", part);
+      if (error) throw new Error("order_items read: " + error.message);
+      for (const it of (data || []) as any[]) { const a = items.get(it.order_id) || []; a.push(it); items.set(it.order_id, a); }
+    }
+    return { cod, items };
+  }
+  function groupItems(list: OrderItemLite[]): OrderItemLite[] {
+    const m = new Map<string, OrderItemLite>();
+    for (const i of list) {
+      const k = String(i.offer_name || i.product_name || "") + (i.is_gift ? "|g" : "");
+      const cur = m.get(k);
+      if (cur) cur.quantity = Number(cur.quantity || 0) + Number(i.quantity || 0); else m.set(k, { ...i, quantity: Number(i.quantity || 0) });
+    }
+    return [...m.values()];
+  }
+  /** Insert the review row (once per order+bill) and, only when new, the in-app notification for م. آلاء. */
+  async function writeReview(o: any, bill: string, conf: ConfirmResult, items: OrderItemLite[], snap: ShipmentSnapshot | undefined,
+    api: { code: number | null; status_ar: string | null }, source: string): Promise<"inserted" | "exists"> {
+    const { data: ex } = await sb.from("zodex_delivery_reviews").select("id").eq("kind", "delivery").eq("order_id", o.id).eq("bill_no", bill).maybeSingle();
+    if (ex) return "exists";
+    const entry = {
+      bill_no: bill, order_number: o.order_number, customer_name: o.customers?.name ?? null, moderator_name: o.moderator ?? null,
+      original_amount: o.total == null ? null : Number(o.total), delivered_amount: conf.delivered_amount,
+      original_items: itemsSummary(groupItems(items)), delivered_items: snap?.product_text ?? null, reasons: conf.reasons,
+    };
+    const { error } = await w("zodex_delivery_reviews").insert({
+      kind: "delivery", order_id: o.id, status: "pending", zodex_status_code: api.code, zodex_status_ar: api.status_ar, source, ...entry,
+    });
+    if (error) throw new Error("review insert: " + error.message);
+    const n = reviewNotification(entry);
+    const { error: nErr } = await w("notifications").insert({ ...n, type: "zodex_delivery_review", target_user_id: ALAA_USER_ID, order_id: o.id });
+    if (nErr) throw new Error("notification insert: " + nErr.message);
+    return "inserted";
+  }
 
   // Overlap lock (this function's own run table only).
   const { data: running } = await sb.from("zodex_api_sync_runs").select("id")
@@ -114,7 +184,7 @@ Deno.serve(async (req) => {
         const orders: any[] = [];
         for (let from = 0; ; from += 1000) {
           const { data, error } = await sb.from("orders")
-            .select("id, order_number, status, shipping_bill_no, shipping_company, source_warehouse_id, notes, delivered_at, created_at, shipping_bill_manual_at")
+            .select("id, order_number, status, shipping_bill_no, shipping_bill_source, shipping_company, source_warehouse_id, notes, delivered_at, created_at, shipping_bill_manual_at, total, delivery_fee, moderator, customers(name)")
             .ilike("shipping_bill_no", "ZX%").not("status", "in", FINAL_FILTER).gte("created_at", since)
             .order("created_at").range(from, from + 999);
           if (error) throw new Error("orders read: " + error.message);
@@ -157,6 +227,13 @@ Deno.serve(async (req) => {
         const nowIso = new Date().toISOString();
         const stamp = new Date().toLocaleString("ar-EG", { timeZone: "Africa/Cairo" });
         const counts: Record<string, number> = {};
+        // delivery confirmation inputs, only for orders Zodex reports delivered / partially delivered
+        const confOrders = settings.apply_delivery_confirmation
+          ? orders.filter((o) => { const a = apiByBill.get(String(o.shipping_bill_no).trim().toUpperCase()); return a && a.code != null && CONFIRM_CODES.has(a.code); })
+          : [];
+        const confIn = confOrders.length
+          ? await loadConfirmInputs(confOrders.map((o) => o.id), confOrders.map((o) => String(o.shipping_bill_no).trim().toUpperCase()))
+          : { cod: new Map(), items: new Map() };
         const actionRows: Record<string, unknown>[] = [];
         let applied = 0;
         let historyCalls = 0;
@@ -181,6 +258,15 @@ Deno.serve(async (req) => {
               d = decideStatusAction(snap, { code: api.code, status_ar: api.status_ar, status_date: statusDate }, settings, { nowIso, stamp });
             } catch (e) { if (e instanceof ZodexRateLimitError) stopped = "rate_limited"; else throw e; }
           }
+          let conf: ConfirmResult | null = null;
+          if (d.action === "mark_delivered" && settings.apply_delivery_confirmation && d.patch) {
+            conf = decideDeliveryConfirmation({
+              order_total: o.total, order_delivery_fee: o.delivery_fee, api_code: api.code,
+              snapshot: confIn.cod.get(bill) ?? null, shipping_fee_allowances: settings.shipping_fee_allowances,
+            });
+            d = { ...d, patch: { ...d.patch, ...confirmationPatch(conf, nowIso) } };
+            counts["confirm:" + conf.verdict] = (counts["confirm:" + conf.verdict] || 0) + 1;
+          }
           const key = d.action !== "none" ? d.action + (d.allowed ? "" : ":" + d.skip) : String(d.skip);
           counts[key] = (counts[key] || 0) + 1;
           if (d.action === "none" && (d.skip === "still_open")) continue;
@@ -188,19 +274,48 @@ Deno.serve(async (req) => {
             run_id: run.id, bill_no: bill, order_id: o.id, order_number: o.order_number, from_status: o.status,
             to_status: d.to_status ?? null, action: d.action, skip_reason: d.skip ?? null, api_status_code: api.code,
             api_status_ar: api.status_ar, api_status_date: statusDate, dry_run: dry, applied: false, error: null,
+            confirmation: conf?.verdict ?? null, confirmation_reasons: conf ? conf.reasons : null,
           };
-          if (!dry && d.allowed && d.patch && applied < settings.max_updates_per_run) {
+          if (d.action !== "none" && d.patch && isManualWaybillOrder(o.shipping_bill_source)) {
+            // Manual waybill (shipping_bill_source = 'manual', same condition as lock_manual_waybill): staff-owned.
+            // Never written, no note, and not counted against max_updates_per_run.
+            row.skip_reason = MANUAL_WAYBILL_SKIP;
+            counts.manual_waybill_skipped = (counts.manual_waybill_skipped || 0) + 1;
+          } else if (!dry && d.allowed && d.patch && applied < settings.max_updates_per_run) {
             assertSafeOrderPatch(d.patch);
-            // forward-only + race-safe: only if the order still has the status we decided on
-            const { data: upd, error: uErr } = await sb.from("orders").update(d.patch).eq("id", o.id).eq("status", o.status).select("id");
-            if (uErr) row.error = uErr.message.slice(0, 300);
-            else if (upd && upd.length) {
+            // 1) status/marker columns only — the note is written afterwards, only after a confirmed change.
+            const statusPatch = statusOnlyPatch(d.patch);
+            assertSafeOrderPatch(statusPatch);
+            // forward-only + race-safe: only if the order still has the status we decided on.
+            // RETURNING gives the row AFTER BEFORE triggers, so a trigger that reverted the status is visible.
+            const { data: upd, error: uErr } = await sb.from("orders").update(statusPatch).eq("id", o.id).eq("status", o.status).select("id, status, notes");
+            const res = classifyStatusWrite({ error: uErr, rows: upd as any }, d.to_status);
+            if (res.outcome === "error") row.error = res.error ?? null;
+            else if (res.outcome === "status_changed_meanwhile") row.error = "status_changed_meanwhile";
+            else if (res.outcome === "blocked_by_trigger") {
+              row.skip_reason = BLOCKED_BY_TRIGGER_SKIP;
+              counts.blocked_by_trigger = (counts.blocked_by_trigger || 0) + 1;
+            } else {
               row.applied = true; applied++;
+              if (conf && conf.verdict === "review") {
+                try {
+                  const wr = await writeReview(o, bill, conf, confIn.items.get(o.id) || [], confIn.cod.get(bill), api, "sync-zodex-api-status:auto");
+                  counts["review_" + wr] = (counts["review_" + wr] || 0) + 1;
+                } catch (e) { row.error = String((e as Error)?.message || e).slice(0, 280); }
+              }
+              // 2) note, only now that the status change is confirmed, and never a duplicate.
+              const line = noteLineFromPatch(d.patch, o.notes);
+              const curNotes = (upd as any)[0]?.notes ?? null;
+              const newNotes = notesAfterConfirmedChange(curNotes, line);
+              if (newNotes != null) {
+                const { error: nErr } = await sb.from("orders").update({ notes: newNotes }).eq("id", o.id);
+                if (nErr) row.error = "note: " + nErr.message.slice(0, 280);
+              }
               if (d.release_agouza) {
                 try { await sb.rpc("release_agouza_stock_reservation", { p_order_id: o.id, p_reason: "zodex_api_return_sync" }); }
                 catch (e) { row.error = "release_agouza: " + String((e as Error)?.message || e).slice(0, 200); }
               }
-            } else row.error = "status_changed_meanwhile";
+            }
           } else if (!dry && d.allowed && applied >= settings.max_updates_per_run) row.skip_reason = "max_updates_per_run";
           actionRows.push(row);
         }
@@ -211,6 +326,87 @@ Deno.serve(async (req) => {
         stats.decisions = counts; stats.applied = applied; stats.logged = actionRows.length;
         if (stopped) { stats.stopped = stopped; finalStatus = stopped === "rate_limited" ? "rate_limited" : "partial"; }
       }
+    } else if (mode === "confirm_backlog") {
+      // ---- ONE-TIME backlog: already delivered orders with a Zodex delivered status and no confirmation yet ----
+      const { data: setRow } = await sb.from("zodex_api_auto_settings").select("*").eq("id", true).maybeSingle();
+      const settings = parseSettings(setRow as any);
+      const apply = body.apply === true;
+      stats.dry_run = !apply; stats.shipping_fee_allowances = settings.shipping_fee_allowances;
+      const nowIso = new Date().toISOString();
+      // last logged Zodex API status per waybill
+      const lastCode = new Map<string, { code: number | null; status_ar: string | null }>();
+      const { data: acts, error: aErr } = await sb.rpc("zodex_api_last_status_codes", {});
+      if (aErr) throw new Error("zodex_api_last_status_codes: " + aErr.message);
+      for (const r of (acts || []) as any[]) lastCode.set(String(r.bill_no).toUpperCase(), { code: r.api_status_code, status_ar: r.api_status_ar });
+      const bills = [...lastCode.entries()].filter(([, v]) => v.code != null && CONFIRM_CODES.has(v.code)).map(([b]) => b);
+      const orders: any[] = [];
+      for (const part of chunk(bills, 200)) {
+        const { data, error } = await sb.from("orders")
+          .select("id, order_number, status, collection_status, delivery_confirmation, shipping_bill_no, shipping_bill_source, total, delivery_fee, moderator, customers(name)")
+          .in("shipping_bill_no", part);
+        if (error) throw new Error("orders read: " + error.message);
+        orders.push(...(data || []));
+      }
+      const { cod, items } = await loadConfirmInputs(orders.map((o) => o.id), orders.map((o) => String(o.shipping_bill_no).toUpperCase()));
+      const counts: Record<string, number> = {};
+      const list: Record<string, unknown>[] = [];
+      for (const o of orders) {
+        const bill = String(o.shipping_bill_no).trim().toUpperCase();
+        const api = lastCode.get(bill)!;
+        const st = String(o.status || "");
+        if (o.delivery_confirmation) { counts.already_flagged = (counts.already_flagged || 0) + 1; continue; }
+        if (o.collection_status === "collected") { counts.already_collected = (counts.already_collected || 0) + 1; continue; }
+        if (st !== "delivered" && st !== "cancelled") { counts.not_delivered_in_coc = (counts.not_delivered_in_coc || 0) + 1; continue; }
+        let conf = decideDeliveryConfirmation({
+          order_total: o.total, order_delivery_fee: o.delivery_fee, api_code: api.code, snapshot: cod.get(bill) ?? null,
+          shipping_fee_allowances: settings.shipping_fee_allowances,
+        });
+        const extra: ReviewReason[] = [];
+        if (st === "cancelled") extra.push("coc_cancelled_but_zodex_delivered");
+        if (isManualWaybillOrder(o.shipping_bill_source)) extra.push("manual_waybill");
+        if (extra.length) conf = { ...conf, verdict: "review", reasons: [...conf.reasons, ...extra] };
+        const k = st === "cancelled" ? "review_cancelled_conflict" : conf.verdict;
+        counts[k] = (counts[k] || 0) + 1;
+        const snap = cod.get(bill);
+        list.push({ bill_no: bill, order_number: o.order_number, verdict: conf.verdict, reasons: conf.reasons,
+          original_amount: Number(o.total), delivered_amount: conf.delivered_amount, cod_source: snap?.source ?? null });
+        if (!apply) continue;
+        // delivered orders: write the confirmation columns (never status). Cancelled orders: review entry only.
+        if (st === "delivered") {
+          const patch = confirmationPatch(conf, nowIso);
+          assertSafeOrderPatch(patch);
+          const { data: upd, error } = await sb.from("orders").update(patch).eq("id", o.id).eq("status", "delivered")
+            .is("delivery_confirmation", null).neq("collection_status", "collected").select("id, delivery_confirmation");
+          if (error) { counts.errors = (counts.errors || 0) + 1; continue; }
+          if (!upd || !upd.length || (upd as any)[0].delivery_confirmation !== patch.delivery_confirmation) { counts.not_written = (counts.not_written || 0) + 1; continue; }
+          counts.applied = (counts.applied || 0) + 1;
+        }
+        if (conf.verdict === "review") {
+          const wr = await writeReview(o, bill, conf, items.get(o.id) || [], snap, api, "sync-zodex-api-status:confirm_backlog");
+          counts["review_" + wr] = (counts["review_" + wr] || 0) + 1;
+        }
+      }
+      // open waybill sync conflicts → review items (never auto-confirmed)
+      const { data: wc, error: wcErr } = await sb.from("waybill_sync_conflicts")
+        .select("id, order_id, manual_bill_no, incoming_bill_no, source, created_at, orders(order_number, total, moderator, customers(name))")
+        .is("resolved_at", null);
+      if (wcErr) throw new Error("conflicts read: " + wcErr.message);
+      counts.open_sync_conflicts = (wc || []).length;
+      if (apply) {
+        for (const c of (wc || []) as any[]) {
+          const { data: ex } = await sb.from("zodex_delivery_reviews").select("id").eq("conflict_id", c.id).maybeSingle();
+          if (ex) { counts.conflict_review_exists = (counts.conflict_review_exists || 0) + 1; continue; }
+          const { error } = await w("zodex_delivery_reviews").insert({
+            kind: "sync_conflict", conflict_id: c.id, order_id: c.order_id, bill_no: c.manual_bill_no || c.incoming_bill_no,
+            status: "pending", reasons: ["waybill_sync_conflict:" + c.source], order_number: c.orders?.order_number ?? null,
+            customer_name: c.orders?.customers?.name ?? null, moderator_name: c.orders?.moderator ?? null,
+            original_amount: c.orders?.total ?? null, source: "sync-zodex-api-status:confirm_backlog",
+          });
+          if (error) throw new Error("conflict review insert: " + error.message);
+          counts.conflict_review_inserted = (counts.conflict_review_inserted || 0) + 1;
+        }
+      }
+      stats.backlog = counts; stats.backlog_list = list.slice(0, 300);
     } else {
       // ---- pick waybills (read-only RPC over orders + our table) ----
       const maxBills = Math.min(1000, Math.max(1, Number(body.max_bills) || 500));

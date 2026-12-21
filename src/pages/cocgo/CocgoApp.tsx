@@ -3,16 +3,20 @@ import { useLocation, useNavigate } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { toast } from "sonner";
 import { Phone, MapPin, Package, Truck, Wallet, LogOut, RefreshCw, Home, ArrowRight, Route as RouteIcon, UserRound } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
-import { cocgoApi, FEE_BLOCKS_DELIVERY, type CocgoNotice, type CocgoOrder, type CocgoStatusOption, type CocgoSummary } from "@/lib/cocgo/api";
+import { cocgoSupabase } from "@/integrations/supabase/cocgoClient";
+import { FEE_BLOCKS_DELIVERY, type CocgoNotice, type CocgoOrder, type CocgoStatusOption, type CocgoSummary } from "@/lib/cocgo/api";
+import { cocgoApi } from "@/lib/cocgo/goApi";
 import {
   COCGO_COLORS as C, GOLDEN as G, STATUS_LABEL, courierLoginEmail, normalizeEgyptMobile, formatEGP, formatKg, rpcErrorMessage, toLatinDigits,
 } from "@/lib/cocgo/format";
 import { Btn, Field, inputCls, inputStyle, font } from "./ui";
+import { CocgoPwaBars } from "./CocgoPwaBars";
+import { CocgoInstallHeaderButton, CocgoInstallRow } from "./CocgoInstall";
 import { HomeView, type CocgoView } from "./CocgoHome";
 import { CashDueView } from "./CocgoCashDue";
 import { RoutesView } from "./CocgoRoutes";
 import { OrdersView } from "./CocgoOrdersList";
+import { CollapsibleNotes } from "@/components/CollapsibleNotes";
 import { confirmThenDeliver, countFeeBlockedOnRoad, deliverAllowed, deliveryGate, isCourierEnteredFee } from "@/lib/cocgo/deliveryGate";
 import { AREA_PRICE_SUGGESTIONS } from "@/lib/cocgo/areaPriceSuggestions";
 import { prepaidSummary } from "@/lib/cocgo/prepaid";
@@ -33,7 +37,7 @@ function Login() {
     const email = courierLoginEmail(id);
     if (!email) { toast.error("اكتب رقم موبايل مصري صحيح"); return; }
     setBusy(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password: pw });
+    const { error } = await cocgoSupabase.auth.signInWithPassword({ email, password: pw });
     setBusy(false);
     if (error) toast.error("رقم الموبايل أو الرقم السري غير صحيح");
   };
@@ -339,8 +343,8 @@ function OrderCard({ o, options, onDone }: { o: CocgoOrder; options: CocgoStatus
         </div>
       )}
       {o.address && <div style={{ fontSize: 14, color: "#4b3d57", marginTop: G.xs }}><b>العنوان:</b> {o.address}</div>}
-      {o.order_notes && <div className="rounded-lg" style={{ fontSize: 13, color: "#4b3d57", marginTop: G.xs, padding: G.xs, background: "#FFF7F2" }}><b>ملاحظات الطلب:</b> {o.order_notes}</div>}
-      {o.customer_notes && <div style={{ fontSize: 13, color: "#6b5b78", marginTop: G.xs }}><b>ملاحظات العميل:</b> {o.customer_notes}</div>}
+      {o.order_notes && <CollapsibleNotes text={o.order_notes} label="ملاحظات الطلب: " testId={"notes-" + o.order_number} className="rounded-lg" style={{ fontSize: 13, color: "#4b3d57", marginTop: G.xs, padding: G.xs, background: "#FFF7F2" }} />}
+      {o.customer_notes && <CollapsibleNotes text={o.customer_notes} label="ملاحظات العميل: " testId={"cnotes-" + o.order_number} style={{ fontSize: 13, color: "#6b5b78", marginTop: G.xs }} />}
 
       {/* items */}
       {o.offers?.length > 0 && (
@@ -573,8 +577,9 @@ function MeTab({ s }: { s: CocgoSummary | null }) {
         {row("كيلوهات محسوبة (لحوم/مصنعات/أحشاء)", formatKg(s.eligible_kg_accrued))}
         {row("مستحق لك من الشركة (5 ج/كجم)", formatEGP(s.company_fee_accrued))}
       </div>
+      <CocgoInstallRow />
       <CourierNotices />
-      <Btn tone="ghost" className="w-full" style={{ marginTop: G.lg }} onClick={() => supabase.auth.signOut()}>
+      <Btn tone="ghost" className="w-full" style={{ marginTop: G.lg }} onClick={() => cocgoSupabase.auth.signOut({ scope: 'local' })}>
         <span className="inline-flex items-center gap-1"><LogOut size={18} />تسجيل الخروج</span>
       </Btn>
     </section>
@@ -595,7 +600,10 @@ function Portal() {
   const location = useLocation();
   const navigate = useNavigate();
   const view = viewFromPath(location.pathname);
-  const open = useCallback((v: CocgoView) => { navigate(VIEW_PATH[v]); window.scrollTo({ top: 0 }); }, [navigate]);
+  const [seed, setSeed] = useState("");
+  const open = useCallback((v: CocgoView) => { setSeed(""); navigate(VIEW_PATH[v]); window.scrollTo({ top: 0 }); }, [navigate]);
+  /** فتح تبويب تاني بنفس نص البحث (اللي بدوّر عليه المندوب) */
+  const openWith = useCallback((v: CocgoView, q: string) => { navigate(VIEW_PATH[v]); setSeed(q); window.scrollTo({ top: 0 }); }, [navigate]);
   const [orders, setOrders] = useState<CocgoOrder[]>([]);
   const [cashDue, setCashDue] = useState<CocgoOrder[]>([]);
   const [options, setOptions] = useState<CocgoStatusOption[]>(FALLBACK_STATUS_OPTIONS);
@@ -638,18 +646,12 @@ function Portal() {
     return (
       <div className="text-center" style={{ padding: G.lg }}>
         <p style={{ color: "#B42318", marginBottom: G.md }}>{denied}</p>
-        <Btn tone="ghost" onClick={() => supabase.auth.signOut()}>تسجيل الخروج</Btn>
+        <Btn tone="ghost" onClick={() => cocgoSupabase.auth.signOut({ scope: 'local' })}>تسجيل الخروج</Btn>
       </div>
     );
   }
 
   const initial = (summary?.full_name ?? "").trim().charAt(0) || "؟";
-  const list = (rows: CocgoOrder[], empty: string) => (
-    <section style={{ padding: G.md }}>
-      {!loading && rows.length === 0 && <p className="text-center" style={{ marginTop: G.xl, color: "#6b5b78" }}>{empty}</p>}
-      {rows.map((o) => <OrderCard key={o.assignment_id} o={o} options={options} onDone={load} />)}
-    </section>
-  );
 
   return (
     <div className="min-h-screen" style={{ paddingBottom: G.xxl + G.md }}>
@@ -668,6 +670,7 @@ function Portal() {
           </div>
         </div>
         <div className="flex items-center" style={{ gap: G.sm }}>
+          <CocgoInstallHeaderButton />
           <button onClick={() => void load()} aria-label="تحديث" style={{ padding: G.xs }}><RefreshCw size={22} className={loading ? "animate-spin" : ""} /></button>
           <button onClick={() => open("me")} aria-label="حسابي" className="rounded-full font-extrabold"
             style={{ width: G.xl - 4, height: G.xl - 4, background: view === "me" ? C.orange : "#fff", color: view === "me" ? "#fff" : C.purple, fontSize: G.md }}>
@@ -678,10 +681,15 @@ function Portal() {
 
       {view === "home" && <HomeView s={summary} onOpen={open} />}
       {view === "orders" && (
-        <OrdersView rows={assigned} loading={loading} empty="لا توجد طلبات مسندة إليك الآن"
+        <OrdersView rows={assigned} loading={loading} empty="لا توجد طلبات مسندة إليك الآن" initialQuery={seed}
+          others={[{ label: "في الطريق", rows: onRoad, onOpen: (q) => openWith("road", q) }]}
           renderCard={(o) => <OrderCard key={o.assignment_id} o={o} options={options} onDone={load} />} />
       )}
-      {view === "road" && list(onRoad, "لا توجد طلبات في الطريق — ابدأ التوصيل من «طلباتي»")}
+      {view === "road" && (
+        <OrdersView rows={onRoad} loading={loading} empty="لا توجد طلبات في الطريق — ابدأ التوصيل من «طلباتي»" initialQuery={seed}
+          others={[{ label: "طلباتي", rows: assigned, onOpen: (q) => openWith("orders", q) }]}
+          renderCard={(o) => <OrderCard key={o.assignment_id} o={o} options={options} onDone={load} />} />
+      )}
       {view === "cash" && <CashDueView s={summary} rows={cashDue} onDone={load} feeBlockedOnRoad={feeBlockedOnRoad} onOpenRoad={() => open("road")} />}
       {view === "routes" && <RoutesView onChanged={load} />}
       {view === "me" && <MeTab s={summary} />}
@@ -715,7 +723,7 @@ function CourierOnly({ children }: { children: React.ReactNode }) {
   if (ok) return <>{children}</>;
   return (
     <div className="mx-auto text-center" style={{ maxWidth: 420, padding: G.lg }}>
-      <img src="/cocgo-192.png" alt="cocgo" style={{ width: G.xxl + G.lg, margin: "0 auto", borderRadius: G.md }} />
+      <img src="/cocgo-icon-v2-192.png" alt="cocgo" style={{ width: G.xxl + G.lg, margin: "0 auto", borderRadius: G.md }} />
       <h1 className="font-extrabold" style={{ fontSize: G.lg, color: C.purple, marginTop: G.md }}>النافذة دي للمندوب الخاص فقط</h1>
       <p style={{ fontSize: G.md, color: "#4b3d57", marginTop: G.sm }}>
         حسابك مش حساب مندوب. المبيعات والمحاسب بيتابعوا المندوب من داخل تطبيق coceg نفسه.
@@ -723,7 +731,7 @@ function CourierOnly({ children }: { children: React.ReactNode }) {
       <div className="grid gap-2" style={{ marginTop: G.lg }}>
         <a href="https://coceg.net" className="rounded-xl font-bold inline-flex items-center justify-center"
           style={{ background: C.orange, color: "#fff", minHeight: G.xl, fontSize: G.md }}>الذهاب إلى coceg.net</a>
-        <Btn tone="ghost" onClick={() => supabase.auth.signOut()}>تسجيل الخروج</Btn>
+        <Btn tone="ghost" onClick={() => cocgoSupabase.auth.signOut({ scope: 'local' })}>تسجيل الخروج</Btn>
       </div>
     </div>
   );
@@ -732,13 +740,14 @@ function CourierOnly({ children }: { children: React.ReactNode }) {
 const CocgoApp = () => {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    cocgoSupabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: sub } = cocgoSupabase.auth.onAuthStateChange((_e, s) => setSession(s));
     return () => sub.subscription.unsubscribe();
   }, []);
   return (
     <div dir="rtl" lang="ar" className="min-h-screen" style={{ ...font, background: "#F7F2FA", color: "#2b1f36" }}>
       {session === undefined ? null : session ? <CourierOnly key={session.user.id}><Portal key={session.user.id} /></CourierOnly> : <Login />}
+      <CocgoPwaBars />
     </div>
   );
 };

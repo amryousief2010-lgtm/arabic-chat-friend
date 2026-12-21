@@ -1,6 +1,9 @@
 import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from "react";
+import WebsiteFreeShipWarning from "@/components/orders/WebsiteFreeShipWarning";
+import { orderNeedsFreeShipWarning } from "@/lib/websiteFreeShipWarning";
 import { Link, useSearchParams } from "react-router-dom";
 import { summarizeOrderItems } from "@/lib/orderItemSummary";
+import { CollapsibleNotes } from "@/components/CollapsibleNotes";
 import { formatOfferTotalsLine, orderHasOffer } from "@/lib/offerBoxOrder";
 import ModeratorQuickAccessCards from "@/components/sales/ModeratorQuickAccessCards";
 import ModeratorsAggregateSummary from "@/components/sales/ModeratorsAggregateSummary";
@@ -96,6 +99,12 @@ import { fetchOrderItemsForOrderIds, groupOrderItemsByOrderId } from "@/lib/fetc
 import { isStaleOrderFetch, loadOrderPageWithItems } from "@/lib/fetchOrderPages";
 import { itemsFromSearchPayload } from "@/lib/searchOrderItems";
 import { isLatestOrderSearch } from "@/lib/orderListSearch";
+import { readOrdersQueryParam } from "@/lib/ordersPageLink";
+import {
+  ZODEX_REVIEW_CONFIRM_ROLES, ZODEX_REVIEW_READ_ROLES, hasAnyRoleOf, readReviewPendingParam,
+} from "@/lib/zodexDeliveryReview";
+import { usePendingZodexReviews } from "@/hooks/usePendingZodexReviews";
+import ZodexDeliveryReviewPanel from "@/components/orders/ZodexDeliveryReviewPanel";
 import { useOrderListSearch } from "@/hooks/useOrderListSearch";
 import {
   orderMatchesProductFilter,
@@ -106,9 +115,8 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { toast } from "sonner";
-import { CocgoSalesQueuePanel } from "@/components/orders/CocgoSalesQueuePanel";
 import { CocgoReturnRequestsPanel } from "@/components/orders/CocgoReturnRequestsPanel";
-import { CocgoAreaPriceRequestsPanel } from "@/components/orders/CocgoAreaPriceRequestsPanel";
+import CocgoCourierDrawer from "@/components/orders/CocgoCourierDrawer";
 import { CocgoOrderBadges } from "@/components/orders/CocgoOrderBadges";
 import { useCocgoOrderBadges } from "@/hooks/useCocgoOrderBadges";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
@@ -578,6 +586,13 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
   };
   const initialParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const [filterStatus, setFilterStatus] = useState<string>(initialParams.get("status") || "all");
+  // فلتر «محتاج مراجعة تسليم» (?review=pending): الأوردرات اللي ليها مراجعة تسليم زودكس معلّقة — نفس مصدر تبويب «تسليم قيد المراجعة».
+  // بيظهر بس للأدوار اللي RLS بتسمحلها تقرا zodex_delivery_reviews.
+  const [reviewFilter, setReviewFilter] = useState<boolean>(() => readReviewPendingParam(initialParams));
+  const canSeeDeliveryReviews = hasAnyRoleOf(roles as string[], ZODEX_REVIEW_READ_ROLES);
+  const canConfirmDeliveryReviews = hasAnyRoleOf(roles as string[], ZODEX_REVIEW_CONFIRM_ROLES);
+  const reviewFilterOn = reviewFilter && canSeeDeliveryReviews;
+  const pendingReviews = usePendingZodexReviews(canSeeDeliveryReviews);
   // cocgo: filter «طلبات المندوب الخاص» (orders that have a cocgo courier assignment)
   const [cocgoOnly, setCocgoOnly] = useState(false);
   // cocgo: courier progress / fee / cash badges for the orders currently listed
@@ -649,12 +664,13 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     put("from", periodPreset === "custom" ? periodFrom : "");
     put("to", periodPreset === "custom" ? periodTo : "");
     put("fm", filterMonth);
+    if (reviewFilter) next.set("review", "pending"); else next.delete("review");
     if (yearPin === "explicit") next.set("fy", filterYear);
     else next.delete("fy");
     if (next.toString() !== window.location.search.replace(/^\?/, "")) {
       setSearchParams(next, { replace: true });
     }
-  }, [filterGovernorate, filterStatus, periodPreset, periodFrom, periodTo, filterMonth, filterYear, yearPin]);
+  }, [filterGovernorate, filterStatus, periodPreset, periodFrom, periodTo, filterMonth, filterYear, yearPin, reviewFilter]);
   const yearGroup: YearGroup =
     yearParam === "2026" || yearParam === "pre2026" || yearParam === "all"
       ? (yearParam as YearGroup)
@@ -695,6 +711,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     applied: appliedSearch,
     applyNow: triggerSearchNow,
     clear: clearOrderSearch,
+    setAndApply: setAndApplyOrderSearch,
   } = useOrderListSearch((query) => {
     void fetchOrdersRef.current(query);
   });
@@ -702,6 +719,15 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     setSearchTruncated(false);
     clearOrderSearch();
   };
+  // رابط من صفحة تانية (مراجعة زودكس «تسليم قيد المراجعة»): /orders?q=ORD-... → خانة البحث متعبّية والبحث شغّال على الطلب ده بس.
+  // من غير q السلوك زي ما هو.
+  const qParam = readOrdersQueryParam(searchParams);
+  const appliedQRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!qParam || appliedQRef.current === qParam) return;
+    appliedQRef.current = qParam;
+    setAndApplyOrderSearch(qParam);
+  }, [qParam, setAndApplyOrderSearch]);
   const [quickDeliveryOpen, setQuickDeliveryOpen] = useState(false);
   const [modDailyReportOpen, setModDailyReportOpen] = useState(false);
   const isMobile = useIsMobile();
@@ -787,7 +813,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
       const { data } = await supabase.from('delivery_routes').select('id,name,color').order('name', { ascending: true });
       setAvailableRoutes((data as any[]) || []);
     })();
-  }, [filterMonth, filterYear, effectiveYear, yearPin, yearGroup, activePeriod?.fromYMD, activePeriod?.toYMD, filterProduct, filterModerator, catalogIdsForProductFilterKey]);
+  }, [filterMonth, filterYear, effectiveYear, yearPin, yearGroup, activePeriod?.fromYMD, activePeriod?.toYMD, filterProduct, filterModerator, catalogIdsForProductFilterKey, reviewFilterOn]);
 
   // تحميل كتالوج المنتجات لفلتر المنتجات — بعد أول رسم حتى لا ينافس جلب الطلبات
   useEffect(() => {
@@ -854,6 +880,22 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orders.length]);
 
+
+  // بعد تأكيد مراجعة تسليم من كارت الطلب: نعيد تحميل المراجعات المعلّقة (الكارت يختفي من الفلتر)
+  // ونقرا حالة الطلب والتحصيل لسطر واحد عشان الكارت في «كل الطلبات» يعرض اللي اتغيّر.
+  const handleDeliveryReviewConfirmed = async (orderId: string) => {
+    void pendingReviews.reload();
+    try {
+      const { data } = await supabase.from('orders').select('status, collection_status').eq('id', orderId).maybeSingle();
+      if (data) {
+        setOrders((prev) => prev.map((o) => (o.id === orderId
+          ? { ...o, status: (data as any).status as OrderStatus, collection_status: ((data as any).collection_status || 'not_collected') as any }
+          : o)));
+      }
+    } catch (e) {
+      console.error('Error refreshing order after delivery review:', e);
+    }
+  };
 
   // بعد حفظ تعديل منتجات طلب: نحدّث الطلب ده بس بدل إعادة تحميل القائمة كلها.
   // إعادة التحميل الكاملة كانت بتوصل لحد مهلة قاعدة البيانات (8 ثواني) فتظهر
@@ -1136,6 +1178,41 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
       }
 
       setSearchTruncated(false);
+
+      // ====== فرع «محتاج مراجعة تسليم»: كل الأوردرات اللي عليها مراجعة زودكس معلّقة (من أي شهر/سنة) ======
+      // استعلام واحد للمراجعات + استعلام واحد بمعرّفات الأوردرات (بدون استعلام لكل كارت). الصلاحيات (RLS) زي ما هي.
+      if (reviewFilterOn) {
+        const reviewRows = await pendingReviews.reload();
+        const reviewOrderIds = Array.from(new Set(reviewRows.map((r) => r.order_id).filter((x): x is string => !!x)));
+        const SELECT_WITH_REL_R = `${ORDER_COLS}, customers (name, phone, phone2, governorate), order_offer_instances (offer_name, quantity)`;
+        const collected: any[] = [];
+        for (let i = 0; i < reviewOrderIds.length; i += 200) {
+          const { data: chunkRows, error: chunkErr } = await supabase
+            .from('orders')
+            .select(SELECT_WITH_REL_R)
+            .in('id', reviewOrderIds.slice(i, i + 200));
+          if (chunkErr) throw chunkErr;
+          collected.push(...((chunkRows || []) as any[]));
+        }
+        collected.sort((a, b) => {
+          const dt = new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+          return dt !== 0 ? dt : String(b.id).localeCompare(String(a.id));
+        });
+        const collectedIds = collected.map((o) => o.id);
+        const [reviewItems] = await Promise.all([
+          collectedIds.length ? fetchOrderItemsForOrderIds(collectedIds) : Promise.resolve([] as any[]),
+          loadLookups(collected, []),
+        ]);
+        await loadLookups([], reviewItems);
+        reviewItems.forEach((it: any) => { if (it.product_name) productNamesSet.add(it.product_name); });
+        if (!isLatestOrderSearch(seq, requestSeq.current)) return;
+        paginationRef.current = { nextPage: 1, startDate: null, endDate: null, pageSize: 100, mode: "date" };
+        setOrders(applyStatusOverrides(formatBatch(collected, groupOrderItemsByOrderId(collectedIds, reviewItems))));
+        setAvailableProducts(Array.from(productNamesSet).sort((a, b) => a.localeCompare(b, 'ar')));
+        setHasMorePages(false);
+        setLoading(false);
+        return;
+      }
 
       // ====== فرع فلتر المنتج: نجلب من الخادم كل الأوردرات التي تحتوي هذا المنتج ======
       // بدون هذا الفرع كنا نعتمد على التحميل بالصفحات (الأحدث أولاً) فتظهر النتائج
@@ -1740,17 +1817,22 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     // أثناء البحث نتجاهل كل فلاتر الصفحة (الحالة/المخزن/المحافظة/مصدر التنفيذ/خط التوصيل/التحصيل)
     // حتى لا يختفي الطلب المطابق لمجرد أن فلترًا كان مفعّلًا قبل البحث.
     // تبقى قيود الصلاحيات (نطاق مشرف المخزن) كما هي.
-    const baseMatchNoStatus = searchActive
+    // فلتر «محتاج مراجعة تسليم»: بيتجاهل الشهر/السنة/المنتج/… (المراجعات ممكن تكون من أي تاريخ) ويفضل حالة الطلب وشريحة المخزن شغالين.
+    const matchesDeliveryReview = !reviewFilterOn || pendingReviews.byOrder.has(order.id);
+    const baseMatchNoStatus = reviewFilterOn
+      ? matchesDeliveryReview && matchesSearch && matchesWarehouseScope
+      : searchActive
       ? matchesSearch && matchesDateScope && matchesWarehouseScope
       : matchesSearch && matchesDateScope && matchesProduct && matchesModerator && matchesGovernorate && matchesFulfillment && matchesRoute && matchesCollectionMethod && matchesWarehouseScope && matchesOperationalStart && matchesDashboardToday && matchesDashboardChannel && matchesRange3d && matchesProductParam;
-    const baseMatch = searchActive
+    const baseMatch = searchActive && !reviewFilterOn
       ? baseMatchNoStatus
       : matchesStatus && baseMatchNoStatus;
     const matchesCocgo = !cocgoOnly || !!cocgoBadges[order.id];
     (order as any).__matchesBaseNoChip = baseMatch;
-    (order as any).__matchesBaseNoStatus = baseMatchNoStatus && (searchActive || matchesWarehouseChip);
-    return baseMatch && matchesCocgo && (searchActive || matchesWarehouseChip);
-  }), [cocgoOnly, cocgoBadges, visibleOrders, isNouraAccount, filterStatus, filterWarehouseChip, appliedSearch, yearGroup, filterMonth, filterYear, effectiveYear, filterProduct, catalogIdsForProductFilter, filterModerator, filterGovernorate, activePeriod, filterFulfillment, filterRoute, filterCollectionMethod, isWarehouseSupervisor, isGeneralManager, isExecutiveManager, todayParam, channelParam, rangeParam, productIdParam, productNameParam]);
+    const chipBypass = searchActive && !reviewFilterOn;
+    (order as any).__matchesBaseNoStatus = baseMatchNoStatus && (chipBypass || matchesWarehouseChip);
+    return baseMatch && matchesCocgo && (chipBypass || matchesWarehouseChip);
+  }), [cocgoOnly, cocgoBadges, visibleOrders, isNouraAccount, filterStatus, filterWarehouseChip, appliedSearch, yearGroup, filterMonth, filterYear, effectiveYear, filterProduct, catalogIdsForProductFilter, filterModerator, filterGovernorate, activePeriod, filterFulfillment, filterRoute, filterCollectionMethod, isWarehouseSupervisor, isGeneralManager, isExecutiveManager, todayParam, channelParam, rangeParam, productIdParam, productNameParam, reviewFilterOn, pendingReviews.byOrder]);
 
   // Counts per warehouse chip that honor ALL other filters (including current status).
   const warehouseChipCounts = useMemo(() => {
@@ -2520,17 +2602,15 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         </TabsList>
       </Tabs>
 
-      {/* cocgo: private-courier fee proposals waiting for a sales decision (sales decides here, inside coceg) */}
-      <CocgoSalesQueuePanel />
+      {/* cocgo: مبالغ التوصيل وسجل أسعار الشحن بقوا في درج «المندوب الخاص» (زر الشريط) — طلبات المرتجع فضلت هنا لأنها محتاجة قرار */}
       <CocgoReturnRequestsPanel />
-      <CocgoAreaPriceRequestsPanel />
 
       <Card className="glass-card">
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="flex items-center gap-2 flex-wrap">
             <ShoppingCart className="w-5 h-5 text-primary" />
             قائمة الطلبات ({filteredOrders.length})
-            {restrictToCurrentMonth && (
+            {restrictToCurrentMonth && !reviewFilterOn && (
               <Badge variant="outline" className="text-xs font-normal">
                 {currentMonthSearchBadge(monthNames[now.getMonth()])}
               </Badge>
@@ -2791,6 +2871,11 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
               </Button>
             )}
 
+            <CocgoCourierDrawer
+              cocgoOrdersCount={Object.keys(cocgoBadges).length}
+              cocgoOnly={cocgoOnly}
+              onShowCocgoOrders={setCocgoOnly}
+            />
             {canQuickDeliver && (
               <Button
                 onClick={() => setQuickDeliveryOpen(true)}
@@ -2846,6 +2931,41 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
               </span>
             </Button>
           </div>
+          {canSeeDeliveryReviews && (
+            <div className="mb-3 space-y-1" data-testid="delivery-review-filter">
+              <div className="inline-flex rounded-lg border overflow-hidden" role="group" aria-label="فلتر مراجعة التسليم">
+                <button
+                  type="button"
+                  onClick={() => setReviewFilter(false)}
+                  aria-pressed={!reviewFilterOn}
+                  className="px-3 py-1.5 text-sm font-semibold"
+                  style={!reviewFilterOn ? { background: "#662D8C", color: "#fff" } : { background: "transparent", color: "#662D8C" }}
+                >
+                  كل الطلبات
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReviewFilter(true)}
+                  aria-pressed={reviewFilterOn}
+                  className="px-3 py-1.5 text-sm font-semibold border-r flex items-center gap-2"
+                  style={reviewFilterOn ? { background: "#F37346", color: "#fff" } : { background: "transparent", color: "#A4288A" }}
+                >
+                  محتاج مراجعة تسليم
+                  <span className="inline-flex items-center justify-center rounded-full px-2 text-xs font-bold min-w-[1.5rem]"
+                    style={reviewFilterOn ? { background: "rgba(255,255,255,.25)" } : { background: "#F37346", color: "#fff" }}
+                    data-testid="delivery-review-count">
+                    {pendingReviews.loaded ? pendingReviews.orderCount : "…"}
+                  </span>
+                </button>
+              </div>
+              {reviewFilterOn && (
+                <p className="text-xs text-muted-foreground">
+                  بيعرض الأوردرات اللي مستنية تأكيد استلامها من أي شهر. فلاتر الشهر والسنة والمنتج مش بتأثّر هنا. بعد التأكيد الأوردر بيختفي من القائمة.
+                  {pendingReviews.unlinkedCount > 0 && ` فيه ${pendingReviews.unlinkedCount} مراجعة مش مربوطة بأوردر — بتظهر في تبويب زودكس بس.`}
+                </p>
+              )}
+            </div>
+          )}
           <div className="flex flex-wrap gap-2 mb-4">
             <Button
               variant={filterStatus === "all" ? "default" : "outline"}
@@ -2977,80 +3097,82 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                     key={order.id}
                     className={
                       isDuplicatePhone
-                        ? "rounded-lg border-2 border-red-500 bg-red-50 dark:bg-red-950/40 ring-2 ring-red-400/60 p-2.5 sm:p-3 space-y-2 shadow-md"
-                        : `rounded-lg border p-2.5 sm:p-3 space-y-2 ${cardColor}`
+                        ? "min-w-0 max-w-full rounded-lg border-2 border-red-500 bg-red-50 dark:bg-red-950/40 ring-2 ring-red-400/60 p-2.5 sm:p-3 space-y-2 shadow-md"
+                        : `min-w-0 max-w-full rounded-lg border p-2.5 sm:p-3 space-y-2 ${cardColor}`
                     }
                   >
-                    {/* السطر 1: رقم الأوردر + الحالة + الإجمالي */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
+                    {/* السطر 1: رقم الأوردر (يمين) + إجمالي الأوردر (يسار) — ظاهران دائمًا بدون سحب أفقي */}
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         <Checkbox
-                          checked={reviewedIds.has(order.id)}
-                          onCheckedChange={(v) => toggleReviewed(order.id, v === true)}
-                          aria-label="تمت المراجعة"
-                        />
+                              checked={reviewedIds.has(order.id)}
+                              onCheckedChange={(v) => toggleReviewed(order.id, v === true)}
+                              aria-label="تمت المراجعة"
+                            />
                         <button
-                          type="button"
-                          onClick={() => openMixedDialog(order.id)}
-                          className="font-mono font-semibold text-[11px] sm:text-xs text-primary hover:underline truncate"
-                          title="ضبط التحصيل"
-                        >
-                          {order.order_number}
-                        </button>
+                              type="button"
+                              onClick={() => openMixedDialog(order.id)}
+                              className="font-mono font-semibold text-[11px] sm:text-xs text-primary hover:underline truncate"
+                              title="ضبط التحصيل"
+                            >
+                              {order.order_number}
+                            </button>
                         {canViewOrderHistory && (
-                          <OrderHistoryChevron open={historyOpenIds.has(order.id)} onToggle={() => toggleHistory(order.id)} />
-                        )}
-                        {order.shipping_bill_no && (
-                          <span
-                            className="font-mono text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 border border-orange-300 truncate"
-                            title="رقم بوليصة مخزن العجوزة"
-                          >
-                            {order.shipping_bill_no}
-                          </span>
-                        )}
-                        {canEditShippingBill && shouldOfferManualWaybill(order) && (
-                          <button
-                            type="button"
-                            onClick={() => setBillOrder(order)}
-                            className="text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded border border-primary/40 text-primary hover:bg-primary/10 whitespace-nowrap"
-                            title={order.shipping_bill_no ? "تعديل رقم بوليصة زودكس" : "إضافة رقم بوليصة زودكس يدويًا"}
-                          >
-                            {order.shipping_bill_no ? "تعديل البوليصة" : "+ بوليصة"}
-                          </button>
-                        )}
-                        {user?.id === ALAA_USER_ID && isCairoOrGiza(order.governorate) && (
-                          <button
-                            type="button"
-                            onClick={() => setManualBillOrder(order)}
-                            className="text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded border border-primary/40 text-primary hover:bg-primary/10 whitespace-nowrap"
-                            title={order.shipping_bill_no ? "تعديل البوليصة" : "إدخال بوليصة"}
-                          >
-                            {order.shipping_bill_no ? "تعديل البوليصة" : "إدخال بوليصة"}
-                          </button>
-                        )}
+                              <OrderHistoryChevron open={historyOpenIds.has(order.id)} onToggle={() => toggleHistory(order.id)} />
+                            )}
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {isDuplicatePhone && (
-                          <Badge className="bg-red-600 hover:bg-red-600 text-white text-[10px] gap-1">
-                            <AlertCircle className="w-3 h-3" /> مكرر
-                          </Badge>
-                        )}
-                        <Badge className={`${statusColors[order.status]} flex items-center gap-1 text-[11px] py-0.5`}>
-                          {getStatusIcon(order.status)}
-                          {statusLabels[order.status]}
-                        </Badge>
-                        <CocgoOrderBadges b={cocgoBadges[order.id]} />
-                        <span className="flex flex-col items-end shrink-0">
-                          <span className="font-bold text-primary text-sm sm:text-base whitespace-nowrap">
-                            {order.total.toLocaleString("en-US")} ج.م
-                          </span>
-                          {orderHasOffer(order) && (
-                            <span className="text-[10px] text-muted-foreground whitespace-nowrap" dir="rtl">
-                              {formatOfferTotalsLine(order.subtotal, order.delivery_fee)}
-                            </span>
-                          )}
+                      <div className="shrink-0 flex flex-col items-end rounded-md bg-background/70 dark:bg-background/40 border border-primary/20 px-2 py-0.5">
+                        <span className="font-extrabold text-primary text-base sm:text-lg leading-tight whitespace-nowrap">
+                          {order.total.toLocaleString("en-US")} ج.م
                         </span>
+                        {orderHasOffer(order) && (
+                          <span className="text-[10px] text-muted-foreground whitespace-nowrap" dir="rtl">
+                            {formatOfferTotalsLine(order.subtotal, order.delivery_fee)}
+                          </span>
+                        )}
                       </div>
+                    </div>
+
+                    {/* السطر 1ب: شارات الحالة والمندوب والبوليصة — تلتف داخل عرض الشاشة */}
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                      {isDuplicatePhone && (
+                              <Badge className="bg-red-600 hover:bg-red-600 text-white text-[10px] gap-1">
+                                <AlertCircle className="w-3 h-3" /> مكرر
+                              </Badge>
+                            )}
+                      <Badge className={`${statusColors[order.status]} flex items-center gap-1 text-[11px] py-0.5`}>
+                              {getStatusIcon(order.status)}
+                              {statusLabels[order.status]}
+                            </Badge>
+                      <CocgoOrderBadges b={cocgoBadges[order.id]} />
+                      {order.shipping_bill_no && (
+                              <span
+                                className="font-mono text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 border border-orange-300 truncate"
+                                title="رقم بوليصة مخزن العجوزة"
+                              >
+                                {order.shipping_bill_no}
+                              </span>
+                            )}
+                      {canEditShippingBill && shouldOfferManualWaybill(order) && (
+                              <button
+                                type="button"
+                                onClick={() => setBillOrder(order)}
+                                className="text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded border border-primary/40 text-primary hover:bg-primary/10 whitespace-nowrap"
+                                title={order.shipping_bill_no ? "تعديل رقم بوليصة زودكس" : "إضافة رقم بوليصة زودكس يدويًا"}
+                              >
+                                {order.shipping_bill_no ? "تعديل البوليصة" : "+ بوليصة"}
+                              </button>
+                            )}
+                      {user?.id === ALAA_USER_ID && isCairoOrGiza(order.governorate) && (
+                              <button
+                                type="button"
+                                onClick={() => setManualBillOrder(order)}
+                                className="text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded border border-primary/40 text-primary hover:bg-primary/10 whitespace-nowrap"
+                                title={order.shipping_bill_no ? "تعديل البوليصة" : "إدخال بوليصة"}
+                              >
+                                {order.shipping_bill_no ? "تعديل البوليصة" : "إدخال بوليصة"}
+                              </button>
+                            )}
                     </div>
 
                     {/* السطر 2: اسم العميل + الهاتف + المسؤولة */}
@@ -3131,10 +3253,18 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                       ) : null;
                     })()}
 
+                    <WebsiteFreeShipWarning
+                      show={orderNeedsFreeShipWarning({
+                        source: order.source,
+                        governorate: order.governorate,
+                        fulfillment_type: order.fulfillment_type,
+                        items: order.items,
+                        offer_instances: order.offer_instances,
+                      })}
+                    />
+
                     {order.notes && (
-                      <div className="text-[11px] bg-muted/50 border rounded px-2 py-1 break-words">
-                        <span className="font-semibold">ملاحظات: </span>{order.notes}
-                      </div>
+                      <CollapsibleNotes text={order.notes} testId={"order-notes-" + order.id} className="text-[11px] bg-muted/50 border rounded px-2 py-1" />
                     )}
 
                     {/* السطر 4: التوصيل + التاريخ */}
@@ -3467,6 +3597,15 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                         </>
                       );
                     })()}
+                    {pendingReviews.byOrder.get(order.id) && (
+                      <ZodexDeliveryReviewPanel
+                        reviews={pendingReviews.byOrder.get(order.id)!}
+                        orderStatus={order.status}
+                        collectionStatus={order.collection_status}
+                        canConfirm={canConfirmDeliveryReviews}
+                        onConfirmed={() => { void handleDeliveryReviewConfirmed(order.id); }}
+                      />
+                    )}
                     {canViewOrderHistory && historyOpenIds.has(order.id) && (
                       <OrderHistoryPanel
                         orderId={order.id}

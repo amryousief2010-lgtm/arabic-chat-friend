@@ -34,7 +34,7 @@ describe("WaOnboard page", () => {
   });
 
   it("opens Embedded Signup with the coexistence options when config_id is given", async () => {
-    const login = vi.fn((callback: (response: unknown) => void) => {
+    const login = vi.fn((callback: (response: unknown) => void, _options: unknown) => {
       callback({ status: "connected", authResponse: { code: SECRET } });
     });
     renderPage("?config_id=1732339851839711");

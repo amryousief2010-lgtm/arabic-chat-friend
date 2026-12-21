@@ -15,8 +15,9 @@ const egp = (n: number | null | undefined) => formatEGP(Number(n ?? 0));
  * private courier made in /go, and decides here. Non-box: accept / reject. Box: customer agreed
  * (separate line «فرق توصيل مندوب خاص») / customer refused. Renders nothing when there is nothing to decide
  * or the user cannot decide.
+ * `embedded`: shown inside the «المندوب الخاص» drawer on the Orders page (no outer frame / collapse; says so when empty).
  */
-export function CocgoSalesQueuePanel({ onChanged }: { onChanged?: () => void }) {
+export function CocgoSalesQueuePanel({ onChanged, embedded = false }: { onChanged?: () => void; embedded?: boolean }) {
   const [rows, setRows] = useState<CocgoSalesQueueRow[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -37,7 +38,7 @@ export function CocgoSalesQueuePanel({ onChanged }: { onChanged?: () => void }) 
     return () => { void supabase.removeChannel(ch); window.clearInterval(iv); };
   }, [load]);
 
-  if (rows.length === 0) return null;
+  if (rows.length === 0) return embedded ? <p className="text-sm text-muted-foreground" dir="rtl">مفيش مبالغ توصيل محتاجة قرار دلوقتي.</p> : null;
 
   /** t750u: مبلغ كتبه المندوب بنفسه (مفيش مبلغ مسجّل) — مؤكَّد للتسليم، والمبيعات تراجعه بس */
   const review = async (r: CocgoSalesQueueRow) => {
@@ -63,17 +64,17 @@ export function CocgoSalesQueuePanel({ onChanged }: { onChanged?: () => void }) 
   };
 
   return (
-    <div className="rounded-xl border-2 mb-4" style={{ borderColor: "#A4288A", background: "#FBF7FD" }} dir="rtl">
-      <button type="button" onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between p-3">
+    <div className={embedded ? "" : "rounded-xl border-2 mb-4"} style={embedded ? undefined : { borderColor: "#A4288A", background: "#FBF7FD" }} dir="rtl">
+      {!embedded && <button type="button" onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between p-3">
         <span className="flex items-center gap-2 font-bold" style={{ color: "#662D8C" }}>
           <Truck className="w-5 h-5" style={{ color: "#A4288A" }} />
           مبالغ توصيل المندوب الخاص (البوكسات للقرار — العادي للمعرفة فقط)
           <span className="rounded-full text-white text-xs px-2" style={{ background: "#F37346" }}>{rows.length}</span>
         </span>
         <span className="text-xs text-muted-foreground">{open ? "إخفاء" : "عرض"}</span>
-      </button>
-      {open && (
-        <div className="px-3 pb-3 space-y-2">
+      </button>}
+      {(open || embedded) && (
+        <div className={embedded ? "space-y-2" : "px-3 pb-3 space-y-2"}>
           {rows.map((r) => {
             const diff = Number(r.difference ?? 0);
             const note = notes[r.assignment_id] ?? "";

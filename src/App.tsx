@@ -12,6 +12,7 @@ import UpdateToastNotifier from "@/components/UpdateToastNotifier";
 import VersionBadge from "@/components/VersionBadge";
 import RouteVersionGuard from "@/components/RouteVersionGuard";
 import InstalledIconMismatchAlert from "@/components/InstalledIconMismatchAlert";
+import MainAppCocgoGuard from "@/components/MainAppCocgoGuard";
 import AppErrorBoundary from "@/components/AppErrorBoundary";
 
 const queryClient = new QueryClient({
@@ -40,6 +41,7 @@ const App = () => (
         <BrowserRouter>
           <RouteVersionGuard />
           <InstalledIconMismatchAlert />
+          <MainAppCocgoGuard />
           <AuthProvider>
             <NotificationSettingsProvider>
               <TestDataProvider>
