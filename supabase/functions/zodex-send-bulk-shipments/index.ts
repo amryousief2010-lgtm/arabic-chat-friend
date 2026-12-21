@@ -122,7 +122,7 @@ Deno.serve(async (req) => {
         "id, order_number, status, shipping_company, fulfillment_type, shipping_bill_no, zodex_sent_at, subtotal, discount, delivery_fee, extra_charge, total, " +
           "deposit_amount, vodafone_cash_amount, instapay_amount, bank_transfer_amount, other_amount, notes, delivery_address, " +
           "zodex_sector_id, zodex_sector_confirmed, zodex_sector_basis, " +
-          "customers(name, phone, phone2, address, governorate, city), order_items(quantity, product_name, offer_name, is_gift, product_id)",
+          "customers(name, phone, phone2, address, governorate, city), order_items(quantity, product_name, offer_name, is_gift, product_id), order_offer_instances(offer_name, quantity)",
       )
       .in("id", part);
     if (error) return json({ error: "تعذّر قراءة بيانات الطلبات" }, 500);
@@ -194,6 +194,7 @@ Deno.serve(async (req) => {
       zodex_sector_id: r.zodex_sector_id,
       zodex_sector_confirmed: !!r.zodex_sector_confirmed,
       zodex_sector_basis: r.zodex_sector_basis,
+      offer_instances: Array.isArray(r.order_offer_instances) ? r.order_offer_instances : [],
       // deno-lint-ignore no-explicit-any
       items: (r.order_items || []).map((it: any) => {
         const pm = it?.product_id ? prodMap.get(String(it.product_id)) : undefined;
@@ -202,6 +203,9 @@ Deno.serve(async (req) => {
           product_name: it.product_name,
           unit: pm?.unit ?? null,
           pack_weight_kg: pm?.pack_weight_kg ?? null,
+          product_id: it.product_id ?? null,
+          is_gift: !!it.is_gift,
+          offer_name: it.offer_name ?? null,
         };
       }),
     };

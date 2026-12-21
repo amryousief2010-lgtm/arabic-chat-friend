@@ -26,7 +26,7 @@ describe("addBulkShipments dry-run payload builder", () => {
     const r = buildOrderShipment(base(), sectors);
     expect(r.ok).toBe(true);
     expect(r.shipment).toEqual({
-      sector_id: "100", product_name: "كفتة، برجر", product_desc: "كفتة × 2 كجم، برجر × 0.5 كجم", phone_1: "01012345678",
+      sector_id: "100", product_name: "2 ك كفتة، نص برجر", product_desc: "2 ك كفتة، نص برجر", phone_1: "01012345678",
       service_type: 1, price: 1500, weight: "2.5 kg", address: "١٢ شارع الهرم الجيزة", notes: "الدور التالت", client_name: "عميل تجريبي", order_id: "ORD-20261211-000001",
     });
     expect(Object.keys(r.shipment!)).not.toContain("user");

@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
       "id, order_number, status, shipping_company, fulfillment_type, shipping_bill_no, subtotal, discount, delivery_fee, extra_charge, total, " +
       "deposit_amount, vodafone_cash_amount, instapay_amount, bank_transfer_amount, other_amount, notes, delivery_address, " +
       "zodex_sector_id, zodex_sector_confirmed, zodex_sector_basis, " +
-      "customers(name, phone, phone2, address, governorate, city), order_items(quantity, product_name, products(unit, pack_weight_kg))",
+      "customers(name, phone, phone2, address, governorate, city), order_items(quantity, product_name, product_id, offer_name, is_gift, products(unit, pack_weight_kg)), order_offer_instances(offer_name, quantity)",
     ).in("id", part);
     if (error) return json({ error: "read failed" }, 500);
     // deno-lint-ignore no-explicit-any
@@ -57,7 +57,8 @@ Deno.serve(async (req) => {
         customer_governorate: c.governorate ?? null, customer_city: c.city ?? null,
         zodex_sector_id: r.zodex_sector_id, zodex_sector_confirmed: !!r.zodex_sector_confirmed, zodex_sector_basis: r.zodex_sector_basis,
         // deno-lint-ignore no-explicit-any
-        items: (r.order_items || []).map((it: any) => ({ quantity: Number(it.quantity), product_name: it.product_name, unit: it.products?.unit ?? null, pack_weight_kg: it.products?.pack_weight_kg ?? null })),
+        offer_instances: Array.isArray(r.order_offer_instances) ? r.order_offer_instances : [],
+        items: (r.order_items || []).map((it: any) => ({ quantity: Number(it.quantity), product_name: it.product_name, unit: it.products?.unit ?? null, pack_weight_kg: it.products?.pack_weight_kg ?? null, product_id: it.product_id ?? null, is_gift: !!it.is_gift, offer_name: it.offer_name ?? null })),
       });
     }
   }
