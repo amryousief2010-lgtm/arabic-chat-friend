@@ -129,6 +129,7 @@ import { shouldOfferManualWaybill } from "@/lib/zodexClassify";
 
 const OrdersAnalytics = lazy(() => import("@/components/dashboard/OrdersAnalytics"));
 const ModeratorDailyReportDialog = lazy(() => import("@/components/orders/ModeratorDailyReportDialog"));
+const ZodexBulkSendDialog = lazy(() => import("@/components/orders/ZodexBulkSendDialog"));
 
 const AnalyticsFallback = () => (
   <div className="mb-4 py-8 text-center text-sm text-muted-foreground">جارٍ تحميل لوحة التحليلات…</div>
@@ -414,6 +415,14 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
      isGeneralManager ||
      isExecutiveManager ||
      rolesList.includes('marketing_sales_manager');
+   const canBulkSendZodex =
+     isGeneralManager ||
+     isExecutiveManager ||
+     rolesList.includes('sales_manager') ||
+     rolesList.includes('marketing_sales_manager') ||
+     rolesList.includes('sales_moderator') ||
+     rolesList.includes('accountant');
+   const [zodexBulkOpen, setZodexBulkOpen] = useState(false);
    // صلاحية نقل الأوردر من مسوقة إلى أخرى — مقصورة على مديرة التسويق والإدارة العليا فقط
    const canReassignOwner =
      isGeneralManager ||
@@ -2876,6 +2885,15 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
               cocgoOnly={cocgoOnly}
               onShowCocgoOrders={setCocgoOnly}
             />
+            {canBulkSendZodex && (
+              <Button
+                onClick={() => setZodexBulkOpen(true)}
+                className="gap-2 bg-[#662D8C] hover:bg-[#A4288A] text-white shadow-md"
+              >
+                <Truck className="w-4 h-4" />
+                إرسال لزودكس (API)
+              </Button>
+            )}
             {canQuickDeliver && (
               <Button
                 onClick={() => setQuickDeliveryOpen(true)}
@@ -4773,6 +4791,17 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
       )}
 
 
+
+      {canBulkSendZodex && zodexBulkOpen && (
+        <Suspense fallback={null}>
+          <ZodexBulkSendDialog
+            open={zodexBulkOpen}
+            onOpenChange={setZodexBulkOpen}
+            orders={filteredOrders as any}
+            onSent={() => { fetchOrders(); }}
+          />
+        </Suspense>
+      )}
 
       {reassignOrder && (
         <ReassignOwnerDialog

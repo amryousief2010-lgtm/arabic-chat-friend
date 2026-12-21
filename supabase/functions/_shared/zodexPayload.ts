@@ -14,7 +14,7 @@ export const SERVICE_DELIVER_AND_COLLECT = 1;
 export const FINAL_STATUSES = ["delivered", "cancelled", "returned", "draft"] as const;
 
 export type ErrorCode =
-  | "ORDER_NOT_FOUND" | "NOT_ZODEX_CARRIER" | "PICKUP_EXCLUDED" | "STATUS_NOT_SHIPPABLE" | "HAS_WAYBILL"
+  | "ORDER_NOT_FOUND" | "NOT_ZODEX_CARRIER" | "PICKUP_EXCLUDED" | "STATUS_NOT_SHIPPABLE" | "HAS_WAYBILL" | "ALREADY_SENT"
   | "SECTOR_MISSING" | "SECTOR_UNCONFIRMED" | "SECTOR_UNKNOWN"
   | "PHONE_INVALID" | "NAME_MISSING" | "ADDRESS_MISSING"
   | "COD_INVALID" | "COD_MISMATCH" | "PREPAID_PRESENT" | "WEIGHT_MISSING";
@@ -26,6 +26,7 @@ export const MESSAGES_AR: Record<ErrorCode | WarningCode, string> = {
   PICKUP_EXCLUDED: "طلبات الاستلام من المخزن مستبعدة لحد ما م. عمرو يقرر",
   STATUS_NOT_SHIPPABLE: "حالة الطلب لا تسمح بالإرسال",
   HAS_WAYBILL: "الطلب عليه بوليصة بالفعل",
+  ALREADY_SENT: "تم إرسال الطلب مسبقاً إلى زودكس",
   SECTOR_MISSING: "قطاع زودكس غير محدد",
   SECTOR_UNCONFIRMED: "قطاع زودكس لم يتم تأكيده من المودريتور",
   SECTOR_UNKNOWN: "القطاع غير موجود في قائمة زودكس أو غير نشط",
@@ -47,6 +48,7 @@ export interface OrderItemSnap { quantity: number; unit: string | null; pack_wei
 export interface OrderSnap {
   id: string; order_number: string; status: string | null;
   shipping_company: string | null; fulfillment_type: string | null; shipping_bill_no: string | null;
+  zodex_sent_at?: string | null;
   subtotal: number | null; discount: number | null; delivery_fee: number | null; extra_charge: number | null; total: number | null;
   deposit_amount: number | null; vodafone_cash_amount: number | null; instapay_amount: number | null; bank_transfer_amount: number | null; other_amount: number | null;
   notes: string | null; delivery_address: string | null;
@@ -116,17 +118,23 @@ function productDesc(items: OrderItemSnap[]): string {
 }
 
 /** Validate ONE order and build its shipment. The order is never modified; delivery_fee / offer prices are read only for the total check. */
-export function buildOrderShipment(o: OrderSnap, sectors: Map<number, SectorSnap>): OrderResult {
+export interface BuildOptions { allow_pickup?: boolean; }
+
+export function buildOrderShipment(o: OrderSnap, sectors: Map<number, SectorSnap>, opts: BuildOptions = {}): OrderResult {
   const errors: OrderResult["errors"] = [];
   const warnings: OrderResult["warnings"] = [];
   const E = (code: ErrorCode) => errors.push({ code, message: MESSAGES_AR[code] });
   const W = (code: WarningCode) => warnings.push({ code, message: MESSAGES_AR[code] });
 
   if (o.shipping_company != null && String(o.shipping_company).trim() !== "") E("NOT_ZODEX_CARRIER");
-  if (o.fulfillment_type === "pickup") E("PICKUP_EXCLUDED");
-  else if (o.fulfillment_type !== "delivery") E("PICKUP_EXCLUDED");
+  if (o.fulfillment_type === "pickup") {
+    if (!opts.allow_pickup) E("PICKUP_EXCLUDED");
+  } else if (o.fulfillment_type !== "delivery") {
+    E("PICKUP_EXCLUDED");
+  }
   if (!o.status || (FINAL_STATUSES as readonly string[]).includes(o.status)) E("STATUS_NOT_SHIPPABLE");
   if (o.shipping_bill_no && String(o.shipping_bill_no).trim() !== "") E("HAS_WAYBILL");
+  if (String(o.zodex_sent_at ?? "").trim() !== "") E("ALREADY_SENT");
 
   // sector: must be set, confirmed by a moderator and still active in the Zodex list
   if (o.zodex_sector_id == null) E("SECTOR_MISSING");
@@ -197,9 +205,9 @@ export interface BuildResult {
   results: OrderResult[];
 }
 
-export function buildBulkPayload(orders: OrderSnap[], missingIds: string[], sectors: Map<number, SectorSnap>): BuildResult {
+export function buildBulkPayload(orders: OrderSnap[], missingIds: string[], sectors: Map<number, SectorSnap>, opts: BuildOptions = {}): BuildResult {
   if (orders.length + missingIds.length > MAX_SHIPMENTS_PER_REQUEST) throw new Error("TOO_MANY_ORDERS: max " + MAX_SHIPMENTS_PER_REQUEST);
-  const results: OrderResult[] = orders.map((o) => buildOrderShipment(o, sectors));
+  const results: OrderResult[] = orders.map((o) => buildOrderShipment(o, sectors, opts));
   for (const id of missingIds) results.push({ order_id: id, order_number: "", ok: false, warnings: [], errors: [{ code: "ORDER_NOT_FOUND", message: MESSAGES_AR.ORDER_NOT_FOUND }] });
   // duplicates inside the batch (same phone + COD): warn on the later ones, never silently drop
   const seen = new Map<string, string>();
@@ -211,4 +219,37 @@ export function buildBulkPayload(orders: OrderSnap[], missingIds: string[], sect
   }
   const shipments = results.filter((r) => r.ok && r.shipment).map((r) => r.shipment!);
   return { dry_run: true, action: ADD_BULK_ACTION, docs: "zodex_portal_api_docs 2026-12-11", requested: results.length, ready: shipments.length, failed: results.length - shipments.length, body: { shipments }, results };
+}
+
+export interface ZodexBulkResponseRow {
+  waybill: string;
+  id: string | null;
+  qr_code: string | null;
+  order_id: string;
+  sector_store_name: string | null;
+}
+
+/** Parses both { response: [...] } and bare [...] shapes from addBulkShipments. */
+export function parseAddBulkResponse(payload: unknown): ZodexBulkResponseRow[] {
+  const raw = Array.isArray(payload)
+    ? payload
+    : payload && typeof payload === "object" && Array.isArray((payload as Record<string, unknown>).response)
+      ? ((payload as Record<string, unknown>).response as unknown[])
+      : [];
+  const rows: ZodexBulkResponseRow[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const r = item as Record<string, unknown>;
+    const waybill = String(r.waybill ?? "").trim();
+    const order_id = String(r.order_id ?? "").trim();
+    if (!order_id) continue;
+    rows.push({
+      waybill,
+      id: r.id != null && String(r.id).trim() !== "" ? String(r.id).trim() : null,
+      qr_code: r.qr_code != null && String(r.qr_code).trim() !== "" ? String(r.qr_code).trim() : null,
+      order_id,
+      sector_store_name: r.sector_store_name != null && String(r.sector_store_name).trim() !== "" ? String(r.sector_store_name).trim() : null,
+    });
+  }
+  return rows;
 }

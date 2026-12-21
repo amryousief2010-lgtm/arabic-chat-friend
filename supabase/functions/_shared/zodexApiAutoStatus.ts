@@ -24,7 +24,7 @@ import { AGOUZA_WAREHOUSE_ID, isPrivateCourier } from "./zodexSync.ts";
 
 export const API_DELIVERED_CODES = new Set([5]);
 export const API_RETURN_CODES = new Set([7, 8, 14]);
-export const API_OPEN_CODES = new Set([1, 2, 3, 4, 6, 13, 100]);
+export const API_OPEN_CODES = new Set([1, 2, 3, 4, 6, 13, 27, 100]);
 export const API_REVIEW_CODES = new Set([18, 19, 20, 21, 25]);
 
 /** Same buckets as SQL public.zodex_api_status_to_coceg. */

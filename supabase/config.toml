@@ -102,3 +102,7 @@ verify_jwt = false
 # Zodex payload builder (phase 2, DRY RUN: never calls Zodex). JWT required + role check inside.
 [functions.zodex-build-payload]
 verify_jwt = true
+
+# Zodex bulk shipment sender (phase 3). JWT required + role check + kill switch ZODEX_BULK_SEND_ENABLED inside.
+[functions.zodex-send-bulk-shipments]
+verify_jwt = true

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import {
   buildBulkPayload, buildOrderShipment, computeWeightKg, formatWeight, maskPhone, normalizeArabic as normShared, normalizeEgyptMobile,
-  MAX_SHIPMENTS_PER_REQUEST, type OrderSnap, type SectorSnap,
+  MAX_SHIPMENTS_PER_REQUEST, parseAddBulkResponse, type OrderSnap, type SectorSnap,
 } from "../../../supabase/functions/_shared/zodexPayload";
 import { filterSectors, normalizeArabic, type ZodexSector } from "../zodexSector";
 
@@ -41,6 +41,16 @@ describe("addBulkShipments dry-run payload builder", () => {
   it("excludes pickup orders and non-Zodex carriers", () => {
     expect(codes(base({ fulfillment_type: "pickup" }))).toContain("PICKUP_EXCLUDED");
     expect(codes(base({ shipping_company: "مندوب خاص" }))).toContain("NOT_ZODEX_CARRIER");
+  });
+  it("blocks already-sent orders and supports allow_pickup option", () => {
+    expect(codes(base({ zodex_sent_at: "2026-12-21T10:00:00Z" }))).toContain("ALREADY_SENT");
+    expect(buildOrderShipment(base({ fulfillment_type: "pickup" }), sectors, { allow_pickup: true }).ok).toBe(true);
+  });
+  it("parses both {response:[...]} and bare [...] addBulkShipments shapes", () => {
+    const wrapped = parseAddBulkResponse({ response: [{ waybill: "ZX1", id: 52, order_id: "ORD-1", sector_store_name: "Giza" }] });
+    expect(wrapped).toEqual([{ waybill: "ZX1", id: "52", qr_code: null, order_id: "ORD-1", sector_store_name: "Giza" }]);
+    const bare = parseAddBulkResponse([{ waybill: "ZX2", id: "53", qr_code: "QR", order_id: "ORD-2", sector_store_name: "Cairo" }]);
+    expect(bare).toEqual([{ waybill: "ZX2", id: "53", qr_code: "QR", order_id: "ORD-2", sector_store_name: "Cairo" }]);
   });
   it("blocks existing waybill, final statuses", () => {
     expect(codes(base({ shipping_bill_no: "ZX804112970" }))).toContain("HAS_WAYBILL");

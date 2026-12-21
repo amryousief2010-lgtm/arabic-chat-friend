@@ -4,7 +4,7 @@ import {
   isManualWaybillOrder, noteLineFromPatch, notesAfterConfirmedChange, parseSettings, returnNoteLine, statusOnlyPatch,
   type OrderSnap,
 } from "../../../supabase/functions/_shared/zodexApiAutoStatus";
-import { RateLimiter, zodexCall, ZodexRateLimitError } from "../../../supabase/functions/_shared/zodexApiStatus";
+import { mapStatusCode, RateLimiter, zodexCall, ZodexRateLimitError } from "../../../supabase/functions/_shared/zodexApiStatus";
 
 const AGOUZA = "a970d469-37df-40e1-b99f-a49195a3778e";
 const NOW = "2026-12-11T20:00:00.000Z";
@@ -19,7 +19,9 @@ describe("zodex API auto status — decisions", () => {
   it("buckets match SQL zodex_api_status_to_coceg", () => {
     expect(apiBucket(5)).toBe("delivered");
     expect([7, 8, 14].map(apiBucket)).toEqual(["cancelled", "cancelled", "cancelled"]);
-    expect([1, 2, 3, 4, 6, 13, 100].every((c) => apiBucket(c) === "pending")).toBe(true);
+    expect([1, 2, 3, 4, 6, 13, 27, 100].every((c) => apiBucket(c) === "pending")).toBe(true);
+    expect(mapStatusCode("في الطريق للتاجر")).toBe(27);
+    expect(decideStatusAction(order(), { code: 27, status_ar: "في الطريق للتاجر" }, ON, ctx).skip).toBe("still_open");
     expect([18, 19, 20, 21, 25].every((c) => apiBucket(c) === "review")).toBe(true);
     expect(apiBucket(99)).toBeNull();
     expect(apiBucket(null)).toBeNull();
