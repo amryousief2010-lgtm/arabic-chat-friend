@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, Send, ShieldAlert, Truck, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, Loader2, RefreshCw, Send, ShieldAlert, Truck, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { ZodexSectorSelect } from "@/components/orders/ZodexSectorSelect";
+import { setOrderZodexSector, zodexSectorErrorAr } from "@/hooks/useZodexSectors";
 
 export interface BulkCandidateOrder {
   id: string;
@@ -69,6 +71,14 @@ interface LiveResponse {
   outcomes: LiveOutcomeRow[];
 }
 
+interface OrderLocation {
+  gov: string | null;
+  city: string | null;
+  address: string | null;
+  sector_id: number | null;
+  sector_confirmed: boolean;
+}
+
 interface ZodexBulkSendDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -77,6 +87,14 @@ interface ZodexBulkSendDialogProps {
 }
 
 const FINAL_STATUSES = new Set(["delivered", "cancelled", "returned", "draft"]);
+const MAX_ROWS = 100;
+
+/** Pure helper (unit-tested): ids that will actually be sent = checked AND ready. */
+export function checkedReadyIds(results: { order_id: string; ok: boolean }[], selected: Set<string>): string[] {
+  return results.filter((r) => r.ok && selected.has(r.order_id)).map((r) => r.order_id);
+}
+
+const SECTOR_CODES = new Set(["SECTOR_MISSING", "SECTOR_UNCONFIRMED", "SECTOR_UNKNOWN", "SECTOR_BASIS_CHANGED"]);
 
 export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent }: ZodexBulkSendDialogProps) {
   const candidates = useMemo(
@@ -89,26 +107,18 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
       ),
     [orders],
   );
+  const candidateKey = useMemo(() => candidates.slice(0, MAX_ROWS).map((c) => c.id).join(","), [candidates]);
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [checking, setChecking] = useState(false);
   const [sending, setSending] = useState(false);
+  const [savingSectorId, setSavingSectorId] = useState<string | null>(null);
   const [confirmedIrreversible, setConfirmedIrreversible] = useState(false);
   const [dryRunData, setDryRunData] = useState<DryRunResponse | null>(null);
   const [liveData, setLiveData] = useState<LiveResponse | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
-
-  // Reset state whenever dialog opens
-  useEffect(() => {
-    if (open) {
-      const initial = new Set(candidates.map((c) => c.id));
-      setSelectedIds(initial);
-      setConfirmedIrreversible(false);
-      setLiveData(null);
-      setErrorText(null);
-      setDryRunData(null);
-    }
-  }, [open, candidates]);
+  const [locations, setLocations] = useState<Map<string, OrderLocation>>(new Map());
+  const openedRef = useRef(false);
 
   const runDryCheck = useCallback(async (ids: string[]) => {
     if (ids.length === 0) {
@@ -138,14 +148,46 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
     }
   }, []);
 
-  // Auto-run dry check on open if there are candidates
-  useEffect(() => {
-    if (open && candidates.length > 0) {
-      void runDryCheck(candidates.slice(0, 100).map((c) => c.id));
+  const loadLocations = useCallback(async (ids: string[]) => {
+    if (!ids.length) return;
+    // customers join for governorate / city / address (suggestion input only)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data } = await (supabase as any)
+      .from("orders")
+      .select("id, delivery_address, zodex_sector_id, zodex_sector_confirmed, customers(governorate, city, address)")
+      .in("id", ids);
+    const m = new Map<string, OrderLocation>();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const r of (data || []) as any[]) {
+      const c = r.customers || {};
+      m.set(r.id, {
+        gov: c.governorate ?? null, city: c.city ?? null,
+        address: (r.delivery_address && String(r.delivery_address).trim()) || c.address || null,
+        sector_id: r.zodex_sector_id ?? null, sector_confirmed: !!r.zodex_sector_confirmed,
+      });
     }
-  }, [open, candidates, runDryCheck]);
+    setLocations(m);
+  }, []);
+
+  // Reset + auto-check when the dialog opens (not on every background refetch of the orders list)
+  useEffect(() => {
+    if (!open) { openedRef.current = false; return; }
+    if (openedRef.current) return;
+    openedRef.current = true;
+    const ids = candidateKey ? candidateKey.split(",") : [];
+    setSelectedIds(new Set(ids));
+    setConfirmedIrreversible(false);
+    setLiveData(null);
+    setErrorText(null);
+    setDryRunData(null);
+    if (ids.length) {
+      void runDryCheck(ids);
+      void loadLocations(ids);
+    }
+  }, [open, candidateKey, runDryCheck, loadLocations]);
 
   const toggleOrder = (id: string, checked: boolean) => {
+    setConfirmedIrreversible(false);
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (checked) next.add(id);
@@ -155,21 +197,39 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
   };
 
   const toggleAll = (checked: boolean) => {
-    if (checked) setSelectedIds(new Set(candidates.slice(0, 100).map((c) => c.id)));
-    else setSelectedIds(new Set());
+    setConfirmedIrreversible(false);
+    setSelectedIds(checked ? new Set(candidateKey ? candidateKey.split(",") : []) : new Set());
   };
 
-  const readyResults = useMemo(() => (dryRunData?.results || []).filter((r) => r.ok), [dryRunData]);
-  const blockedResults = useMemo(() => (dryRunData?.results || []).filter((r) => !r.ok), [dryRunData]);
+  const results = dryRunData?.results || [];
+  const resultById = useMemo(() => new Map(results.map((r) => [r.order_id, r])), [results]);
+  const readyChecked = useMemo(() => checkedReadyIds(results, selectedIds), [results, selectedIds]);
+  const readyCheckedCount = readyChecked.length;
+  const checkedCount = selectedIds.size;
+
+  const saveSector = async (orderId: string, sectorId: number) => {
+    setSavingSectorId(orderId);
+    try {
+      await setOrderZodexSector(orderId, sectorId, true);
+      toast.success("تم حفظ قطاع زودكس");
+      const ids = candidateKey ? candidateKey.split(",") : [];
+      await loadLocations(ids);
+      await runDryCheck(ids);
+    } catch (e) {
+      toast.error(zodexSectorErrorAr(e));
+    } finally {
+      setSavingSectorId(null);
+    }
+  };
 
   const handleLiveSend = async () => {
-    const readyIds = readyResults.map((r) => r.order_id);
-    if (readyIds.length === 0 || !confirmedIrreversible) return;
+    const ids = readyChecked;
+    if (ids.length === 0 || !confirmedIrreversible) return;
     setSending(true);
     setErrorText(null);
     try {
       const { data, error } = await supabase.functions.invoke("zodex-send-bulk-shipments", {
-        body: { order_ids: readyIds, dry_run: false },
+        body: { order_ids: ids, dry_run: false },
       });
       if (error) {
         const msg = (data as { error?: string } | null)?.error || error.message || "فشل إرسال الدفعة إلى زودكس";
@@ -199,16 +259,18 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
     }
   };
 
+  const rows = candidates.slice(0, MAX_ROWS);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-4xl max-h-[90vh] overflow-y-auto font-['Cairo',sans-serif]">
+      <DialogContent dir="rtl" className="w-[calc(100vw-1rem)] max-w-4xl max-h-[92vh] overflow-y-auto overflow-x-hidden p-3 sm:p-6 font-['Cairo',sans-serif]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-[#662D8C]">
             <Truck className="w-5 h-5 text-[#A4288A]" />
             إرسال الشحنات إلى زودكس (API الرسمي)
           </DialogTitle>
           <DialogDescription>
-            إنشاء بوليصات الشحن مباشرة عبر <span dir="ltr" className="font-mono">addBulkShipments</span> وربط رقم البوليصة بكل طلب فوراً بدون الحاجة لتسجيل الدخول على بوابة زودكس.
+            حددي الطلبات اللي عايزة تبعتيها، واختاري قطاع زودكس للطلبات الناقصة. البوليصة بتتعمل وتتربط بالطلب فوراً.
           </DialogDescription>
         </DialogHeader>
 
@@ -219,29 +281,27 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
           </div>
         ) : liveData ? (
           <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-lg border bg-emerald-50 dark:bg-emerald-950/30 p-3 text-center">
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              <div className="rounded-lg border bg-emerald-50 dark:bg-emerald-950/30 p-2 sm:p-3 text-center">
                 <div className="text-xs text-muted-foreground">تم إنشاء وربط البوليصة</div>
                 <div className="text-2xl font-bold text-emerald-700" dir="ltr">{liveData.succeeded}</div>
               </div>
-              <div className="rounded-lg border bg-red-50 dark:bg-red-950/30 p-3 text-center">
+              <div className="rounded-lg border bg-red-50 dark:bg-red-950/30 p-2 sm:p-3 text-center">
                 <div className="text-xs text-muted-foreground">فشل الإرسال</div>
                 <div className="text-2xl font-bold text-red-700" dir="ltr">{liveData.failed}</div>
               </div>
-              <div className="rounded-lg border bg-muted/40 p-3 text-center">
+              <div className="rounded-lg border bg-muted/40 p-2 sm:p-3 text-center">
                 <div className="text-xs text-muted-foreground">إجمالي المؤهلين</div>
                 <div className="text-2xl font-bold text-[#662D8C]" dir="ltr">{liveData.eligible}</div>
               </div>
             </div>
-
             {liveData.error_message && (
               <div className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800 flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{liveData.error_message}</span>
               </div>
             )}
-
-            <div className="rounded-lg border overflow-hidden">
+            <div className="rounded-lg border overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -256,16 +316,8 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
                   {liveData.outcomes.map((row) => (
                     <TableRow key={row.order_id}>
                       <TableCell className="font-mono text-xs" dir="ltr">{row.order_number}</TableCell>
-                      <TableCell>
-                        {row.ok ? (
-                          <Badge className="bg-emerald-600 text-white">تم الربط</Badge>
-                        ) : (
-                          <Badge variant="destructive">فشل</Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className="font-mono font-semibold text-xs text-[#662D8C]" dir="ltr">
-                        {row.waybill || "—"}
-                      </TableCell>
+                      <TableCell>{row.ok ? <Badge className="bg-emerald-600 text-white">تم الربط</Badge> : <Badge variant="destructive">فشل</Badge>}</TableCell>
+                      <TableCell className="font-mono font-semibold text-xs text-[#662D8C]" dir="ltr">{row.waybill || "—"}</TableCell>
                       <TableCell className="text-xs">{row.sector_store_name || "—"}</TableCell>
                       <TableCell className="text-xs text-red-600">{row.error || "—"}</TableCell>
                     </TableRow>
@@ -273,24 +325,18 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
                 </TableBody>
               </Table>
             </div>
-
             <div className="flex justify-end">
-              <Button onClick={() => onOpenChange(false)} className="bg-[#662D8C] hover:bg-[#A4288A] text-white">
-                إغلاق
-              </Button>
+              <Button onClick={() => onOpenChange(false)} className="bg-[#662D8C] hover:bg-[#A4288A] text-white">إغلاق</Button>
             </div>
           </div>
         ) : (
-          <div className="space-y-4">
-            {/* Kill switch banner */}
+          <div className="space-y-3">
             {dryRunData && !dryRunData.kill_switch_enabled && (
               <div className="rounded-lg border border-amber-400 bg-amber-50 dark:bg-amber-950/30 p-3 text-sm text-amber-900 dark:text-amber-200 flex items-start gap-2">
                 <ShieldAlert className="w-5 h-5 shrink-0 text-[#F37346] mt-0.5" />
                 <div>
                   <p className="font-semibold">الإرسال المباشر متوقف حالياً بمفتاح الأمان (Kill Switch)</p>
-                  <p className="text-xs mt-0.5">
-                    يمكنك مراجعة جاهزية الطلبات ومعاينة الأخطاء الآن، لكن لن يتم إرسال أي شحنة لزودكس حتى يتم تفعيل <span dir="ltr" className="font-mono">ZODEX_BULK_SEND_ENABLED=true</span>.
-                  </p>
+                  <p className="text-xs mt-0.5">يمكنك مراجعة جاهزية الطلبات ومعاينة الأخطاء الآن، لكن لن يتم إرسال أي شحنة لزودكس حتى يتم تفعيل الإرسال.</p>
                 </div>
               </div>
             )}
@@ -302,153 +348,122 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
               </div>
             )}
 
-            {/* Candidate selection bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3">
-              <div className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={selectedIds.size > 0 && selectedIds.size === Math.min(candidates.length, 100)}
-                  onCheckedChange={(v) => toggleAll(v === true)}
-                />
-                <span>
-                  الطلبات المعلّقة بدون بوليصة: <strong dir="ltr">{candidates.length}</strong> (المحدد للفحص:{" "}
-                  <strong dir="ltr">{selectedIds.size}</strong>)
+            {/* Selection bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-2 sm:p-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button type="button" variant="outline" size="sm" onClick={() => toggleAll(true)} data-testid="zodex-select-all">تحديد الكل</Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => toggleAll(false)} data-testid="zodex-clear-selection">إلغاء التحديد</Button>
+                <span className="text-xs sm:text-sm">
+                  محدد: <strong dir="ltr">{checkedCount}</strong> من <strong dir="ltr">{rows.length}</strong> — جاهز ومحدد:{" "}
+                  <strong dir="ltr" className="text-emerald-700">{readyCheckedCount}</strong>
                 </span>
               </div>
               <Button
                 variant="outline"
                 size="sm"
                 className="gap-1.5 border-[#662D8C]/40 text-[#662D8C]"
-                disabled={checking || selectedIds.size === 0}
-                onClick={() => void runDryCheck(Array.from(selectedIds))}
+                disabled={checking || rows.length === 0}
+                onClick={() => void runDryCheck(rows.map((c) => c.id))}
               >
                 {checking ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-                فحص الجاهزية (معاينة)
+                إعادة الفحص
               </Button>
             </div>
 
-            {/* Summary cards */}
-            {dryRunData && (
-              <div className="grid grid-cols-3 gap-3">
-                <div className="rounded-lg border p-3 text-center">
-                  <div className="text-xs text-muted-foreground">تم فحصه</div>
-                  <div className="text-xl font-bold text-[#662D8C]" dir="ltr">{dryRunData.requested}</div>
-                </div>
-                <div className="rounded-lg border border-emerald-300 bg-emerald-50/60 dark:bg-emerald-950/20 p-3 text-center">
-                  <div className="text-xs text-muted-foreground">جاهز للإرسال</div>
-                  <div className="text-xl font-bold text-emerald-700" dir="ltr">{dryRunData.ready}</div>
-                </div>
-                <div className="rounded-lg border border-amber-300 bg-amber-50/60 dark:bg-amber-950/20 p-3 text-center">
-                  <div className="text-xs text-muted-foreground">يحتاج استكمال بيانات</div>
-                  <div className="text-xl font-bold text-[#F37346]" dir="ltr">{dryRunData.failed}</div>
-                </div>
-              </div>
-            )}
-
-            {/* Ready orders table */}
-            {readyResults.length > 0 && (
-              <div className="space-y-1.5">
-                <h4 className="text-sm font-semibold text-emerald-700 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4" />
-                  طلبات جاهزة للإرسال (<span dir="ltr">{readyResults.length}</span>)
-                </h4>
-                <div className="rounded-lg border overflow-x-auto max-h-56 overflow-y-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="w-8"></TableHead>
-                        <TableHead className="text-right">رقم الطلب</TableHead>
-                        <TableHead className="text-right">العميل</TableHead>
-                        <TableHead className="text-right">قطاع زودكس</TableHead>
-                        <TableHead className="text-right">التحصيل (COD)</TableHead>
-                        <TableHead className="text-right">الوزن</TableHead>
-                        <TableHead className="text-right">تنبيهات</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {readyResults.map((r) => (
-                        <TableRow key={r.order_id}>
-                          <TableCell>
-                            <Checkbox
-                              checked={selectedIds.has(r.order_id)}
-                              onCheckedChange={(v) => toggleOrder(r.order_id, v === true)}
+            {/* Unified candidate list with per-row checkbox */}
+            <div className="space-y-2 max-h-[52vh] overflow-y-auto overflow-x-hidden pe-0.5" data-testid="zodex-bulk-rows">
+              {rows.map((c) => {
+                const r = resultById.get(c.id);
+                const loc = locations.get(c.id);
+                const checked = selectedIds.has(c.id);
+                const sectorIssue = !!r && r.errors.some((e) => SECTOR_CODES.has(e.code));
+                const otherErrors = r ? r.errors.filter((e) => !SECTOR_CODES.has(e.code)) : [];
+                const showPicker = !!r && !r.errors.some((e) => e.code === "HAS_WAYBILL" || e.code === "ALREADY_SENT");
+                return (
+                  <div key={c.id} data-testid="zodex-bulk-row"
+                    className={`rounded-lg border p-2 sm:p-3 ${checked ? "border-[#662D8C]/40 bg-[#662D8C]/[0.03]" : "opacity-80"}`}>
+                    <div className="flex items-start gap-2">
+                      <Checkbox className="mt-1 shrink-0" checked={checked} onCheckedChange={(v) => toggleOrder(c.id, v === true)}
+                        aria-label={"تحديد الطلب " + c.order_number} data-testid="zodex-row-checkbox" />
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="font-mono text-xs" dir="ltr">{c.order_number}</span>
+                          <span className="truncate text-sm font-semibold">{r?.customer_name || c.customer_name || "—"}</span>
+                          {c.fulfillment_type === "pickup" && <Badge variant="outline" className="text-[10px]">استلام من العجوزة</Badge>}
+                          {!r ? (
+                            <Badge variant="secondary" className="text-[10px]">{checking ? "جاري الفحص..." : "لم يُفحص"}</Badge>
+                          ) : r.ok ? (
+                            <Badge className="bg-emerald-600 text-white text-[10px]"><CheckCircle2 className="w-3 h-3 me-1" />جاهز للإرسال</Badge>
+                          ) : (
+                            <Badge className="bg-[#F37346] text-white text-[10px]"><AlertTriangle className="w-3 h-3 me-1" />غير جاهز</Badge>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                          {r?.sector_name && <span>القطاع: <span className="text-foreground">{r.sector_name}</span></span>}
+                          {r?.cod != null && <span>التحصيل: <span dir="ltr" className="text-foreground">{r.cod.toLocaleString("en-US")} ج</span></span>}
+                          {r?.weight_kg != null && <span>الوزن: <span dir="ltr">{r.weight_kg} kg</span></span>}
+                        </div>
+                        {otherErrors.length > 0 && (
+                          <p className="text-xs text-red-700 dark:text-red-400">{otherErrors.map((e) => e.message).join(" • ")}</p>
+                        )}
+                        {sectorIssue && (
+                          <p className="text-xs text-[#F37346]">{r!.errors.filter((e) => SECTOR_CODES.has(e.code)).map((e) => e.message).join(" • ")}</p>
+                        )}
+                        {r && r.warnings.length > 0 && (
+                          <p className="text-xs text-amber-700">{r.warnings.map((w) => w.message).join(" • ")}</p>
+                        )}
+                        {showPicker && (
+                          <div className="flex items-center gap-2">
+                            <ZodexSectorSelect
+                              compact
+                              value={loc?.sector_id ?? r?.sector_id ?? null}
+                              gov={loc?.gov} city={loc?.city} address={loc?.address}
+                              disabled={savingSectorId === c.id || sending}
+                              onPick={(sid) => void saveSector(c.id, sid)}
                             />
-                          </TableCell>
-                          <TableCell className="font-mono text-xs" dir="ltr">{r.order_number}</TableCell>
-                          <TableCell className="text-xs">{r.customer_name || "—"}</TableCell>
-                          <TableCell className="text-xs">{r.sector_name || "—"}</TableCell>
-                          <TableCell className="font-semibold text-xs" dir="ltr">
-                            {r.cod != null ? `${r.cod.toLocaleString("en-US")} ج` : "—"}
-                          </TableCell>
-                          <TableCell className="text-xs" dir="ltr">
-                            {r.weight_kg != null ? `${r.weight_kg} kg` : "—"}
-                          </TableCell>
-                          <TableCell className="text-xs text-amber-700">
-                            {r.warnings.length ? r.warnings.map((w) => w.message).join(" • ") : "—"}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              </div>
-            )}
+                            {savingSectorId === c.id && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
 
-            {/* Blocked orders table */}
-            {blockedResults.length > 0 && (
-              <div className="space-y-1.5">
-                <h4 className="text-sm font-semibold text-[#F37346] flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4" />
-                  طلبات غير جاهزة (لن يتم إرسالها) (<span dir="ltr">{blockedResults.length}</span>)
-                </h4>
-                <div className="rounded-lg border overflow-x-auto max-h-56 overflow-y-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="text-right">رقم الطلب</TableHead>
-                        <TableHead className="text-right">العميل</TableHead>
-                        <TableHead className="text-right">السبب</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {blockedResults.map((r) => (
-                        <TableRow key={r.order_id}>
-                          <TableCell className="font-mono text-xs" dir="ltr">{r.order_number || r.order_id}</TableCell>
-                          <TableCell className="text-xs">{r.customer_name || "—"}</TableCell>
-                          <TableCell className="text-xs text-red-700 dark:text-red-400">
-                            {r.errors.map((e) => e.message).join(" • ")}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              </div>
-            )}
-
-            {/* Explicit confirmation checkbox + live submit */}
+            {/* Confirmation + send */}
             <div className="rounded-lg border border-[#A4288A]/30 bg-[#662D8C]/5 p-3 space-y-3">
+              {readyCheckedCount === 0 && (
+                <div className="flex items-start gap-2 rounded-md border border-[#F37346]/40 bg-[#F37346]/10 p-2 text-xs sm:text-sm text-[#8a3b1f] dark:text-orange-200" data-testid="zodex-send-helper">
+                  <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    {checkedCount === 0
+                      ? "حددي طلب واحد على الأقل، واختاري قطاع زودكس للطلبات المحددة، عشان يتفعّل زرار الإرسال."
+                      : "اختاري قطاع زودكس للطلبات المحددة أو حددي طلبات جاهزة عشان يتفعّل زرار الإرسال."}
+                  </span>
+                </div>
+              )}
               <label className="flex items-start gap-2.5 cursor-pointer text-sm">
                 <Checkbox
                   checked={confirmedIrreversible}
                   onCheckedChange={(v) => setConfirmedIrreversible(v === true)}
-                  disabled={readyResults.length === 0 || sending}
+                  disabled={readyCheckedCount === 0 || sending}
                 />
                 <span className="leading-relaxed">
-                  أؤكد مراجعة الطلبات الجاهزة (<strong dir="ltr">{readyResults.length}</strong> طلب)، وأعلم أن واجهة زودكس (<span dir="ltr" className="font-mono">addBulkShipments</span>) <strong>لا تدعم إلغاء أو تعديل الشحنة بعد إنشائها</strong>.
+                  أؤكد مراجعة الطلبات المحددة الجاهزة (<strong dir="ltr">{readyCheckedCount}</strong> طلب)، وأعلم أن زودكس <strong>لا يدعم إلغاء أو تعديل الشحنة بعد إنشائها</strong>.
                 </span>
               </label>
 
-              <div className="flex items-center justify-end gap-2">
-                <Button variant="outline" onClick={() => onOpenChange(false)} disabled={sending}>
-                  إلغاء
-                </Button>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Button variant="outline" onClick={() => onOpenChange(false)} disabled={sending}>إلغاء</Button>
                 <Button
                   onClick={() => void handleLiveSend()}
-                  disabled={!confirmedIrreversible || readyResults.length === 0 || sending || checking}
+                  disabled={!confirmedIrreversible || readyCheckedCount === 0 || sending || checking || !!savingSectorId}
                   className="gap-2 bg-[#A4288A] hover:bg-[#662D8C] text-white"
+                  data-testid="zodex-confirm-send"
                 >
                   {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                  تأكيد الإرسال لزودكس ({readyResults.length})
+                  تأكيد الإرسال لزودكس ({readyCheckedCount})
                 </Button>
               </div>
             </div>

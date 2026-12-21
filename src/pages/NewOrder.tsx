@@ -383,7 +383,7 @@ const NewOrder = () => {
   const [fulfillmentKey, setFulfillmentKey] = useState<'pickup_agouza'|'delivery_agouza'|'pickup_main'|'delivery_main'|''>('');
   // قطاع زودكس: المقترح يتملّى تلقائي، والمودريتور يأكده (التأكيد بيعلّم الذاكرة)
   const [zodexSector, setZodexSector] = useState<ZodexSectorChoice>({ id: null, confirmed: false });
-  const isZodexBound = fulfillmentKey === 'delivery_agouza' && !((shippingCompany === 'أخرى' ? shippingCustom.trim() : shippingCompany) || '');
+  const isZodexBound = (fulfillmentKey === 'delivery_agouza' || fulfillmentKey === 'pickup_agouza') && !((shippingCompany === 'أخرى' ? shippingCustom.trim() : shippingCompany) || '');
   // أخطاء التحقق لنموذج العميل الجديد (كل الحقول إجبارية عدا رقم هاتف آخر)
   const emptyCustomerErrors = { name: false, phone: false, address: false, city: false, governorate: false, source: false, fulfillment: false };
   const [customerErrors, setCustomerErrors] = useState(emptyCustomerErrors);
@@ -1498,7 +1498,7 @@ const NewOrder = () => {
       }
 
       // قطاع زودكس (غير حرج): فشله ما بيوقفش إنشاء الطلب
-      if (zodexSector.id != null && fulfillmentType === 'delivery' && !effectiveShippingCompany) {
+      if (zodexSector.id != null && (fulfillmentType === 'delivery' || fulfillmentType === 'pickup') && !effectiveShippingCompany) {
         try {
           await setOrderZodexSector(order.id, zodexSector.id, zodexSector.confirmed);
         } catch (e) {
