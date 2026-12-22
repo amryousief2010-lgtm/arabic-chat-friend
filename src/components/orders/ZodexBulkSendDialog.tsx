@@ -9,6 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { ZodexSectorSelect } from "@/components/orders/ZodexSectorSelect";
 import { setOrderZodexSector, zodexSectorErrorAr } from "@/hooks/useZodexSectors";
+import { toCairoDateString } from "@/lib/cairoDate";
 
 export interface BulkCandidateOrder {
   id: string;
@@ -19,6 +20,9 @@ export interface BulkCandidateOrder {
   customer_name?: string | null;
   total?: number | null;
   fulfillment_type?: string | null;
+  zodex_shipment_id?: string | null;
+  zodex_sent_at?: string | null;
+  created_at?: string | null;
 }
 
 interface ValidationIssue {
@@ -94,20 +98,73 @@ export function checkedReadyIds(results: { order_id: string; ok: boolean }[], se
   return results.filter((r) => r.ok && selected.has(r.order_id)).map((r) => r.order_id);
 }
 
+const hasText = (v: unknown): boolean => v != null && String(v).trim() !== "";
+
+/** Pure helper (unit-tested): order already has a Zodex waybill / shipment id / send timestamp. */
+export function isAlreadySentToZodex(
+  o: Pick<BulkCandidateOrder, "shipping_bill_no" | "zodex_shipment_id" | "zodex_sent_at">,
+): boolean {
+  return hasText(o.shipping_bill_no) || hasText(o.zodex_shipment_id) || hasText(o.zodex_sent_at);
+}
+
+/** Pure helper (unit-tested): order may appear in the bulk-send list at all. */
+export function isBulkSendCandidate(o: BulkCandidateOrder): boolean {
+  return (
+    !isAlreadySentToZodex(o) &&
+    (!o.shipping_company || String(o.shipping_company).trim() === "") &&
+    !FINAL_STATUSES.has(String(o.status || "").trim())
+  );
+}
+
+/**
+ * Pure helper (unit-tested): split eligible candidates into "today" (Cairo calendar day) and "older".
+ * Missing / unparseable created_at counts as today so such orders never silently disappear.
+ * Orders dated after today (clock skew) also count as today.
+ */
+export function splitBulkCandidatesByCairoDay<T extends { created_at?: string | null }>(
+  list: T[],
+  now: Date = new Date(),
+): { todayCandidates: T[]; olderCandidates: T[] } {
+  const today = toCairoDateString(now);
+  const todayCandidates: T[] = [];
+  const olderCandidates: T[] = [];
+  for (const c of list) {
+    let day: string | null = null;
+    if (hasText(c.created_at)) {
+      const d = new Date(c.created_at as string);
+      if (!Number.isNaN(d.getTime())) day = toCairoDateString(d);
+    }
+    if (day && day < today) olderCandidates.push(c);
+    else todayCandidates.push(c);
+  }
+  return { todayCandidates, olderCandidates };
+}
+
+/** Pure helper (unit-tested): remove ids that are hidden from the list from the selection. */
+export function dropIdsFromSelection(selected: Set<string>, idsToDrop: Iterable<string>): Set<string> {
+  const next = new Set(selected);
+  for (const id of idsToDrop) next.delete(id);
+  return next;
+}
+
 const SECTOR_CODES = new Set(["SECTOR_MISSING", "SECTOR_UNCONFIRMED", "SECTOR_UNKNOWN", "SECTOR_BASIS_CHANGED"]);
 
 export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent }: ZodexBulkSendDialogProps) {
-  const candidates = useMemo(
-    () =>
-      orders.filter(
-        (o) =>
-          !o.shipping_bill_no &&
-          (!o.shipping_company || String(o.shipping_company).trim() === "") &&
-          !FINAL_STATUSES.has(String(o.status || "").trim()),
-      ),
-    [orders],
+  const [showOlderOrders, setShowOlderOrders] = useState(false);
+
+  const candidates = useMemo(() => orders.filter(isBulkSendCandidate), [orders]);
+  const { todayCandidates, olderCandidates } = useMemo(
+    () => splitBulkCandidatesByCairoDay(candidates),
+    [candidates],
   );
-  const candidateKey = useMemo(() => candidates.slice(0, MAX_ROWS).map((c) => c.id).join(","), [candidates]);
+  // Only what the moderator can actually see: today's orders, plus older ones only after she taps «إظهار الطلبات الأقدم».
+  const olderIds = useMemo(() => new Set(olderCandidates.map((c) => c.id)), [olderCandidates]);
+  const rows = useMemo(
+    () => (showOlderOrders ? [...todayCandidates, ...olderCandidates] : todayCandidates).slice(0, MAX_ROWS),
+    [showOlderOrders, todayCandidates, olderCandidates],
+  );
+  const candidateKey = useMemo(() => todayCandidates.slice(0, MAX_ROWS).map((c) => c.id).join(","), [todayCandidates]);
+  const visibleKey = useMemo(() => rows.map((c) => c.id).join(","), [rows]);
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [checking, setChecking] = useState(false);
@@ -169,13 +226,15 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
     setLocations(m);
   }, []);
 
-  // Reset + auto-check when the dialog opens (not on every background refetch of the orders list)
+  // Reset when the dialog opens (not on every background refetch of the orders list).
+  // Nothing is pre-selected: the moderator must tick each order she wants to send herself.
   useEffect(() => {
     if (!open) { openedRef.current = false; return; }
     if (openedRef.current) return;
     openedRef.current = true;
+    setShowOlderOrders(false);
     const ids = candidateKey ? candidateKey.split(",") : [];
-    setSelectedIds(new Set(ids));
+    setSelectedIds(new Set());
     setConfirmedIrreversible(false);
     setLiveData(null);
     setErrorText(null);
@@ -196,9 +255,26 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
     });
   };
 
+  // «تحديد الكل» / «إلغاء التحديد» act only on the orders currently visible in the list.
   const toggleAll = (checked: boolean) => {
     setConfirmedIrreversible(false);
-    setSelectedIds(checked ? new Set(candidateKey ? candidateKey.split(",") : []) : new Set());
+    setSelectedIds(checked ? new Set(visibleKey ? visibleKey.split(",") : []) : new Set());
+  };
+
+  const toggleOlderOrders = () => {
+    setConfirmedIrreversible(false);
+    if (showOlderOrders) {
+      // Hiding older orders also un-ticks them, so a hidden order can never be sent.
+      setShowOlderOrders(false);
+      setSelectedIds((prev) => dropIdsFromSelection(prev, olderCandidates.map((c) => c.id)));
+      return;
+    }
+    setShowOlderOrders(true);
+    const ids = [...todayCandidates, ...olderCandidates].slice(0, MAX_ROWS).map((c) => c.id);
+    if (ids.length) {
+      void runDryCheck(ids);
+      void loadLocations(ids);
+    }
   };
 
   const results = dryRunData?.results || [];
@@ -212,7 +288,7 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
     try {
       await setOrderZodexSector(orderId, sectorId, true);
       toast.success("تم حفظ قطاع زودكس");
-      const ids = candidateKey ? candidateKey.split(",") : [];
+      const ids = visibleKey ? visibleKey.split(",") : [];
       await loadLocations(ids);
       await runDryCheck(ids);
     } catch (e) {
@@ -259,7 +335,21 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
     }
   };
 
-  const rows = candidates.slice(0, MAX_ROWS);
+  const olderToggle = olderCandidates.length > 0 ? (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-[#662D8C]/40 p-2 sm:p-3">
+      <span className="text-xs sm:text-sm text-muted-foreground">
+        {showOlderOrders
+          ? "الطلبات الأقدم ظاهرة — راجعي تاريخ كل طلب قبل تحديده."
+          : "الطلبات الأقدم مخفية افتراضياً لتجنب إعادة إرسال طلبات سبق رفعها على زودكس."}
+      </span>
+      <Button type="button" variant="outline" size="sm" onClick={toggleOlderOrders}
+        disabled={sending || checking} data-testid="zodex-toggle-older">
+        {showOlderOrders
+          ? "إخفاء الطلبات الأقدم (" + olderCandidates.length + ")"
+          : "إظهار الطلبات الأقدم (" + olderCandidates.length + ")"}
+      </Button>
+    </div>
+  ) : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -348,6 +438,18 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
               </div>
             )}
 
+            {olderToggle}
+
+            {rows.length === 0 ? (
+              <div className="rounded-lg border border-dashed p-6 text-center text-muted-foreground space-y-2" data-testid="zodex-no-today">
+                <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-600" />
+                <p className="font-medium text-foreground">لا توجد طلبات غير مرسلة لزودكس من اليوم.</p>
+                {olderCandidates.length > 0 && !showOlderOrders && (
+                  <p className="text-xs">يوجد {olderCandidates.length} طلب أقدم غير مربوط ببوليصة — اضغطي «إظهار الطلبات الأقدم» لو محتاجة تبعتي منهم.</p>
+                )}
+              </div>
+            ) : (
+            <>
             {/* Selection bar */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-2 sm:p-3">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -390,6 +492,11 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
                           <span className="font-mono text-xs" dir="ltr">{c.order_number}</span>
                           <span className="truncate text-sm font-semibold">{r?.customer_name || c.customer_name || "—"}</span>
                           {c.fulfillment_type === "pickup" && <Badge variant="outline" className="text-[10px]">استلام من العجوزة</Badge>}
+                          {showOlderOrders && olderIds.has(c.id) && (
+                            <Badge variant="outline" className="text-[10px] border-[#F37346] text-[#F37346]" data-testid="zodex-older-badge">
+                              أقدم{c.created_at ? " — " + toCairoDateString(c.created_at) : ""}
+                            </Badge>
+                          )}
                           {!r ? (
                             <Badge variant="secondary" className="text-[10px]">{checking ? "جاري الفحص..." : "لم يُفحص"}</Badge>
                           ) : r.ok ? (
@@ -430,6 +537,9 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
                 );
               })}
             </div>
+
+            </>
+            )}
 
             {/* Confirmation + send */}
             <div className="rounded-lg border border-[#A4288A]/30 bg-[#662D8C]/5 p-3 space-y-3">
