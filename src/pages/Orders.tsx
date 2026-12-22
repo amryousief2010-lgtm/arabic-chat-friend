@@ -198,6 +198,9 @@ interface Order {
   transfer_reference?: string | null;
   collection_updated_at?: string | null;
   shipping_bill_no?: string | null;
+  // حقول ربط زودكس — لاستبعاد الطلبات اللي اتبعتت قبل كده من شاشة الإرسال الجماعي
+  zodex_shipment_id?: string | null;
+  zodex_sent_at?: string | null;
   extra_charge?: number | null;
 }
 
@@ -1016,6 +1019,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         'update_status_marker','update_status_updated_at',
         'collection_method','courier_cash_due','collection_updated_at',
         'vodafone_cash_amount','instapay_amount','free_amount','shipping_bill_no','extra_charge',
+        'zodex_shipment_id','zodex_sent_at',
       ].join(',');
       // الخرائط المساعدة تُبنى بشكل تراكمي حتى يظهر الجدول بسرعة
       const profilesMap: Record<string, string> = {};
@@ -1090,6 +1094,8 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
           transfer_reference: (order as any).transfer_reference ?? null,
           collection_updated_at: (order as any).collection_updated_at ?? null,
           shipping_bill_no: (order as any).shipping_bill_no ?? null,
+          zodex_shipment_id: (order as any).zodex_shipment_id ?? null,
+          zodex_sent_at: (order as any).zodex_sent_at ?? null,
         }));
 
       const loadLookups = async (orders: any[], items: any[]) => {
@@ -1489,6 +1495,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         'update_status_marker','update_status_updated_at',
         'collection_method','courier_cash_due','collection_updated_at',
         'vodafone_cash_amount','instapay_amount','free_amount','shipping_bill_no','extra_charge',
+        'zodex_shipment_id','zodex_sent_at',
       ].join(',');
       const selectWithRel = `${ORDER_COLS}, customers (name, phone, phone2, governorate), order_offer_instances (offer_name, quantity)`;
       let ords: any[] = [];
@@ -1610,6 +1617,8 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         free_amount: o.free_amount,
         collection_updated_at: o.collection_updated_at,
         shipping_bill_no: o.shipping_bill_no,
+        zodex_shipment_id: o.zodex_shipment_id ?? null,
+        zodex_sent_at: o.zodex_sent_at ?? null,
       }));
       if (!isLatestOrderSearch(epoch, requestSeq.current)) return;
       setOrders((prev) => [...prev, ...appended]);
