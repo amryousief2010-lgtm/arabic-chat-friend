@@ -176,7 +176,7 @@ const MandatoryMessagesGate = () => {
     <Dialog open modal>
       <DialogContent
         dir="rtl"
-        className="max-w-lg max-h-[90vh] overflow-y-auto [&>button]:hidden"
+        className="max-w-lg max-h-[90vh] overflow-y-auto [&_.dialog-close-anchor]:hidden"
         onPointerDownOutside={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => e.preventDefault()}
         onInteractOutside={(e) => e.preventDefault()}
