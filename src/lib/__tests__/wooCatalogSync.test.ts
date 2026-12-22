@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_BOX_SHIPPING_CLASS_SLUG, boxContentsText, desiredFields, diffFields, fetchStoreProducts, handleCatalogSync, isCompanyBarcode,
-  normalizeStoreProduct, storePrice, stripHalal, validImageUrl, type CatalogDeps, type LogEntry,
+  normalizeStoreProduct, storePrice, stripHalal, validImageUrl, cacheBustUrl, priceWriteMismatch, type CatalogDeps, type LogEntry,
 } from "../../../supabase/functions/woo-catalog-sync/handler";
 
 const PID = "10000000-0000-0000-0000-000000000001";
@@ -25,8 +25,10 @@ function makeDeps(over: Partial<CatalogDeps> = {}) {
     }
     restCalls.push({ method, url: u, body: init?.body ? JSON.parse(String(init.body)) : null });
     if (method === "GET") return new Response(JSON.stringify({ id: 937, name: "استيك نعام حلال", regular_price: "850", sale_price: "", sku: "", short_description: "", status: "publish", catalog_visibility: "visible", images: [] }));
-    if (method === "POST") return new Response(JSON.stringify({ id: 5555 }), { status: 201 });
-    return new Response(JSON.stringify({ id: 937 }));
+    // WooCommerce echoes the saved product (including prices) in the write response.
+    const sent = init?.body ? JSON.parse(String(init.body)) : {};
+    if (method === "POST") return new Response(JSON.stringify({ ...sent, id: 5555 }), { status: 201 });
+    return new Response(JSON.stringify({ ...sent, id: 937 }));
   }) as unknown as typeof fetch;
   const deps: CatalogDeps = {
     env: { WOO_CONSUMER_KEY: "ck_test", WOO_CONSUMER_SECRET: "cs_test" },
@@ -510,5 +512,87 @@ describe("keep_sale: burger update and site price", () => {
     const res = await handleCatalogSync(post({ action: "site_preview", woo_product_id: 937, edit: { kind: "price", regular_price: 390 }, keep_sale: true }), deps);
     expect(res.status).toBe(422);
     expect(await res.json()).toEqual({ error: "sale_not_below_price" });
+  });
+});
+
+
+describe("cache-busting reads and post-write price verification", () => {
+  it("cacheBustUrl appends a unique _cb param with ? or &", () => {
+    expect(cacheBustUrl("https://capitalostrich.com/wp-json/wc/v3/products/1014", 123)).toBe("https://capitalostrich.com/wp-json/wc/v3/products/1014?_cb=123");
+    expect(cacheBustUrl("https://capitalostrich.com/wp-json/wc/store/v1/products?per_page=100&page=2", 456)).toBe("https://capitalostrich.com/wp-json/wc/store/v1/products?per_page=100&page=2&_cb=456");
+  });
+
+  it("refresh reads the Store API with a cache-busting _cb param", async () => {
+    const urls: string[] = [];
+    const { deps } = makeDeps();
+    const inner = deps.fetchImpl;
+    deps.fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => { urls.push(String(url)); return inner(url, init); }) as unknown as typeof fetch;
+    const res = await handleCatalogSync(post({ action: "refresh" }), deps);
+    expect(res.status).toBe(200);
+    const store = urls.filter((u) => u.includes("/wc/store/v1/products"));
+    expect(store.length).toBeGreaterThan(0);
+    for (const u of store) expect(u).toMatch(/[?&]_cb=\d+$/);
+  });
+
+  it("preview reads wc/v3 with a cache-busting _cb param", async () => {
+    const { deps, restCalls } = makeDeps();
+    await handleCatalogSync(post({ action: "preview", mode: "update", target: { kind: "product", id: PID }, woo_product_id: 937 }), deps);
+    const gets = restCalls.filter((c) => c.method === "GET" && c.url.includes("/wc/v3/products/937"));
+    expect(gets.length).toBeGreaterThan(0);
+    for (const c of gets) expect(c.url).toMatch(/\/wc\/v3\/products\/937\?_cb=\d+$/);
+  });
+
+  it("priceWriteMismatch: pass, formatting-insensitive pass, mismatch, empty response, non-price writes", () => {
+    expect(priceWriteMismatch({ regular_price: "250" }, { id: 1014, regular_price: "250", sale_price: "", price: "250" })).toBeNull();
+    expect(priceWriteMismatch({ regular_price: "250" }, { id: 1014, regular_price: "250.00" })).toBeNull();
+    expect(priceWriteMismatch({ regular_price: "250", sale_price: "" }, { id: 1014, regular_price: "300", sale_price: "", price: "300" })).toMatch(/regular_price sent=250 got=300/);
+    expect(priceWriteMismatch({ sale_price: "300" }, { id: 937, regular_price: "390", sale_price: "320" })).toMatch(/sale_price sent=300 got=320/);
+    expect(priceWriteMismatch({ regular_price: "250" }, null)).toBe("woo_price_not_verified:empty_response");
+    expect(priceWriteMismatch({ catalog_visibility: "hidden" }, { id: 937 })).toBeNull();
+  });
+
+  const siteApplyPrice = async (returned: Record<string, unknown>) => {
+    const base = makeDeps({ mappingForWoo: async () => ({ woo_product_id: 937, woo_variation_id: 0, kind: "product", product_id: PID, offer_box_id: null }) });
+    const inner = base.deps.fetchImpl;
+    base.deps.fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "PUT") {
+        base.restCalls.push({ method: "PUT", url: String(url), body: JSON.parse(String(init!.body)) });
+        return new Response(JSON.stringify(returned));
+      }
+      return inner(url, init);
+    }) as unknown as typeof fetch;
+    const edit = { kind: "price", regular_price: 250 };
+    const pv = await (await handleCatalogSync(post({ action: "site_preview", woo_product_id: 937, edit }), base.deps)).json();
+    const res = await handleCatalogSync(post({ action: "site_apply", woo_product_id: 937, edit, token: pv.token }), base.deps);
+    return { res, logs: base.logs };
+  };
+
+  it("site price: matching returned regular_price is logged applied", async () => {
+    const { res, logs } = await siteApplyPrice({ id: 937, regular_price: "250", sale_price: "", price: "250" });
+    expect(res.status).toBe(200);
+    expect(logs.map((l) => l.status)).toEqual(["applied"]);
+  });
+
+  it("site price: stale/different returned price is logged failed (not applied) and returns 502", async () => {
+    const { res, logs } = await siteApplyPrice({ id: 937, regular_price: "300", sale_price: "", price: "300" });
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({ error: expect.stringContaining("woo_price_not_applied") });
+    expect(logs.some((l) => l.status === "applied")).toBe(false);
+    expect(logs[0]).toMatchObject({ action: "site_price", status: "failed", error: expect.stringContaining("regular_price sent=250 got=300") });
+  });
+
+  it("push update: mismatched returned price is logged failed", async () => {
+    const base = makeDeps();
+    const inner = base.deps.fetchImpl;
+    base.deps.fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "PUT") return new Response(JSON.stringify({ id: 937, regular_price: "850", sku: "6224003208018" }));
+      return inner(url, init);
+    }) as unknown as typeof fetch;
+    const body = { mode: "update", target: { kind: "product", id: PID }, woo_product_id: 937 };
+    const pv = await (await handleCatalogSync(post({ action: "preview", ...body }), base.deps)).json();
+    const res = await handleCatalogSync(post({ action: "apply", ...body, token: pv.token }), base.deps);
+    expect(res.status).toBe(502);
+    expect(base.logs.some((l) => l.status === "applied")).toBe(false);
+    expect(base.logs[0]).toMatchObject({ action: "push_update", status: "failed", error: expect.stringContaining("woo_price_not_applied") });
   });
 });
