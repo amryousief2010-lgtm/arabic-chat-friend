@@ -57,6 +57,11 @@ export interface ComputeOptions {
    * replaces any legacy line. Item edits must leave this false.
    */
   shippingEdited?: boolean;
+  /**
+   * Stored orders.extra_charge (سعر إضافي). Added to the total as-is,
+   * exactly like the DB trigger recompute_order_totals does.
+   */
+  extraCharge?: number;
 }
 
 export function resolveOrderShipping(
@@ -97,7 +102,9 @@ export function computeOrderTotals(
   const shipping = headerProvided || opts.shippingEdited
     ? resolveOrderShipping(Number(opts.extraDeliveryFee || 0), includedShippingCost, !!opts.shippingEdited)
     : includedShippingCost;
-  const total = subtotal + shipping - discount;
+  const extraRaw = Number(opts.extraCharge || 0);
+  const extraCharge = Number.isFinite(extraRaw) ? extraRaw : 0;
+  const total = subtotal + shipping - discount + extraCharge;
 
   return { subtotal, includedShippingCost, shipping, hasOfferItems, total };
 }

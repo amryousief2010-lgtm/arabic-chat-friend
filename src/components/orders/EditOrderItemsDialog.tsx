@@ -68,16 +68,20 @@ interface Props {
   }>;
   initialDiscount?: number;
   initialDeliveryFee?: number;
+  /** Stored orders.extra_charge (سعر إضافي). Kept in the total on save. */
+  initialExtraCharge?: number;
   onSaved: () => void;
 }
 
-const EditOrderItemsDialog = ({ open, onOpenChange, orderId, initialItems, initialDiscount = 0, initialDeliveryFee = 0, onSaved }: Props) => {
+const EditOrderItemsDialog = ({ open, onOpenChange, orderId, initialItems, initialDiscount = 0, initialDeliveryFee = 0, initialExtraCharge = 0, onSaved }: Props) => {
   const [products, setProducts] = useState<Product[]>([]);
   const [items, setItems] = useState<EditableItem[]>([]);
   const [discount, setDiscount] = useState<number>(0);
   const [originalDiscount, setOriginalDiscount] = useState<number>(0);
   const [deliveryFee, setDeliveryFee] = useState<number>(0);
   const [deliveryFeeTouched, setDeliveryFeeTouched] = useState(false);
+  // سعر إضافي is read-only here; it must stay inside the saved total.
+  const [extraCharge, setExtraCharge] = useState<number>(0);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   // product_id -> available stock (main + Agouza) from inv_get_sales_availability.
@@ -119,6 +123,20 @@ const EditOrderItemsDialog = ({ open, onOpenChange, orderId, initialItems, initi
     // line so the field matches what the customer is already charged.
     setDeliveryFee(safeHeader !== 0 ? safeHeader : lineShipping);
     setDeliveryFeeTouched(false);
+    const propExtra = Number(initialExtraCharge);
+    setExtraCharge(Number.isFinite(propExtra) ? propExtra : 0);
+    // Always read the stored extra charge, so a caller that did not load
+    // orders.extra_charge cannot make the save drop it from the total.
+    void supabase
+      .from("orders")
+      .select("extra_charge")
+      .eq("id", orderId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (error || !data || (data as any).extra_charge === undefined) return;
+        const stored = Number((data as any).extra_charge || 0);
+        if (Number.isFinite(stored)) setExtraCharge(stored);
+      });
     fetchProducts();
     fetchAvailability();
     fetchOfferGroupPrices(initialItems);
@@ -384,10 +402,27 @@ const EditOrderItemsDialog = ({ open, onOpenChange, orderId, initialItems, initi
             )
         : items;
 
+      // Re-read the stored extra charge right before saving so the total
+      // written below always includes it, even if the dialog state is stale.
+      let extraChargeToSave = extraCharge;
+      {
+        const { data: extraRow, error: extraErr } = await supabase
+          .from("orders")
+          .select("extra_charge")
+          .eq("id", orderId)
+          .maybeSingle();
+        if (extraErr) throw extraErr;
+        if (extraRow && (extraRow as any).extra_charge !== undefined) {
+          const stored = Number((extraRow as any).extra_charge || 0);
+          if (Number.isFinite(stored)) extraChargeToSave = stored;
+        }
+      }
+
       const finalTotals = computeOrderTotals(itemsForWrite, {
         discount,
         extraDeliveryFee: deliveryFeeToSave,
         shippingEdited: true,
+        extraCharge: extraChargeToSave,
       });
       const payload = itemsForWrite.map((it) => ({
         id: it.id ?? null,
@@ -443,6 +478,7 @@ const EditOrderItemsDialog = ({ open, onOpenChange, orderId, initialItems, initi
     discount,
     extraDeliveryFee: deliveryFee,
     shippingEdited: deliveryFeeTouched || Number(deliveryFee) !== 0,
+    extraCharge,
   });
   const newSubtotal = previewTotals.subtotal;
   const hasOfferItems = previewTotals.hasOfferItems;
@@ -687,6 +723,13 @@ const EditOrderItemsDialog = ({ open, onOpenChange, orderId, initialItems, initi
                 placeholder="0"
               />
             </div>
+
+            {Number(extraCharge) > 0 && (
+              <div className="flex justify-between text-sm text-amber-700 dark:text-amber-400" data-testid="edit-items-extra-charge">
+                <span>سعر إضافي</span>
+                <span>+ {Number(extraCharge).toLocaleString()} ج.م</span>
+              </div>
+            )}
 
             {Number(discount) > 0 && (
               <div className="flex justify-between text-sm text-green-600">

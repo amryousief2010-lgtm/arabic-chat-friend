@@ -198,6 +198,7 @@ interface Order {
   transfer_reference?: string | null;
   collection_updated_at?: string | null;
   shipping_bill_no?: string | null;
+  extra_charge?: number | null;
 }
 
 // آخر زر تحديث تم استخدامه على الأوردر (عرض فقط، لا يمس منطق المخزون/المالية).
@@ -914,7 +915,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
       const [ordRes, itemsRes] = await Promise.all([
         supabase
           .from('orders')
-          .select('subtotal, discount, delivery_fee, total, order_offer_instances (offer_name, quantity)')
+          .select('subtotal, discount, delivery_fee, extra_charge, total, order_offer_instances (offer_name, quantity)')
           .eq('id', orderId)
           .maybeSingle(),
         supabase
@@ -931,6 +932,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         subtotal: Number(o.subtotal),
         discount: Number(o.discount),
         delivery_fee: Number(o.delivery_fee),
+        extra_charge: Number(o.extra_charge) || 0,
         total: Number(o.total),
         offer_instances: ((o.order_offer_instances || []) as any[]).map((entry: any) => ({
           offer_name: entry.offer_name,
@@ -1013,7 +1015,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         'shipping_company','source','fulfillment_type','source_warehouse_id','route_id',
         'update_status_marker','update_status_updated_at',
         'collection_method','courier_cash_due','collection_updated_at',
-        'vodafone_cash_amount','instapay_amount','free_amount','shipping_bill_no',
+        'vodafone_cash_amount','instapay_amount','free_amount','shipping_bill_no','extra_charge',
       ].join(',');
       // الخرائط المساعدة تُبنى بشكل تراكمي حتى يظهر الجدول بسرعة
       const profilesMap: Record<string, string> = {};
@@ -1037,6 +1039,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
           subtotal: Number(order.subtotal),
           discount: Number(order.discount),
           delivery_fee: Number(order.delivery_fee),
+          extra_charge: Number(order.extra_charge) || 0,
           total: Number(order.total),
           notes: order.notes,
           delivery_address: order.delivery_address,
@@ -1485,7 +1488,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         'shipping_company','source','fulfillment_type','source_warehouse_id','route_id',
         'update_status_marker','update_status_updated_at',
         'collection_method','courier_cash_due','collection_updated_at',
-        'vodafone_cash_amount','instapay_amount','free_amount','shipping_bill_no',
+        'vodafone_cash_amount','instapay_amount','free_amount','shipping_bill_no','extra_charge',
       ].join(',');
       const selectWithRel = `${ORDER_COLS}, customers (name, phone, phone2, governorate), order_offer_instances (offer_name, quantity)`;
       let ords: any[] = [];
@@ -1568,6 +1571,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         subtotal: Number(o.subtotal) || 0,
         discount: Number(o.discount) || 0,
         delivery_fee: Number(o.delivery_fee) || 0,
+        extra_charge: Number(o.extra_charge) || 0,
         total: Number(o.total) || 0,
         notes: o.notes,
         delivery_address: o.delivery_address,
@@ -4614,6 +4618,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
           }))}
           initialDiscount={editingOrder.discount}
           initialDeliveryFee={editingOrder.delivery_fee}
+          initialExtraCharge={Number(editingOrder.extra_charge || 0)}
           onSaved={() => {
             const savedId = editingOrder.id;
             setEditingOrder(null);
