@@ -432,7 +432,7 @@ const ChickOrders = () => {
 
       {/* Form Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col p-0 gap-0">
+        <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col overflow-hidden p-0 gap-0">
           <DialogHeader className="p-6 pb-2 shrink-0">
             <DialogTitle>{editing ? "تعديل طلب كتاكيت" : "طلب كتاكيت جديد"}</DialogTitle>
             <DialogDescription>أدخلي بيانات العميل وتفاصيل الطلب</DialogDescription>

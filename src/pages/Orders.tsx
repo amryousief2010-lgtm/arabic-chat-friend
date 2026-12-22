@@ -4168,7 +4168,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         open={!!selectedOrder}
         onOpenChange={() => setSelectedOrder(null)}
       >
-        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-0 gap-0">
+        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col overflow-hidden p-0 gap-0">
           <DialogHeader className="px-6 pt-6 pb-3 border-b shrink-0">
             <DialogTitle>تفاصيل الطلب {selectedOrder?.order_number}</DialogTitle>
             {selectedOrder?.shipping_bill_no ? (
