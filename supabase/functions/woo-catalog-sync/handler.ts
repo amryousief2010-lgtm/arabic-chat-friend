@@ -313,12 +313,57 @@ function restAuth(env: CatalogEnv): string {
   return "Basic " + btoa(`${env.WOO_CONSUMER_KEY!.trim()}:${env.WOO_CONSUMER_SECRET!.trim()}`);
 }
 
+/**
+ * Adds a unique _cb query param so LiteSpeed / CDN / proxy caches on the site never serve a
+ * stale copy of a Store API or wc/v3 GET (capitalostrich.com cached /wp-json/ for days).
+ */
+export function cacheBustUrl(url: string, now: number = Date.now()): string {
+  return url + (url.includes("?") ? "&" : "?") + "_cb=" + now;
+}
+
+const NO_CACHE_HEADERS = { "Cache-Control": "no-cache", Pragma: "no-cache" };
+
+const normPrice = (v: unknown): string => {
+  const s = String(v ?? "").trim();
+  if (s === "") return "";
+  const n = Number(s);
+  return Number.isFinite(n) ? String(Math.round(n * 100) / 100) : s;
+};
+
+/**
+ * Checks the product WooCommerce returned after a write against the price fields we sent.
+ * Returns null when it matches (or no price field was written), otherwise a short reason.
+ */
+// deno-lint-ignore no-explicit-any
+export function priceWriteMismatch(sent: unknown, returned: any): string | null {
+  if (!sent || typeof sent !== "object" || Array.isArray(sent)) return null;
+  const b = sent as Record<string, unknown>;
+  const writesPrice = ["regular_price", "sale_price"].some((k) => k in b && b[k] !== undefined && b[k] !== null);
+  if (!writesPrice) return null;
+  if (!returned || typeof returned !== "object") return "woo_price_not_verified:empty_response";
+  const reasons: string[] = [];
+  for (const field of ["regular_price", "sale_price"] as const) {
+    if (!(field in b) || b[field] === undefined || b[field] === null) continue;
+    const want = normPrice(b[field]);
+    const got = normPrice(returned[field]);
+    if (want !== got) reasons.push(field + " sent=" + (want || "(empty)") + " got=" + (got || "(empty)"));
+  }
+  // When the write leaves no sale, the selling price must equal the regular price we sent.
+  const saleAfter = "sale_price" in b ? normPrice(b.sale_price) : normPrice(returned.sale_price);
+  if ("regular_price" in b && normPrice(b.regular_price) && !saleAfter && returned.price !== undefined && returned.price !== null && returned.price !== "") {
+    const want = normPrice(b.regular_price);
+    const got = normPrice(returned.price);
+    if (want !== got) reasons.push("price sent=" + want + " got=" + got);
+  }
+  return reasons.length ? "woo_price_not_applied:" + reasons.join("; ") : null;
+}
+
 export async function fetchStoreProducts(env: CatalogEnv, fetchImpl: typeof fetch): Promise<{ items: SiteProductRow[]; complete: boolean }> {
   const items: SiteProductRow[] = [];
   let totalPages = 1;
   for (let page = 1; page <= Math.min(totalPages, STORE_MAX_PAGES); page++) {
-    const res = await fetchImpl(`${siteUrl(env)}/wp-json/wc/store/v1/products?per_page=${STORE_PAGE_SIZE}&page=${page}`, {
-      headers: { Accept: "application/json" },
+    const res = await fetchImpl(cacheBustUrl(`${siteUrl(env)}/wp-json/wc/store/v1/products?per_page=${STORE_PAGE_SIZE}&page=${page}`), {
+      headers: { Accept: "application/json", ...NO_CACHE_HEADERS },
     });
     if (!res.ok) throw new SyncError(502, `store_api_${res.status}`);
     totalPages = Number(res.headers.get("x-wp-totalpages") ?? "1") || 1;
@@ -348,7 +393,7 @@ const pickFields = (p: any): WooFields => ({
 });
 
 async function restGetRaw(env: CatalogEnv, f: typeof fetch, wooId: number): Promise<Record<string, unknown>> {
-  const res = await f(`${siteUrl(env)}/wp-json/wc/v3/products/${wooId}`, { headers: { Authorization: restAuth(env) } });
+  const res = await f(cacheBustUrl(`${siteUrl(env)}/wp-json/wc/v3/products/${wooId}`), { headers: { Authorization: restAuth(env), ...NO_CACHE_HEADERS } });
   if (res.status === 404) throw new SyncError(404, "woo_product_not_found");
   if (!res.ok) throw new SyncError(502, `woo_rest_${res.status}`);
   const body = await res.json();
@@ -377,6 +422,10 @@ async function writeWithBackup(
   const res = await restWrite(deps.env, deps.fetchImpl, method, path, body);
   // deno-lint-ignore no-explicit-any
   const wooId = Number((res as any)?.id ?? entry.woo_product_id ?? 0);
+  // Never report applied when the site did not actually take the price we sent.
+  const mismatch = priceWriteMismatch(body, res);
+  // The caller logs this as `failed` with the detailed reason (sent vs got).
+  if (mismatch) throw new SyncError(502, mismatch);
   const logId = (await deps.log({ ...entry, woo_product_id: wooId || entry.woo_product_id, status: "applied", error: null })) ?? null;
   if (snapshot && deps.saveBackup) {
     await deps.saveBackup(typeof logId === "string" ? logId : null, wooId || entry.woo_product_id!, snapshot, sha, entry.actor);
@@ -568,7 +617,7 @@ export async function buildSiteEditPreview(deps: CatalogDeps, wooId: number, edi
   if (edit.kind === "sku" && after.sku) {
     const owners = new Set<number>();
     if (keysConfigured(deps.env)) {
-      const res = await deps.fetchImpl(`${siteUrl(deps.env)}/wp-json/wc/v3/products?sku=${encodeURIComponent(after.sku)}&status=any`, { headers: { Authorization: restAuth(deps.env) } });
+      const res = await deps.fetchImpl(cacheBustUrl(`${siteUrl(deps.env)}/wp-json/wc/v3/products?sku=${encodeURIComponent(after.sku)}&status=any`), { headers: { Authorization: restAuth(deps.env), ...NO_CACHE_HEADERS } });
       if (!res.ok) throw new SyncError(502, `woo_rest_${res.status}`);
       const list = await res.json().catch(() => []);
       // deno-lint-ignore no-explicit-any
