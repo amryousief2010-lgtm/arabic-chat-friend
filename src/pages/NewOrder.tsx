@@ -1,6 +1,6 @@
 import GovernorateSelect from "@/components/shared/GovernorateSelect";
 import { fixedWeightOf, fixedWeightLabel, fixedWeightError, fixedPieces, isFixedWeightQtyValid, snapFixedWeightQty, firstFixedWeightViolation } from "@/lib/fixedWeight";
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { findModeratorBySlug, findModeratorByName } from '@/constants/moderators';
 import DashboardLayout from '@/components/layout/DashboardLayout';
@@ -42,7 +42,7 @@ import {
 } from '@/components/ui/table';
 import { supabase } from '@/integrations/supabase/client';
 import { mergeOrderItemRows } from '@/lib/mergeOrderItemRows';
-import { buildOfferInstanceRows, persistedOfferDeliveryFee } from '@/lib/offerBoxOrder';
+import { buildOfferInstanceRows, persistedNewOrderDeliveryFee } from '@/lib/offerBoxOrder';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import { 
@@ -366,7 +366,9 @@ const NewOrder = () => {
   const [showIndividualProducts, setShowIndividualProducts] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'online'>('cash');
-  const [deliveryFee, setDeliveryFee] = useState(110);
+  // Regular orders start with no shipping (0) until the employee types it.
+  // Offer orders get the boxes' bundled shipping from the effect below.
+  const [deliveryFee, setDeliveryFee] = useState(0);
   const [deliveryFeeTouched, setDeliveryFeeTouched] = useState(false);
   const [discount, setDiscount] = useState(0);
   const [extraCharge, setExtraCharge] = useState(0);
@@ -1107,12 +1109,25 @@ const NewOrder = () => {
     }
   }, [hasOfferInCart, offerShippingTotal, deliveryFeeTouched, deliveryFee]);
 
+  // When the last box/offer leaves the cart, drop the offer's bundled shipping
+  // so it is not silently charged as regular-order shipping.
+  const hadOfferInCartRef = useRef(false);
+  useEffect(() => {
+    if (hadOfferInCartRef.current && !hasOfferInCart) {
+      setDeliveryFee(0);
+      setDeliveryFeeTouched(false);
+    }
+    hadOfferInCartRef.current = hasOfferInCart;
+  }, [hasOfferInCart]);
+
   // For offer orders, the offer's bundled shipping stays inside the total.
   // A zero fee is never kept when the boxes still include shipping (including pickup).
-  // For regular orders, shipping is tracked separately and not added to the total.
-  const offerDeliveryFee = hasOfferInCart
-    ? persistedOfferDeliveryFee(Number(deliveryFee || 0), offerShippingTotal)
-    : 0;
+  // For regular orders, the shipping typed in «الشحن» is stored and added to the total.
+  const offerDeliveryFee = persistedNewOrderDeliveryFee(
+    hasOfferInCart,
+    Number(deliveryFee || 0),
+    offerShippingTotal,
+  );
   const total = subtotal - discount + Number(extraCharge || 0) + offerDeliveryFee;
 
   const handleAddCustomer = async () => {
@@ -2567,7 +2582,27 @@ const NewOrder = () => {
                     </div>
 
                     {/* Fees */}
-                    <div className={`grid gap-3 ${hasOfferInCart ? "grid-cols-2" : "grid-cols-1"}`}>
+                    <div className="grid gap-3 grid-cols-2">
+                      {!hasOfferInCart && (
+                        <div className="space-y-2">
+                          <Label>الشحن</Label>
+                          <Input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            placeholder="0"
+                            value={Number(deliveryFee) === 0 ? "" : deliveryFee}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              setDeliveryFeeTouched(true);
+                              setDeliveryFee(raw === "" ? 0 : Math.max(0, Number(raw) || 0));
+                            }}
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            يُضاف على إجمالي الطلب. اتركه فارغًا (0) إذا كان الشحن مجانيًا أو الطلب استلام.
+                          </p>
+                        </div>
+                      )}
                       {hasOfferInCart && (
                         <div className="space-y-2">
                           <Label>الشحن المضمّن في سعر البوكس</Label>
@@ -2703,9 +2738,9 @@ const NewOrder = () => {
                         <span className="text-muted-foreground">المجموع الفرعي</span>
                         <span>{subtotal.toLocaleString()} ج.م</span>
                       </div>
-                      {hasOfferInCart && (
+                      {(hasOfferInCart || offerDeliveryFee > 0) && (
                         <div className="flex justify-between text-sm">
-                          <span className="text-muted-foreground">الشحن المضمّن</span>
+                          <span className="text-muted-foreground">{hasOfferInCart ? "الشحن المضمّن" : "الشحن"}</span>
                           <span>{deliveryFee.toLocaleString()} ج.م</span>
                         </div>
                       )}
@@ -2771,7 +2806,7 @@ const NewOrder = () => {
                 <span className="text-xs text-muted-foreground">المنتجات</span>
                 <span className="font-medium">{subtotal.toLocaleString()} ج.م</span>
               </div>
-              {hasOfferInCart && (
+              {(hasOfferInCart || offerDeliveryFee > 0) && (
                 <div className="flex flex-col">
                   <span className="text-xs text-muted-foreground">الشحن</span>
                   <span className="font-medium">{deliveryFee.toLocaleString()}</span>

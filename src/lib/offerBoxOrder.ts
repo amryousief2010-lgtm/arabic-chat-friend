@@ -189,6 +189,22 @@ export function persistedOfferDeliveryFee(typedFee: number, includedShipping: nu
   return typed;
 }
 
+/**
+ * Shipping stored on a new order (orders.delivery_fee) and added to its total.
+ * Offer/box orders keep the bundled-shipping rules unchanged.
+ * Regular (non-offer) orders store the fee the employee typed (default 0),
+ * never a negative value.
+ */
+export function persistedNewOrderDeliveryFee(
+  hasOfferInCart: boolean,
+  typedFee: number,
+  includedShipping: number,
+): number {
+  if (hasOfferInCart) return persistedOfferDeliveryFee(Number(typedFee || 0), includedShipping);
+  const typed = finite(Number(typedFee || 0));
+  return typed > 0 ? typed : 0;
+}
+
 export function formatOfferTotalsLine(subtotal: number, deliveryFee: number): string {
   const products = Number(subtotal || 0).toLocaleString("en-US");
   const shipping = Number(deliveryFee || 0).toLocaleString("en-US");

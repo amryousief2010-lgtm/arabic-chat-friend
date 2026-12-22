@@ -99,6 +99,7 @@ interface Order {
   subtotal: number;
   discount: number;
   delivery_fee: number;
+  extra_charge?: number | null;
   total: number;
   notes: string | null;
   delivery_address: string | null;
@@ -319,6 +320,7 @@ const OrderDetails = () => {
         subtotal: Number(orderData.subtotal),
         discount: Number(orderData.discount),
         delivery_fee: Number(orderData.delivery_fee),
+        extra_charge: Number((orderData as any).extra_charge) || 0,
         total: Number(orderData.total),
         notes: orderData.notes,
         delivery_address: orderData.delivery_address,
@@ -988,6 +990,7 @@ const OrderDetails = () => {
           }))}
           initialDiscount={order.discount}
           initialDeliveryFee={order.delivery_fee}
+          initialExtraCharge={Number(order.extra_charge || 0)}
           onSaved={() => id && fetchOrder(id)}
         />
       )}
