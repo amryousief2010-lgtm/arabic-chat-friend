@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 
 function renderDialog(className?: string) {
   render(
@@ -10,6 +12,9 @@ function renderDialog(className?: string) {
           <DialogTitle>إضافة منتج جديد</DialogTitle>
         </DialogHeader>
         <button type="button">حفظ</button>
+        <DialogFooter>
+          <button type="button">إلغاء</button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>,
   );
@@ -23,6 +28,7 @@ describe("DialogContent default scrolling", () => {
     const el = renderDialog();
     expect(classes(el)).toContain("max-h-[90dvh]");
     expect(classes(el)).toContain("overflow-y-auto");
+    expect(classes(el)).toContain("overscroll-contain");
   });
 
   it("keeps a small side margin on narrow screens", () => {
@@ -57,15 +63,41 @@ describe("DialogContent default scrolling", () => {
     expect(c).toContain("overflow-auto");
     expect(c).not.toContain("overflow-y-auto");
   });
+});
 
-  it("renders the close (X) button, pinned through a zero-height anchor placed before the content", () => {
+describe("DialogContent close button layout (regression: PR #198 two-column grid bug)", () => {
+  it("does not render a .dialog-close-anchor and does not pin any child to row-start-1", () => {
+    const el = renderDialog();
+    expect(el.querySelector(".dialog-close-anchor")).toBeNull();
+    expect(document.querySelector(".dialog-close-anchor")).toBeNull();
+    expect(el.innerHTML).not.toContain("dialog-close-anchor");
+    expect(el.className).not.toContain("row-start-1");
+    for (const child of Array.from(el.children)) {
+      expect(child.className).not.toContain("row-start");
+      expect(child.className).not.toContain("col-span-full");
+    }
+  });
+
+  it("renders the close (X) as a direct absolutely positioned button, after the children and out of grid flow", () => {
     const el = renderDialog();
     const close = screen.getByRole("button", { name: "Close" });
-    const anchor = close.parentElement as HTMLElement;
-    expect(anchor.classList.contains("dialog-close-anchor")).toBe(true);
-    expect(el.firstElementChild).toBe(anchor);
-    expect(classes(el)).toContain("[&>.dialog-close-anchor]:row-start-1");
-    expect(classes(el)).toContain("[&>.dialog-close-anchor+*]:row-start-1");
+    expect(close.parentElement).toBe(el);
+    expect(el.lastElementChild).toBe(close);
+    expect(close.tagName).toBe("BUTTON");
+    expect(classes(close)).toContain("absolute");
+    expect(classes(close)).toContain("right-4");
+    expect(classes(close)).toContain("top-4");
+    // Every direct child other than the close button is user content (header, body, footer).
+    const content = Array.from(el.children).filter((c) => c !== close);
+    expect(content).toHaveLength(3);
+    expect(el.firstElementChild).not.toBe(close);
   });
 });
 
+describe("MandatoryMessagesGate", () => {
+  it("hides the direct close button with [&>button]:hidden", () => {
+    const src = readFileSync(resolve(__dirname, "../internal-messages/MandatoryMessagesGate.tsx"), "utf8");
+    expect(src).toContain("[&>button]:hidden");
+    expect(src).not.toContain("dialog-close-anchor");
+  });
+});

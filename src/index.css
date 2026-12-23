@@ -233,14 +233,3 @@
   }
 }
 
-/* Dialog close (X) anchor: dialogs with sm:p-6 padding (Tailwind arbitrary parent variants mis-escape the
-   nested colon, so this responsive padding compensation is written as plain CSS). Flex dialogs keep the
-   absolutely positioned anchor, which is already relative to the padding edge. */
-@media (min-width: 640px) {
-  .sm\:p-6:not(.flex) > .dialog-close-anchor {
-    top: -1.5rem;
-    margin-top: -1.5rem;
-    margin-left: -1.5rem;
-    margin-right: -1.5rem;
-  }
-}
