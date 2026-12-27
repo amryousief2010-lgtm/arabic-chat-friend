@@ -98,7 +98,15 @@ import { fetchReviewedOrderIdsForUser, mergeFetchedReviewMarks } from "@/lib/fet
 import { fetchOrderItemsForOrderIds, groupOrderItemsByOrderId } from "@/lib/fetchOrderItemsForOrders";
 import { isStaleOrderFetch, loadOrderPageWithItems } from "@/lib/fetchOrderPages";
 import { itemsFromSearchPayload } from "@/lib/searchOrderItems";
-import { isLatestOrderSearch } from "@/lib/orderListSearch";
+import {
+  isAbortedOrderSearchError,
+  isIncompleteOrderSearch,
+  isLatestOrderSearch,
+  isRunnableOrderSearch,
+  ORDER_SEARCH_MIN_CHARS_HINT,
+  replaceOrderSearchAbort,
+} from "@/lib/orderListSearch";
+import { SEARCH_ORDERS_RESULT_CAP, withSearchOrdersAbortSignal } from "@/lib/searchOrdersRpc";
 import { readOrdersQueryParam } from "@/lib/ordersPageLink";
 import {
   ZODEX_REVIEW_CONFIRM_ROLES, ZODEX_REVIEW_READ_ROLES, hasAnyRoleOf, readReviewPendingParam,
@@ -716,7 +724,8 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
   const [searchTruncated, setSearchTruncated] = useState(false);
   const [searchBusy, setSearchBusy] = useState(false);
   // الكتابة تشغّل search_orders بعد هدوء قصير. الزر وEnter يبحثان فورًا.
-  // الاستجابة الأقدم تُهمل لو بدأ استعلام أحدث (requestSeq).
+  // أقل من 3 حروف لا يستدعي search_orders. الاستجابة الأقدم تُهمل لو بدأ استعلام أحدث (requestSeq)،
+  // والطلب السابق يُلغى بـ AbortController حتى لا تتراكم استعلامات البحث على Postgres.
   const fetchOrdersRef = useRef<(searchOverride?: string) => void>(() => {});
   const {
     draft: draftSearch,
@@ -758,6 +767,11 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     moderatorOr?: string;
   }>({ nextPage: 1, startDate: null, endDate: null, pageSize: 100, mode: "date" });
   const requestSeq = useRef(0);
+  const searchAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    searchAbortRef.current?.abort();
+    searchAbortRef.current = null;
+  }, []);
   const now = new Date();
   const operationalFiltersActive = hasOrderListOperationalFilters({
     status: filterStatus,
@@ -966,7 +980,13 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
   };
 
   const fetchOrders = async (searchOverride?: string) => {
-    const activeSearch = (searchOverride ?? appliedSearch).trim();
+    const rawSearch = (searchOverride ?? appliedSearch).trim();
+    // 1–2 characters stay in the box; do not run search_orders or reset the list.
+    if (isIncompleteOrderSearch(rawSearch)) {
+      if (searchOverride !== undefined) setSearchBusy(false);
+      return;
+    }
+    const activeSearch = isRunnableOrderSearch(rawSearch) ? rawSearch : "";
     const restrictToCurrentMonthForFetch = shouldRestrictOrdersToCurrentMonth({
       hasSearch: !!activeSearch,
       hasPeriod: !!activePeriod,
@@ -988,6 +1008,8 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     });
 
     const seq = ++requestSeq.current;
+    searchAbortRef.current = replaceOrderSearchAbort(searchAbortRef.current);
+    const searchSignal = searchAbortRef.current.signal;
     // searchOverride: بحث فوري أو كتابة متأخرة أو مسح. تحميل الصفحة وتغيير الفلاتر لا يمرّرانه.
     const fromSearchUi = searchOverride !== undefined;
     // A search keeps the current cards on screen. The full-page spinner stays
@@ -1143,14 +1165,18 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         // حتى لا تختفي صفوف كان البحث يظهرها. صلاحيات الحساب (RLS و created_by) كما هي.
         // PostgREST returns at most 1000 rows per call. Asking for more is
         // silently truncated, so request the cap and tell the user when it fills.
-        const SEARCH_RESULT_CAP = 1000;
-        const { data: searchRows, error: searchErr } = await supabase.rpc('search_orders', {
-          p_query: activeSearch,
-          p_limit: SEARCH_RESULT_CAP,
-          p_offset: 0,
-          p_from: startDate ?? undefined,
-          p_to: endDate ?? undefined,
-        });
+        const SEARCH_RESULT_CAP = SEARCH_ORDERS_RESULT_CAP;
+        const { data: searchRows, error: searchErr } = await withSearchOrdersAbortSignal(
+          supabase.rpc('search_orders', {
+            p_query: activeSearch,
+            p_limit: SEARCH_RESULT_CAP,
+            p_offset: 0,
+            p_from: startDate ?? undefined,
+            p_to: endDate ?? undefined,
+          }),
+          searchSignal,
+        );
+        if (searchSignal.aborted || isAbortedOrderSearchError(searchErr)) return;
         if (searchErr) throw searchErr;
         if (!isLatestOrderSearch(seq, requestSeq.current)) return;
         const searchList = (searchRows || []) as any[];
@@ -1463,6 +1489,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
 
 
     } catch (error) {
+      if (searchSignal.aborted || isAbortedOrderSearchError(error)) return;
       console.error('Error fetching orders:', error);
       if (isLatestOrderSearch(seq, requestSeq.current)) {
         toast.error('حدث خطأ أثناء جلب الطلبات');
@@ -2656,7 +2683,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
             )}
           </CardTitle>
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               <Input
                 placeholder="ابحث برقم الطلب / رقم الموبايل / اسم العميل / المحافظة"
                 value={draftSearch}
@@ -2677,6 +2704,11 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                 <span className="flex items-center gap-1 text-xs text-muted-foreground whitespace-nowrap">
                   <span className="animate-spin rounded-full h-3 w-3 border-t-2 border-b-2 border-primary" />
                   جارٍ البحث...
+                </span>
+              )}
+              {!searchBusy && isIncompleteOrderSearch(draftSearch) && (
+                <span className="text-xs text-muted-foreground whitespace-nowrap">
+                  {ORDER_SEARCH_MIN_CHARS_HINT}
                 </span>
               )}
             </div>
