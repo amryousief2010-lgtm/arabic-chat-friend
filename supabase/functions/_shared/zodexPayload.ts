@@ -6,6 +6,12 @@
 //   Response {"response":[{waybill, id, qr_code, order_id, sector_store_name}]} — order_id is echoed, so waybills map back to orders.
 // The docs list NO cancel/update action and NO error codes for this endpoint.
 
+import {
+  isZodexUploadEligible,
+  ZODEX_UPLOAD_INELIGIBLE_AR,
+  type ZodexUploadOrder,
+} from "./zodexEligibility.ts";
+
 export const ADD_BULK_ACTION = "addBulkShipments";
 export const MAX_SHIPMENTS_PER_REQUEST = 1000;
 /** Zodex service_type: 1 = تسليم و تحصيل (deliver + collect COD). 2 (exchange) and 3 (return parcel) are never produced here. */
@@ -14,7 +20,7 @@ export const SERVICE_DELIVER_AND_COLLECT = 1;
 export const FINAL_STATUSES = ["delivered", "cancelled", "returned", "draft"] as const;
 
 export type ErrorCode =
-  | "ORDER_NOT_FOUND" | "NOT_ZODEX_CARRIER" | "PICKUP_EXCLUDED" | "STATUS_NOT_SHIPPABLE" | "HAS_WAYBILL" | "ALREADY_SENT"
+  | "ORDER_NOT_FOUND" | "NOT_ZODEX_CARRIER" | "NOT_ZODEX_UPLOAD_ELIGIBLE" | "PICKUP_EXCLUDED" | "STATUS_NOT_SHIPPABLE" | "HAS_WAYBILL" | "ALREADY_SENT"
   | "SECTOR_MISSING" | "SECTOR_UNCONFIRMED" | "SECTOR_UNKNOWN"
   | "PHONE_INVALID" | "NAME_MISSING" | "ADDRESS_MISSING"
   | "COD_INVALID" | "COD_MISMATCH" | "PREPAID_PRESENT" | "WEIGHT_MISSING";
@@ -23,6 +29,7 @@ export type WarningCode = "WEIGHT_PARTIAL" | "PHONE2_DROPPED" | "SECTOR_BASIS_CH
 export const MESSAGES_AR: Record<ErrorCode | WarningCode, string> = {
   ORDER_NOT_FOUND: "الطلب غير موجود أو مش مسموح لك تشوفه",
   NOT_ZODEX_CARRIER: "الطلب مش على زودكس (شركة شحن أو مندوب خاص)",
+  NOT_ZODEX_UPLOAD_ELIGIBLE: ZODEX_UPLOAD_INELIGIBLE_AR,
   PICKUP_EXCLUDED: "طلبات الاستلام من المخزن مستبعدة لحد ما م. عمرو يقرر",
   STATUS_NOT_SHIPPABLE: "حالة الطلب لا تسمح بالإرسال",
   HAS_WAYBILL: "الطلب عليه بوليصة بالفعل",
@@ -48,6 +55,7 @@ export interface OrderItemSnap { quantity: number; unit: string | null; pack_wei
 export interface OrderSnap {
   id: string; order_number: string; status: string | null;
   shipping_company: string | null; fulfillment_type: string | null; shipping_bill_no: string | null;
+  source_warehouse_id?: string | null; source_warehouse_name?: string | null;
   zodex_sent_at?: string | null;
   subtotal: number | null; discount: number | null; delivery_fee: number | null; extra_charge: number | null; total: number | null;
   deposit_amount: number | null; vodafone_cash_amount: number | null; instapay_amount: number | null; bank_transfer_amount: number | null; other_amount: number | null;
@@ -223,6 +231,8 @@ export function buildOrderShipment(o: OrderSnap, sectors: Map<number, SectorSnap
   const W = (code: WarningCode) => warnings.push({ code, message: MESSAGES_AR[code] });
 
   if (o.shipping_company != null && String(o.shipping_company).trim() !== "") E("NOT_ZODEX_CARRIER");
+  // GM rule: upload to Zodex ONLY for Agouza pickup / Agouza delivery (no private courier).
+  if (!isZodexUploadEligible(o as ZodexUploadOrder)) E("NOT_ZODEX_UPLOAD_ELIGIBLE");
   // 2026-12-21 (م. عمرو يوسف): طلبات الاستلام من العجوزة (pickup) تتسجل وتتربط زي الطلبات العادية.
   if (o.fulfillment_type !== "pickup" && o.fulfillment_type !== "delivery") {
     E("PICKUP_EXCLUDED");

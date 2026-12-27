@@ -19,6 +19,17 @@ export {
   ZODEX_SHIPPING_FEE_EGP,
 } from "../../supabase/functions/_shared/zodexSync";
 
+export {
+  isAgouzaSourceWarehouse,
+  isZodexUploadEligible,
+  MAIN_WAREHOUSE_ID,
+  resolveZodexDeliveryMethodAr,
+  zodexUploadIneligibleReasonAr,
+  ZODEX_UPLOAD_DELIVERY_AGOUZA_AR,
+  ZODEX_UPLOAD_INELIGIBLE_AR,
+  ZODEX_UPLOAD_PICKUP_AGOUZA_AR,
+} from "../../supabase/functions/_shared/zodexEligibility";
+
 export const ZODEX_INTEGRATION_START = "2026-07-07T00:00:00+02:00";
 export const NO_BILL_MIN_AGE_HOURS = 24;
 export const LAST9_PHONE_KEY_MIN = 9;

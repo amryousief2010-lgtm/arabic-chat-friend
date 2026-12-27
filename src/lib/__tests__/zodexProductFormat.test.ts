@@ -8,6 +8,7 @@ const sectors = new Map<number, SectorSnap>([[100, { sector_id: 100, is_active: 
 const base = (over: Partial<OrderSnap> = {}): OrderSnap => ({
   id: "11111111-1111-1111-1111-111111111111", order_number: "ORD-TEST", status: "pending",
   shipping_company: null, fulfillment_type: "delivery", shipping_bill_no: null,
+  source_warehouse_id: "a970d469-37df-40e1-b99f-a49195a3778e", source_warehouse_name: "مخزن فرع العجوزة",
   subtotal: 1380, discount: 0, delivery_fee: 120, extra_charge: 0, total: 1500,
   deposit_amount: 0, vodafone_cash_amount: 0, instapay_amount: 0, bank_transfer_amount: 0, other_amount: 0,
   notes: null, delivery_address: "عنوان تجريبي",

@@ -5,11 +5,13 @@ import {
   MAX_SHIPMENTS_PER_REQUEST, parseAddBulkResponse, type OrderSnap, type SectorSnap,
 } from "../../../supabase/functions/_shared/zodexPayload";
 import { filterSectors, normalizeArabic, type ZodexSector } from "../zodexSector";
+import { AGOUZA_WAREHOUSE_ID, MAIN_WAREHOUSE_ID, ZODEX_UPLOAD_INELIGIBLE_AR } from "../../../supabase/functions/_shared/zodexEligibility";
 
 const sectors = new Map<number, SectorSnap>([[100, { sector_id: 100, is_active: true }], [101, { sector_id: 101, is_active: false }]]);
 const base = (over: Partial<OrderSnap> = {}): OrderSnap => ({
   id: "11111111-1111-1111-1111-111111111111", order_number: "ORD-20261211-000001", status: "pending",
   shipping_company: null, fulfillment_type: "delivery", shipping_bill_no: null,
+  source_warehouse_id: AGOUZA_WAREHOUSE_ID, source_warehouse_name: "مخزن فرع العجوزة",
   subtotal: 1380, discount: 0, delivery_fee: 120, extra_charge: 0, total: 1500,
   deposit_amount: 0, vodafone_cash_amount: 0, instapay_amount: 0, bank_transfer_amount: 0, other_amount: 0,
   notes: "الدور التالت", delivery_address: "١٢ شارع الهرم الجيزة",
@@ -43,6 +45,42 @@ describe("addBulkShipments dry-run payload builder", () => {
     expect(codes(base({ fulfillment_type: "pickup" }))).not.toContain("PICKUP_EXCLUDED");
     expect(codes(base({ fulfillment_type: null }))).toContain("PICKUP_EXCLUDED");
     expect(codes(base({ shipping_company: "مندوب خاص" }))).toContain("NOT_ZODEX_CARRIER");
+  });
+  it("uploads only Agouza pickup / Agouza delivery and rejects the other delivery methods", () => {
+    expect(buildOrderShipment(base({ fulfillment_type: "delivery" }), sectors).ok).toBe(true);
+    expect(buildOrderShipment(base({ fulfillment_type: "pickup" }), sectors).ok).toBe(true);
+    expect(codes(base({
+      fulfillment_type: "pickup", shipping_company: null,
+      source_warehouse_id: MAIN_WAREHOUSE_ID, source_warehouse_name: "المخزن الرئيسي - المقر",
+    }))).toContain("NOT_ZODEX_UPLOAD_ELIGIBLE");
+    expect(codes(base({
+      fulfillment_type: "delivery", shipping_company: "مندوب خاص",
+      source_warehouse_id: MAIN_WAREHOUSE_ID, source_warehouse_name: "المخزن الرئيسي - المقر",
+    }))).toContain("NOT_ZODEX_UPLOAD_ELIGIBLE");
+    expect(codes(base({
+      fulfillment_type: "delivery", shipping_company: "مندوب خاص",
+      source_warehouse_id: AGOUZA_WAREHOUSE_ID, source_warehouse_name: "مخزن فرع العجوزة",
+    }))).toContain("NOT_ZODEX_UPLOAD_ELIGIBLE");
+    expect(codes(base({ source_warehouse_id: null, source_warehouse_name: null }))).toContain("NOT_ZODEX_UPLOAD_ELIGIBLE");
+    expect(buildOrderShipment(base({
+      source_warehouse_id: "rehearsal-agouza-uuid", source_warehouse_name: "مخزن فرع العجوزة",
+    }), sectors).ok).toBe(true);
+    const blocked = buildOrderShipment(base({
+      fulfillment_type: "pickup", source_warehouse_id: MAIN_WAREHOUSE_ID, source_warehouse_name: "المخزن الرئيسي - المقر",
+    }), sectors);
+    expect(blocked.errors.find((e) => e.code === "NOT_ZODEX_UPLOAD_ELIGIBLE")?.message).toBe(ZODEX_UPLOAD_INELIGIBLE_AR);
+  });
+  it("skips ineligible orders in a mixed batch and still builds the Agouza ones", () => {
+    const agouza = base();
+    const mainPickup = base({
+      id: "22222222-2222-2222-2222-222222222222", order_number: "ORD-MAIN",
+      fulfillment_type: "pickup", source_warehouse_id: MAIN_WAREHOUSE_ID, source_warehouse_name: "المخزن الرئيسي - المقر",
+    });
+    const res = buildBulkPayload([agouza, mainPickup], [], sectors);
+    expect(res.ready).toBe(1);
+    expect(res.failed).toBe(1);
+    expect(res.results.find((r) => r.order_number === "ORD-MAIN")!.errors.map((e) => e.code)).toContain("NOT_ZODEX_UPLOAD_ELIGIBLE");
+    expect(res.body.shipments).toHaveLength(1);
   });
   it("blocks already-sent orders and pickup stays eligible with allow_pickup option", () => {
     expect(codes(base({ zodex_sent_at: "2026-12-21T10:00:00Z" }))).toContain("ALREADY_SENT");

@@ -39,17 +39,25 @@ Deno.serve(async (req) => {
   for (let i = 0; i < ids.length; i += 100) {
     const part = ids.slice(i, i + 100);
     const { data, error } = await sb.from("orders").select(
-      "id, order_number, status, shipping_company, fulfillment_type, shipping_bill_no, subtotal, discount, delivery_fee, extra_charge, total, " +
+      "id, order_number, status, shipping_company, fulfillment_type, source_warehouse_id, shipping_bill_no, subtotal, discount, delivery_fee, extra_charge, total, " +
       "deposit_amount, vodafone_cash_amount, instapay_amount, bank_transfer_amount, other_amount, notes, delivery_address, " +
       "zodex_sector_id, zodex_sector_confirmed, zodex_sector_basis, " +
       "customers(name, phone, phone2, address, governorate, city), order_items(quantity, product_name, product_id, offer_name, is_gift, products(unit, pack_weight_kg)), order_offer_instances(offer_name, quantity)",
     ).in("id", part);
     if (error) return json({ error: "read failed" }, 500);
+    const warehouseIds = [...new Set(((data || []) as { source_warehouse_id?: string | null }[]).map((r) => r.source_warehouse_id).filter(Boolean))] as string[];
+    const warehouseNames = new Map<string, string>();
+    if (warehouseIds.length) {
+      const { data: whs } = await sb.from("warehouses").select("id, name").in("id", warehouseIds);
+      for (const w of (whs || []) as { id: string; name: string | null }[]) warehouseNames.set(String(w.id), String(w.name ?? ""));
+    }
     // deno-lint-ignore no-explicit-any
     for (const r of (data || []) as any[]) {
       const c = r.customers || {};
+      const warehouseId = r.source_warehouse_id ?? null;
       orders.push({
         id: r.id, order_number: r.order_number, status: r.status, shipping_company: r.shipping_company, fulfillment_type: r.fulfillment_type,
+        source_warehouse_id: warehouseId, source_warehouse_name: warehouseId ? warehouseNames.get(String(warehouseId)) ?? null : null,
         shipping_bill_no: r.shipping_bill_no, subtotal: r.subtotal, discount: r.discount, delivery_fee: r.delivery_fee, extra_charge: r.extra_charge, total: r.total,
         deposit_amount: r.deposit_amount, vodafone_cash_amount: r.vodafone_cash_amount, instapay_amount: r.instapay_amount,
         bank_transfer_amount: r.bank_transfer_amount, other_amount: r.other_amount, notes: r.notes, delivery_address: r.delivery_address,
