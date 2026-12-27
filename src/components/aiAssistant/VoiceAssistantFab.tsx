@@ -11,6 +11,8 @@ import { useVoiceAssistant } from "@/hooks/useVoiceAssistant";
 import { useVoiceFabPreference } from "@/hooks/useVoiceFabPreference";
 import { VoiceTurnCard } from "@/components/aiAssistant/VoiceAssistantPanel";
 import { HandsFreeToggle, handsFreeStateColor, handsFreeStateLabel } from "@/components/aiAssistant/HandsFreeToggle";
+import { HotlinePullCard } from "@/components/aiAssistant/HotlinePullCard";
+import { canPullHotlineCalls, isHotlinePullIntent } from "@/lib/aiAssistant/hotlinePullIntent";
 import { cn } from "@/lib/utils";
 
 /**
@@ -29,6 +31,17 @@ export default function VoiceAssistantFab() {
   const rootRef = useRef<HTMLDivElement>(null);
   const voice = useVoiceAssistant();
   const allowed = canUseVoiceAssistant(roles);
+  const canPull = canPullHotlineCalls(roles);
+  const [hotlineOpen, setHotlineOpen] = useState(false);
+  const submitQuestion = (q: string) => {
+    if (isHotlinePullIntent(q)) {
+      if (canPull) setHotlineOpen(true);
+      voice.setText("");
+      return;
+    }
+    voice.send({ kind: "voice_text", question: q });
+    voice.setText("");
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -141,7 +154,7 @@ export default function VoiceAssistantFab() {
             <div className="flex flex-wrap gap-[8px]">
               {VOICE_SUGGESTIONS.slice(0, 3).map((s) => (
                 <button key={s} type="button" disabled={voice.busy || (voice.phase === "recording" && !voice.handsFree)}
-                  onClick={() => voice.send({ kind: "voice_text", question: s })}
+                  onClick={() => submitQuestion(s)}
                   className="rounded-full border px-[13px] py-[5px] text-[11px] font-semibold hover:bg-muted disabled:opacity-50"
                   style={{ borderColor: `${BRAND.purple}33`, color: BRAND.purple }}>
                   {s}
@@ -149,7 +162,20 @@ export default function VoiceAssistantFab() {
               ))}
             </div>
 
-            <form className="flex gap-[8px]" onSubmit={(e) => { e.preventDefault(); const q = voice.text.trim(); if (q.length > 1) { voice.send({ kind: "voice_text", question: q }); voice.setText(""); } }}>
+            {canPull && (
+              <button
+                type="button"
+                data-testid="hotline-pull-quick-fab"
+                onClick={() => setHotlineOpen(true)}
+                className="w-full rounded-full border px-[13px] py-[5px] text-[11px] font-semibold hover:bg-muted"
+                style={{ borderColor: `${BRAND.magenta}55`, color: BRAND.magenta }}
+              >
+                سحب مكالمات الخط الساخن
+              </button>
+            )}
+            {hotlineOpen && canPull && <HotlinePullCard onClose={() => setHotlineOpen(false)} />}
+
+            <form className="flex gap-[8px]" onSubmit={(e) => { e.preventDefault(); const q = voice.text.trim(); if (q.length > 1) submitQuestion(q); }}>
               <Input value={voice.text} onChange={(e) => voice.setText(e.target.value)} placeholder="أو اكتب سؤالك…" disabled={voice.busy} maxLength={300} className="h-[34px] text-sm" />
               <Button type="submit" size="icon" className="h-[34px] w-[34px] shrink-0" disabled={voice.busy || voice.text.trim().length < 2} style={{ background: BRAND.purple }}>
                 <Send className="h-4 w-4" />

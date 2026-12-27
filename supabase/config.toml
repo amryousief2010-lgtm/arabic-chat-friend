@@ -29,6 +29,9 @@ verify_jwt = false
 [functions.ai-assistant-chat]
 verify_jwt = true
 
+[functions.hotline-pull]
+verify_jwt = true
+
 [functions.audit-offer-box-pricing]
 verify_jwt = true
 

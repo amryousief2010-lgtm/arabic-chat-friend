@@ -31,6 +31,8 @@ import { toast } from "@/hooks/use-toast";
 import ReactMarkdown from "react-markdown";
 import VoiceAssistantPanel from "@/components/aiAssistant/VoiceAssistantPanel";
 import { canUseVoiceAssistant } from "@/config/voiceAssistant";
+import { HotlinePullCard } from "@/components/aiAssistant/HotlinePullCard";
+import { canPullHotlineCalls, isHotlinePullIntent } from "@/lib/aiAssistant/hotlinePullIntent";
 
 type ModuleKey = "farm" | "hatchery" | "sales" | "orders" | "customers" | "private_courier";
 
@@ -668,6 +670,8 @@ function visibleModulesForUser(roles: string[]): Set<ModuleKey> {
 export default function AiOperationsAssistant() {
   const { user, roles, isGeneralManager, isExecutiveManager } = useAuth();
   const canUseAiChat = isGeneralManager || isExecutiveManager;
+  const canPullHotline = canPullHotlineCalls(roles as string[]);
+  const [hotlineOpen, setHotlineOpen] = useState(false);
   const allowedModules = useMemo(() => visibleModulesForUser(roles as string[]), [roles]);
   const [moduleFilter, setModuleFilter] = useState<ModuleKey | "all">("all");
   const today = new Date();
@@ -737,6 +741,11 @@ export default function AiOperationsAssistant() {
   function submitFreeText() {
     const text = freeText.trim();
     if (!text) return;
+    if (isHotlinePullIntent(text)) {
+      if (canPullHotline) setHotlineOpen(true);
+      setFreeText("");
+      return;
+    }
     // Try fuzzy match by label substring
     const match = visibleQuestions.find(
       (q) =>
@@ -769,6 +778,11 @@ export default function AiOperationsAssistant() {
   async function askAi() {
     const q = aiQuestion.trim();
     if (!q) return;
+    if (isHotlinePullIntent(q)) {
+      if (canPullHotline) setHotlineOpen(true);
+      setAiQuestion("");
+      return;
+    }
     setAiLoading(true);
     setAiAnswer("");
     setAiError("");
@@ -837,6 +851,10 @@ export default function AiOperationsAssistant() {
 
         {/* المساعد الصوتي للمديرين (نموذج تجريبي 28-11-2026) */}
         {canUseVoiceAssistant(roles) && <VoiceAssistantPanel />}
+
+        {canPullHotline && hotlineOpen && (
+          <HotlinePullCard onClose={() => setHotlineOpen(false)} />
+        )}
 
         {/* Filters + question composer */}
         <Card>

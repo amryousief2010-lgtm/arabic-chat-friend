@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,9 @@ import { VOICE_SUGGESTIONS } from "@/config/voiceAssistant";
 import { useVoiceAssistant, type VoiceTurn } from "@/hooks/useVoiceAssistant";
 import { downloadVoiceWorkbook } from "@/lib/voiceModeratorWorkbook";
 import { HandsFreeToggle } from "@/components/aiAssistant/HandsFreeToggle";
+import { HotlinePullCard } from "@/components/aiAssistant/HotlinePullCard";
+import { canPullHotlineCalls, isHotlinePullIntent } from "@/lib/aiAssistant/hotlinePullIntent";
+import { useAuth } from "@/hooks/useAuth";
 
 export function VoiceTurnCard({ t, play }: { t: VoiceTurn; play: (b64: string | null) => void }) {
   return (
@@ -58,7 +62,20 @@ export default function VoiceAssistantPanel() {
     onPointerDown, onPointerUp, send, play, busy, status,
     handsFree, toggleHandsFree, level, health, wakeLock, retryInSec, resumeSession,
   } = useVoiceAssistant();
+  const { roles } = useAuth();
+  const canPull = canPullHotlineCalls(roles);
+  const [hotlineOpen, setHotlineOpen] = useState(false);
   const ring = phase === "recording" ? BRAND.orange : BRAND.magenta;
+
+  const submitQuestion = (q: string) => {
+    if (isHotlinePullIntent(q)) {
+      if (canPull) setHotlineOpen(true);
+      setText("");
+      return;
+    }
+    send({ kind: "voice_text", question: q });
+    setText("");
+  };
 
   return (
     <Card dir="rtl" className="overflow-hidden font-cairo border-0 shadow-md">
@@ -98,7 +115,7 @@ export default function VoiceAssistantPanel() {
 
         <div className="flex flex-wrap justify-center gap-2">
           {VOICE_SUGGESTIONS.map((s) => (
-            <button key={s} type="button" disabled={busy || (phase === "recording" && !handsFree)} onClick={() => send({ kind: "voice_text", question: s })}
+            <button key={s} type="button" disabled={busy || (phase === "recording" && !handsFree)} onClick={() => submitQuestion(s)}
               className="rounded-full border px-3 py-1 text-xs font-semibold transition-colors hover:bg-muted disabled:opacity-50"
               style={{ borderColor: `${BRAND.purple}33`, color: BRAND.purple }}>
               {s}
@@ -106,7 +123,23 @@ export default function VoiceAssistantPanel() {
           ))}
         </div>
 
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const q = text.trim(); if (q.length > 1) { send({ kind: "voice_text", question: q }); setText(""); } }}>
+        {canPull && (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              data-testid="hotline-pull-quick"
+              onClick={() => setHotlineOpen(true)}
+              className="rounded-full border px-3 py-1 text-xs font-semibold transition-colors hover:bg-muted"
+              style={{ borderColor: `${BRAND.magenta}55`, color: BRAND.magenta }}
+            >
+              سحب مكالمات الخط الساخن
+            </button>
+          </div>
+        )}
+
+        {hotlineOpen && canPull && <HotlinePullCard onClose={() => setHotlineOpen(false)} />}
+
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const q = text.trim(); if (q.length > 1) submitQuestion(q); }}>
           <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="أو اكتب سؤالك هنا…" disabled={busy} maxLength={300} />
           <Button type="submit" disabled={busy || text.trim().length < 2} style={{ background: BRAND.purple }}>
             <Send className="h-4 w-4" />
