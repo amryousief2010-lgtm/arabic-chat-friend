@@ -126,6 +126,13 @@ import {
 } from "@/lib/agouzaReservations";
 import { MAIN_WAREHOUSE_ID } from "@/lib/warehouseItemFilters";
 import { shouldOfferManualWaybill } from "@/lib/zodexClassify";
+import {
+  collectionMethodMeta,
+  getCollectionMethodMeta,
+  getUpdateMarkerMeta,
+  type CollectionMethod,
+  type UpdateStatusMarker,
+} from "@/lib/orders/statusMarkerMeta";
 
 const OrdersAnalytics = lazy(() => import("@/components/dashboard/OrdersAnalytics"));
 const ModeratorDailyReportDialog = lazy(() => import("@/components/orders/ModeratorDailyReportDialog"));
@@ -186,9 +193,9 @@ interface Order {
   route_name: string | null;
   items: OrderItem[];
   offer_instances: OrderOfferInstance[];
-  update_status_marker?: UpdateStatusMarker | null;
+  update_status_marker?: string | null;
   update_status_updated_at?: string | null;
-  collection_method?: CollectionMethod | null;
+  collection_method?: string | null;
   courier_cash_due?: number | null;
   vodafone_cash_amount?: number | null;
   instapay_amount?: number | null;
@@ -203,49 +210,6 @@ interface Order {
   zodex_sent_at?: string | null;
   extra_charge?: number | null;
 }
-
-// آخر زر تحديث تم استخدامه على الأوردر (عرض فقط، لا يمس منطق المخزون/المالية).
-type UpdateStatusMarker =
-  | 'cash'
-  | 'delivered'
-  | 'distribution'
-  | 'correction'
-  | 'cancelled'
-  | 'gift'
-  | 'returned';
-
-const updateMarkerMeta: Record<UpdateStatusMarker, { label: string; className: string }> = {
-  cash:         { label: 'كاش ✅',    className: 'bg-emerald-500 text-white border-emerald-600' },
-  delivered:    { label: 'تسليم ✅',  className: 'bg-sky-500 text-white border-sky-600' },
-  distribution: { label: 'توزيع 🚚',  className: 'bg-violet-500 text-white border-violet-600' },
-  correction:   { label: 'تصحيح 🔧', className: 'bg-orange-500 text-white border-orange-600' },
-  cancelled:    { label: 'إلغاء ❌',  className: 'bg-slate-500 text-white border-slate-600' },
-  gift:         { label: 'مجاني 🎁', className: 'bg-pink-500 text-white border-pink-600' },
-  returned:     { label: 'مرتجع ↩️', className: 'bg-red-600 text-white border-red-700' },
-};
-
-// طريقة/حالة تحصيل مبلغ الأوردر — للعرض فقط ولا تمس منطق التسليم/المخزون/المالية.
-type CollectionMethod =
-  | 'cash_courier'
-  | 'vodafone_cash'
-  | 'instapay'
-  | 'bank_transfer'
-  | 'other'
-  | 'mixed_payment'
-  | 'prepaid'
-  | 'none';
-
-const collectionMethodMeta: Record<CollectionMethod, { label: string; short: string; className: string }> = {
-  cash_courier:  { label: 'تحصيل نقدي مع المندوب', short: 'كاش من المندوب',  className: 'bg-emerald-500 text-white border-emerald-600' },
-  vodafone_cash: { label: 'تحويل فودافون كاش',      short: 'Vodafone Cash',   className: 'bg-rose-500 text-white border-rose-600' },
-  instapay:      { label: 'تحويل إنستاباي',         short: 'InstaPay',        className: 'bg-violet-500 text-white border-violet-600' },
-  bank_transfer: { label: 'تحويل بنكي',              short: 'تحويل بنكي 🏦',    className: 'bg-blue-600 text-white border-blue-700' },
-  other:         { label: 'أخرى',                    short: 'أخرى',            className: 'bg-zinc-500 text-white border-zinc-600' },
-  mixed_payment: { label: 'تحصيل مختلط',            short: 'مختلط 🧩',        className: 'bg-amber-500 text-white border-amber-600' },
-  prepaid:       { label: 'مدفوع مسبقاً',           short: 'مدفوع مسبقاً',    className: 'bg-sky-500 text-white border-sky-600' },
-  none:          { label: 'لا يوجد تحصيل',          short: 'لا يوجد تحصيل',   className: 'bg-slate-500 text-white border-slate-600' },
-};
-
 
 // Fulfillment filter keys
 const fulfillmentOptions: { value: string; label: string }[] = [
@@ -1082,9 +1046,9 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
             offer_name: entry.offer_name,
             quantity: Number(entry.quantity) || 1,
           })),
-          update_status_marker: ((order as any).update_status_marker ?? null) as UpdateStatusMarker | null,
+          update_status_marker: ((order as any).update_status_marker ?? null) as string | null,
           update_status_updated_at: (order as any).update_status_updated_at ?? null,
-          collection_method: ((order as any).collection_method ?? null) as CollectionMethod | null,
+          collection_method: ((order as any).collection_method ?? null) as string | null,
           courier_cash_due: (order as any).courier_cash_due != null ? Number((order as any).courier_cash_due) : 0,
           vodafone_cash_amount: (order as any).vodafone_cash_amount != null ? Number((order as any).vodafone_cash_amount) : 0,
           instapay_amount: (order as any).instapay_amount != null ? Number((order as any).instapay_amount) : 0,
@@ -2339,7 +2303,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
         } as any)
         .eq('id', orderId);
       if (error) throw error;
-      toast.success(`تم حفظ طريقة التحصيل: ${collectionMethodMeta[method].label}`);
+      toast.success(`تم حفظ طريقة التحصيل: ${getCollectionMethodMeta(method).label}`);
     } catch (e) {
       console.error('updateCollectionMethod failed', e);
       toast.error('تعذّر حفظ طريقة التحصيل');
@@ -2848,7 +2812,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                 <SelectItem value="all">كل طرق التحصيل</SelectItem>
                 <SelectItem value="unset">لم يحدد التحصيل</SelectItem>
                 {(Object.keys(collectionMethodMeta) as CollectionMethod[]).map((k) => (
-                  <SelectItem key={k} value={k}>{collectionMethodMeta[k].label}</SelectItem>
+                  <SelectItem key={k} value={k}>{getCollectionMethodMeta(k).label}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -3463,9 +3427,9 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                                   <span className="text-muted-foreground shrink-0">حالة التحديث:</span>
                                   {order.update_status_marker ? (
                                     <Badge
-                                      className={`text-[11px] border ${updateMarkerMeta[order.update_status_marker].className}`}
+                                      className={`text-[11px] border ${getUpdateMarkerMeta(order.update_status_marker).className}`}
                                     >
-                                      {updateMarkerMeta[order.update_status_marker].label}
+                                      {getUpdateMarkerMeta(order.update_status_marker).label}
                                     </Badge>
                                   ) : (
                                     <Badge variant="outline" className="text-[11px] text-muted-foreground border-muted">
@@ -3484,8 +3448,8 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span className="text-muted-foreground shrink-0">طريقة التحصيل:</span>
                                   {order.collection_method ? (
-                                    <Badge className={`text-[11px] border ${collectionMethodMeta[order.collection_method].className}`}>
-                                      {collectionMethodMeta[order.collection_method].short}
+                                    <Badge className={`text-[11px] border ${getCollectionMethodMeta(order.collection_method).className}`}>
+                                      {getCollectionMethodMeta(order.collection_method).short}
                                     </Badge>
                                   ) : (
                                     <Badge variant="outline" className="text-[11px] text-muted-foreground border-muted">
@@ -3516,7 +3480,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                                     <SelectTrigger className="w-full h-8 text-xs"><SelectValue placeholder="تغيير طريقة التحصيل" /></SelectTrigger>
                                     <SelectContent>
                                       {(Object.keys(collectionMethodMeta) as CollectionMethod[]).map((k) => (
-                                        <SelectItem key={k} value={k}>{collectionMethodMeta[k].label}</SelectItem>
+                                        <SelectItem key={k} value={k}>{getCollectionMethodMeta(k).label}</SelectItem>
                                       ))}
                                     </SelectContent>
                                   </Select>
@@ -3872,10 +3836,10 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                           <span className="text-muted-foreground">آخر تحديث:</span>
                           {order.update_status_marker ? (
                             <Badge
-                              className={`text-[10px] border px-1.5 py-0 ${updateMarkerMeta[order.update_status_marker].className}`}
+                              className={`text-[10px] border px-1.5 py-0 ${getUpdateMarkerMeta(order.update_status_marker).className}`}
                               title={order.update_status_updated_at ? new Date(order.update_status_updated_at).toLocaleString('ar-EG') : undefined}
                             >
-                              {updateMarkerMeta[order.update_status_marker].label}
+                              {getUpdateMarkerMeta(order.update_status_marker).label}
                             </Badge>
                           ) : (
                             <Badge variant="outline" className="text-[10px] text-muted-foreground border-muted px-1.5 py-0">
@@ -3933,8 +3897,8 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                           >
                             <SelectTrigger className="w-full h-8 px-2">
                               {order.collection_method ? (
-                                <Badge className={`text-[11px] border ${collectionMethodMeta[order.collection_method].className}`}>
-                                  {collectionMethodMeta[order.collection_method].short}
+                                <Badge className={`text-[11px] border ${getCollectionMethodMeta(order.collection_method).className}`}>
+                                  {getCollectionMethodMeta(order.collection_method).short}
                                 </Badge>
                               ) : (
                                 <Badge variant="outline" className="text-[11px] text-muted-foreground border-muted">
@@ -3944,14 +3908,14 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                             </SelectTrigger>
                             <SelectContent>
                               {(Object.keys(collectionMethodMeta) as CollectionMethod[]).map((k) => (
-                                <SelectItem key={k} value={k}>{collectionMethodMeta[k].label}</SelectItem>
+                                <SelectItem key={k} value={k}>{getCollectionMethodMeta(k).label}</SelectItem>
                               ))}
                             </SelectContent>
                           </Select>
                         ) : (
                           order.collection_method ? (
-                            <Badge className={`text-[11px] border ${collectionMethodMeta[order.collection_method].className}`}>
-                              {collectionMethodMeta[order.collection_method].short}
+                            <Badge className={`text-[11px] border ${getCollectionMethodMeta(order.collection_method).className}`}>
+                              {getCollectionMethodMeta(order.collection_method).short}
                             </Badge>
                           ) : (
                             <Badge variant="outline" className="text-[11px] text-muted-foreground border-muted">
@@ -4346,8 +4310,8 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                 <div className="border-t pt-4">
                   <div className="flex items-center justify-between mb-3">
                     <p className="text-sm font-semibold">تفاصيل التحصيل</p>
-                    <Badge className={`text-[11px] border ${collectionMethodMeta[selectedOrder.collection_method].className}`}>
-                      {collectionMethodMeta[selectedOrder.collection_method].label}
+                    <Badge className={`text-[11px] border ${getCollectionMethodMeta(selectedOrder.collection_method).className}`}>
+                      {getCollectionMethodMeta(selectedOrder.collection_method).label}
                     </Badge>
                   </div>
                   <div className="rounded-lg bg-muted/40 border p-3 space-y-1.5 text-sm">
@@ -4511,10 +4475,10 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                           checked={pendingDeliveryMethod === k}
                           onChange={() => setPendingDeliveryMethod(k)}
                         />
-                        <span className="text-sm">{collectionMethodMeta[k].label}</span>
+                        <span className="text-sm">{getCollectionMethodMeta(k).label}</span>
                       </span>
-                      <Badge className={`text-[11px] border ${collectionMethodMeta[k].className}`}>
-                        {collectionMethodMeta[k].short}
+                      <Badge className={`text-[11px] border ${getCollectionMethodMeta(k).className}`}>
+                        {getCollectionMethodMeta(k).short}
                       </Badge>
                     </label>
                   ))}
