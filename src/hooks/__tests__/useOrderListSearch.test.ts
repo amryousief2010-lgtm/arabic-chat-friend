@@ -43,6 +43,46 @@ describe("useOrderListSearch", () => {
     expect(onApply).not.toHaveBeenCalled();
   });
 
+  it("does not apply 1–2 character drafts after the debounce", () => {
+    vi.useFakeTimers();
+    const onApply = vi.fn();
+    const { result } = renderHook(() => useOrderListSearch(onApply));
+
+    act(() => {
+      result.current.setDraft("ر");
+    });
+    act(() => {
+      vi.advanceTimersByTime(ORDER_SEARCH_DEBOUNCE_MS);
+    });
+    expect(onApply).not.toHaveBeenCalled();
+    expect(result.current.applied).toBe("");
+    expect(result.current.draft).toBe("ر");
+
+    act(() => {
+      result.current.setDraft("أب");
+    });
+    act(() => {
+      vi.advanceTimersByTime(ORDER_SEARCH_DEBOUNCE_MS);
+    });
+    expect(onApply).not.toHaveBeenCalled();
+    expect(result.current.applied).toBe("");
+  });
+
+  it("does not apply 1–2 characters on Enter or the search button", () => {
+    vi.useFakeTimers();
+    const onApply = vi.fn();
+    const { result } = renderHook(() => useOrderListSearch(onApply));
+
+    act(() => {
+      result.current.setDraft("أب");
+    });
+    act(() => {
+      result.current.applyNow();
+    });
+    expect(onApply).not.toHaveBeenCalled();
+    expect(result.current.applied).toBe("");
+  });
+
   it("coalesces keystrokes into one search for the latest text", () => {
     vi.useFakeTimers();
     const onApply = vi.fn();

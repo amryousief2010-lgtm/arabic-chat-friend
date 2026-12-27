@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ORDER_SEARCH_DEBOUNCE_MS } from "@/lib/orderListSearch";
+import {
+  isIncompleteOrderSearch,
+  ORDER_SEARCH_DEBOUNCE_MS,
+  trimmedOrderSearch,
+} from "@/lib/orderListSearch";
 
 /**
  * Orders-list search box.
@@ -7,7 +11,8 @@ import { ORDER_SEARCH_DEBOUNCE_MS } from "@/lib/orderListSearch";
  * The field updates on each keystroke. The applied query follows after a
  * quiet pause (same idea as the customer search on Customers.tsx and
  * NewOrder.tsx). Enter and the search button flush immediately. An empty
- * query restores the default list.
+ * query restores the default list. Queries shorter than 3 characters stay
+ * in the box and do not run `search_orders`.
  */
 export function useOrderListSearch(
   onApply: (query: string) => void,
@@ -29,16 +34,18 @@ export function useOrderListSearch(
 
   const commit = useCallback((raw: string) => {
     cancel();
-    const query = raw.trim();
+    const query = trimmedOrderSearch(raw);
+    if (isIncompleteOrderSearch(query)) return;
     appliedRef.current = query;
     setApplied(query);
     onApplyRef.current(query);
   }, [cancel]);
 
   useEffect(() => {
-    const query = draft.trim();
+    const query = trimmedOrderSearch(draft);
     if (query === appliedRef.current) return;
     cancel();
+    if (isIncompleteOrderSearch(query)) return;
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
       commit(query);
