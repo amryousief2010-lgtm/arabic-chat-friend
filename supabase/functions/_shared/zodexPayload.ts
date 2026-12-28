@@ -23,7 +23,7 @@ export type ErrorCode =
   | "ORDER_NOT_FOUND" | "NOT_ZODEX_CARRIER" | "NOT_ZODEX_UPLOAD_ELIGIBLE" | "PICKUP_EXCLUDED" | "STATUS_NOT_SHIPPABLE" | "HAS_WAYBILL" | "ALREADY_SENT"
   | "SECTOR_MISSING" | "SECTOR_UNCONFIRMED" | "SECTOR_UNKNOWN"
   | "PHONE_INVALID" | "NAME_MISSING" | "ADDRESS_MISSING"
-  | "COD_INVALID" | "COD_MISMATCH" | "PREPAID_PRESENT" | "WEIGHT_MISSING";
+  | "COD_INVALID" | "COD_MISMATCH" | "PREPAID_NEGATIVE" | "PREPAID_EXCEEDS_TOTAL" | "WEIGHT_MISSING";
 export type WarningCode = "WEIGHT_PARTIAL" | "PHONE2_DROPPED" | "SECTOR_BASIS_CHANGED" | "DUPLICATE_IN_BATCH" | "NOTES_TRUNCATED";
 
 export const MESSAGES_AR: Record<ErrorCode | WarningCode, string> = {
@@ -40,9 +40,10 @@ export const MESSAGES_AR: Record<ErrorCode | WarningCode, string> = {
   PHONE_INVALID: "رقم الموبايل غير صحيح (لازم 11 رقم يبدأ بـ 010/011/012/015)",
   NAME_MISSING: "اسم العميل ناقص",
   ADDRESS_MISSING: "العنوان ناقص",
-  COD_INVALID: "مبلغ التحصيل لازم يكون رقم صحيح أكبر من صفر",
+  COD_INVALID: "مبلغ التحصيل لازم يكون رقم صحيح صفر أو أكبر",
   COD_MISMATCH: "إجمالي الطلب مش مطابق لحساب الأصناف والشحن (راجع الطلب)",
-  PREPAID_PRESENT: "فيه مبلغ مدفوع مقدماً (عربون/تحويل)، التحصيل مش هيساوي الإجمالي",
+  PREPAID_NEGATIVE: "المبلغ المدفوع مقدماً غير صحيح (فيه قيمة سالبة)",
+  PREPAID_EXCEEDS_TOTAL: "المبلغ المدفوع مقدماً أكبر من إجمالي الطلب، التحصيل هيطلع بالسالب",
   WEIGHT_MISSING: "الوزن غير محسوب (الأصناف بدون وزن معروف)",
   WEIGHT_PARTIAL: "بعض الأصناف وزنها مجهول، الوزن المرسل جزئي",
   PHONE2_DROPPED: "الموبايل التاني غير صالح وتم تجاهله",
@@ -76,6 +77,38 @@ export interface ZodexShipment {
 export interface OrderResult { order_id: string; order_number: string; ok: boolean; errors: { code: ErrorCode; message: string }[]; warnings: { code: WarningCode; message: string }[]; shipment?: ZodexShipment; cod?: number; weight_kg?: number | null }
 
 const num = (v: unknown): number => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+
+/** Prepaid / transfer / deposit fields that reduce the cash Zodex should collect. */
+export const PREPAID_FIELDS = ["deposit_amount", "vodafone_cash_amount", "instapay_amount", "bank_transfer_amount", "other_amount"] as const;
+
+export type PrepaidOrderFields = Partial<Record<(typeof PREPAID_FIELDS)[number], number | string | null | undefined>>;
+
+/** Sum of prepaid amounts. Missing / non-numeric values count as 0; callers must reject negatives separately. */
+export function prepaidAmount(o: PrepaidOrderFields | null | undefined): number {
+  if (!o) return 0;
+  return PREPAID_FIELDS.reduce((s, k) => s + num(o[k]), 0);
+}
+
+/** True when any prepaid field is present and negative (or non-numeric after being set). */
+export function hasNegativePrepaid(o: PrepaidOrderFields | null | undefined): boolean {
+  if (!o) return false;
+  for (const k of PREPAID_FIELDS) {
+    const raw = o[k];
+    if (raw == null || raw === "") continue;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Zodex COD (`price` / `zodex_bulk_sent_cod.sent_cod`) = order total − prepaid.
+ * Returns null when total is missing / not finite.
+ */
+export function zodexCollectAmount(total: number | null | undefined, prepaid: number): number | null {
+  if (total == null || !Number.isFinite(Number(total))) return null;
+  return Number(total) - prepaid;
+}
 
 /** Same normalisation as SQL zodex_norm(). Keep in sync with the migration. */
 export function normalizeArabic(t: string | null | undefined): string {
@@ -265,15 +298,19 @@ export function buildOrderShipment(o: OrderSnap, sectors: Map<number, SectorSnap
   const address = String(o.delivery_address ?? "").trim() || String(o.customer_address ?? "").trim();
   if (!address) E("ADDRESS_MISSING");
 
-  // COD must equal orders.total exactly; total must be a positive whole number (Zodex price is Int) and consistent with its parts.
+  // COD sent to Zodex is remaining cash: total − prepaid (deposit / InstaPay / Vodafone Cash / bank / other).
+  // total may be 0 (100% discount) and prepaid may cover the full total; both yield COD 0, which Zodex accepts.
   const total = o.total == null ? NaN : Number(o.total);
-  if (!Number.isFinite(total) || total <= 0 || Math.round(total) !== total) E("COD_INVALID");
+  if (!Number.isFinite(total) || total < 0 || Math.round(total) !== total) E("COD_INVALID");
   else {
     const parts = num(o.subtotal) - num(o.discount) + num(o.delivery_fee) + num(o.extra_charge);
     if (Math.abs(parts - total) > 0.5) E("COD_MISMATCH");
   }
-  const prepaid = num(o.deposit_amount) + num(o.vodafone_cash_amount) + num(o.instapay_amount) + num(o.bank_transfer_amount) + num(o.other_amount);
-  if (prepaid > 0) E("PREPAID_PRESENT");
+  if (hasNegativePrepaid(o)) E("PREPAID_NEGATIVE");
+  const prepaid = prepaidAmount(o);
+  const cod = Number.isFinite(total) ? total - prepaid : NaN;
+  if (Number.isFinite(total) && prepaid > total) E("PREPAID_EXCEEDS_TOTAL");
+  else if (Number.isFinite(cod) && (cod < 0 || Math.round(cod) !== cod)) E("COD_INVALID");
 
   const w = computeWeightKg(o.items || []);
   if (!(w.kg > 0)) E("WEIGHT_MISSING"); else if (w.unknownLines > 0) W("WEIGHT_PARTIAL");
@@ -290,14 +327,14 @@ export function buildOrderShipment(o: OrderSnap, sectors: Map<number, SectorSnap
     phone_1: phone1!,
     ...(phone2 ? { phone_2: phone2 } : {}),
     service_type: SERVICE_DELIVER_AND_COLLECT,
-    price: total,
+    price: cod,
     weight: formatWeight(w.kg),
     address,
     ...(notes ? { notes } : {}),
     client_name: name.slice(0, 250),
     order_id: String(o.order_number).slice(0, 255),
   };
-  return { ...base, ok: true, shipment, cod: total, weight_kg: w.kg };
+  return { ...base, ok: true, shipment, cod, weight_kg: w.kg };
 }
 
 export interface BuildResult {

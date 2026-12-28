@@ -30,6 +30,21 @@ export {
   ZODEX_UPLOAD_PICKUP_AGOUZA_AR,
 } from "../../supabase/functions/_shared/zodexEligibility";
 
+export {
+  prepaidAmount as zodexPrepaidAmount,
+  zodexCollectAmount,
+} from "../../supabase/functions/_shared/zodexPayload";
+
+/** Arabic note next to the Zodex COD shown in the bulk-send dialog. */
+export function zodexCodNoteAr(cod: number | null | undefined, total?: number | null): string | null {
+  if (cod == null || !Number.isFinite(Number(cod))) return null;
+  if (Number(cod) === 0) return "لا يوجد مبلغ للتحصيل — الطلب مدفوع بالكامل أو إجماليه صفر";
+  if (total != null && Number.isFinite(Number(total)) && Number(total) > Number(cod)) {
+    return "الباقي بعد خصم المدفوع مقدماً";
+  }
+  return null;
+}
+
 export const ZODEX_INTEGRATION_START = "2026-07-07T00:00:00+02:00";
 export const NO_BILL_MIN_AGE_HOURS = 24;
 export const LAST9_PHONE_KEY_MIN = 9;

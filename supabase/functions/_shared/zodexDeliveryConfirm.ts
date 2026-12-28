@@ -44,6 +44,8 @@ export interface ShipmentSnapshot {
 
 export interface ConfirmInput {
   order_total: number | null | undefined;
+  /** Prepaid / transfer / deposit already collected. Expected Zodex COD = total − prepaid. */
+  order_prepaid?: number | null;
   order_delivery_fee?: number | null;
   api_code: number | null | undefined;
   snapshot: ShipmentSnapshot | null | undefined;
@@ -61,6 +63,19 @@ export interface ConfirmResult {
 const CENT = 0.5;
 const SERVICE_RE = /استبدال|تبديل|جزئ|مرتجع|ارتجاع|replace|exchange|partial|return/i;
 
+const nFin = (v: unknown): number | null => {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+/** Remaining cash Zodex should collect: total − prepaid. Null when total is missing / not finite. */
+export function expectedCollectAmount(total: number | null | undefined, prepaid: number | null | undefined): number | null {
+  const t = nFin(total);
+  if (t == null) return null;
+  return t - (nFin(prepaid) ?? 0);
+}
+
 export function compareAmount(total: number, cod: number, deliveryFee: number, allowances: number[]): "exact" | "shipping_fee" | null {
   if (Math.abs(cod - total) < CENT) return "exact";
   // Zodex adds its own shipping fee to COD only when the coc order did not already carry a delivery fee.
@@ -77,23 +92,36 @@ export function decideDeliveryConfirmation(input: ConfirmInput): ConfirmResult {
   if (code === 21) reasons.push("partial_return");
 
   const snap = input.snapshot ?? null;
-  const cod = snap && snap.cod != null && Number.isFinite(Number(snap.cod)) && Number(snap.cod) > 0 ? Number(snap.cod) : null;
-  const total = input.order_total != null && Number.isFinite(Number(input.order_total)) ? Number(input.order_total) : null;
+  const snapCod = snap && snap.cod != null && Number.isFinite(Number(snap.cod)) ? Number(snap.cod) : null;
+  const total = nFin(input.order_total);
+  const prepaid = nFin(input.order_prepaid) ?? 0;
+  const expected = total == null ? null : total - prepaid;
   let amountMatch: "exact" | "shipping_fee" | null = null;
+  let delivered: number | null = snapCod != null && snapCod > 0 ? snapCod : null;
 
-  if (total == null || !(total > 0)) reasons.push("order_total_missing");
-  else if (cod == null) reasons.push("amount_unknown");
+  if (total == null || total < 0) reasons.push("order_total_missing");
+  else if (prepaid < 0 || (expected != null && expected < 0)) reasons.push("amount_differs");
+  else if (expected === 0) {
+    // Fully prepaid or zero-total: Zodex COD 0 is a real exact match, not a missing amount.
+    if (snapCod === 0) { amountMatch = "exact"; delivered = 0; }
+    else if (snapCod == null) reasons.push("amount_unknown");
+    else {
+      amountMatch = compareAmount(0, snapCod, Number(input.order_delivery_fee || 0), input.shipping_fee_allowances || []);
+      if (!amountMatch) reasons.push("amount_differs");
+      delivered = snapCod;
+    }
+  } else if (snapCod == null || !(snapCod > 0)) reasons.push("amount_unknown");
   else {
-    amountMatch = compareAmount(total, cod, Number(input.order_delivery_fee || 0), input.shipping_fee_allowances || []);
+    amountMatch = compareAmount(expected!, snapCod, Number(input.order_delivery_fee || 0), input.shipping_fee_allowances || []);
     if (!amountMatch) reasons.push("amount_differs");
   }
-  if (snap && cod != null && snap.cod_first != null && Number(snap.cod_first) > 0 && Math.abs(Number(snap.cod_first) - cod) >= CENT) {
+  if (snap && delivered != null && snap.cod_first != null && Number.isFinite(Number(snap.cod_first)) && Math.abs(Number(snap.cod_first) - delivered) >= CENT) {
     reasons.push("cod_changed_by_zodex");
   }
   if (snap && (SERVICE_RE.test(String(snap.service_type || "")) || SERVICE_RE.test(String(snap.task_type || "")))) {
     reasons.push("replacement_or_partial_service");
   }
-  return { verdict: reasons.length ? "review" : "auto_confirm", reasons, delivered_amount: cod, amount_match: amountMatch };
+  return { verdict: reasons.length ? "review" : "auto_confirm", reasons, delivered_amount: delivered, amount_match: amountMatch };
 }
 
 /** Arabic labels for the review entry / notification. */
@@ -176,7 +204,7 @@ export interface PrepaidFields {
 
 const n0 = (v: unknown): number => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
 
-/** Same prepaid definition as zodexPayload.ts (orders with prepaid > 0 are not sent via addBulkShipments today). */
+/** Same prepaid definition as zodexPayload.ts: deposit + Vodafone Cash + InstaPay + bank transfer + other. */
 export function prepaidAmount(o: PrepaidFields | null | undefined): number {
   if (!o) return 0;
   return n0(o.deposit_amount) + n0(o.vodafone_cash_amount) + n0(o.instapay_amount) + n0(o.bank_transfer_amount) + n0(o.other_amount);
@@ -213,18 +241,20 @@ export function applyBulkSentCod(res: ConfirmResult, ctx: BulkConfirmContext): C
   const reasons: ReviewReason[] = res.reasons.filter((r) => r !== "amount_unknown" && r !== "amount_differs" && r !== "order_total_missing");
   let amountMatch: ConfirmResult["amount_match"] = null;
   const total = ctx.order_total != null && Number.isFinite(Number(ctx.order_total)) ? Number(ctx.order_total) : null;
-  if (total == null || !(total > 0)) reasons.push("order_total_missing");
-  else if (sentCod == null) reasons.push("amount_unknown");
+  const prepaid = n0(ctx.prepaid_now);
+  if (total == null || total < 0) reasons.push("order_total_missing");
+  else if (sentCod == null || sentCod < 0) reasons.push("amount_unknown");
   else {
-    const expected = total - n0(ctx.prepaid_now);
+    const expected = total - prepaid;
     // strict: the price we sent must equal what the courier should collect now (no shipping-fee allowance —
-    // coc sent the exact price itself).
-    if (expected > 0 && Math.abs(sentCod - expected) < CENT) amountMatch = "exact";
+    // coc sent the exact price itself). COD 0 is valid when total is 0 or prepaid covers the total.
+    if (prepaid < 0 || expected < 0) reasons.push("amount_differs");
+    else if (expected >= 0 && Math.abs(sentCod - expected) < CENT) amountMatch = "exact";
     else reasons.push("amount_differs");
     if (sent.order_total_at_send != null && Math.abs(Number(sent.order_total_at_send) - total) >= CENT && !reasons.includes("amount_differs")) {
       reasons.push("amount_differs");
     }
-    if (sent.prepaid_at_send != null && Math.abs(n0(sent.prepaid_at_send) - n0(ctx.prepaid_now)) >= CENT && !reasons.includes("amount_differs")) {
+    if (sent.prepaid_at_send != null && Math.abs(n0(sent.prepaid_at_send) - prepaid) >= CENT && !reasons.includes("amount_differs")) {
       reasons.push("amount_differs");
     }
   }

@@ -13,6 +13,7 @@ import { toCairoDateString } from "@/lib/cairoDate";
 import {
   isZodexUploadEligible,
   resolveZodexDeliveryMethodAr,
+  zodexCodNoteAr,
   ZODEX_UPLOAD_INELIGIBLE_AR,
 } from "@/lib/zodexClassify";
 
@@ -527,7 +528,15 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
                         </div>
                         <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                           {r?.sector_name && <span>القطاع: <span className="text-foreground">{r.sector_name}</span></span>}
-                          {r?.cod != null && <span>التحصيل: <span dir="ltr" className="text-foreground">{r.cod.toLocaleString("en-US")} ج</span></span>}
+                          {r?.cod != null && (
+                            <span data-testid="zodex-row-cod">
+                              التحصيل لزودكس:{" "}
+                              <span dir="ltr" className="text-foreground">{r.cod.toLocaleString("en-US")} ج.م</span>
+                              {zodexCodNoteAr(r.cod, c.total) && (
+                                <span className="text-muted-foreground"> — {zodexCodNoteAr(r.cod, c.total)}</span>
+                              )}
+                            </span>
+                          )}
                           {r?.weight_kg != null && <span>الوزن: <span dir="ltr">{r.weight_kg} kg</span></span>}
                         </div>
                         {otherErrors.length > 0 && (

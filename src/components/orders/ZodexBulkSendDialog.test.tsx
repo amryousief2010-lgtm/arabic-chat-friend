@@ -153,6 +153,34 @@ describe("ZodexBulkSendDialog — no auto-select, already-sent exclusion, today-
     expect(checkedBoxes().length).toBe(0);
   });
 
+  it("shows remaining Zodex COD, including 0 ج.م for fully prepaid / zero-total orders, and keeps them selectable", async () => {
+    invoke.mockImplementation(async (_fn: string, opts: any) => ({
+      data: {
+        dry_run: true, kill_switch_enabled: true, max_per_batch: 100, requested: opts.body.order_ids.length, ready: opts.body.order_ids.length, failed: 0,
+        results: opts.body.order_ids.map((id: string) => ({
+          order_id: id, order_number: "ORD-" + id, customer_name: "x", sector_id: 1, sector_name: "قطاع",
+          ok: true, cod: id === "zero" ? 0 : id === "partial" ? 300 : 500, weight_kg: 1, errors: [], warnings: [],
+        })),
+      },
+      error: null,
+    }));
+    render(<ZodexBulkSendDialog open onOpenChange={() => {}} orders={[
+      mk("zero", { total: 0 }),
+      mk("full", { total: 500 }),
+      mk("partial", { total: 500 }),
+    ]} onSent={() => {}} />);
+    await waitFor(() => expect(screen.getAllByText("جاهز للإرسال").length).toBe(3));
+    const rows = screen.getAllByTestId("zodex-bulk-row");
+    expect(within(rows[0]).getByTestId("zodex-row-cod")).toHaveTextContent("0 ج.م");
+    expect(within(rows[0]).getByTestId("zodex-row-cod")).toHaveTextContent("لا يوجد مبلغ للتحصيل");
+    expect(within(rows[1]).getByTestId("zodex-row-cod")).toHaveTextContent("500 ج.م");
+    expect(within(rows[2]).getByTestId("zodex-row-cod")).toHaveTextContent("300 ج.م");
+    expect(within(rows[2]).getByTestId("zodex-row-cod")).toHaveTextContent("الباقي بعد خصم المدفوع مقدماً");
+    fireEvent.click(screen.getByTestId("zodex-select-all"));
+    expect(checkedBoxes().length).toBe(3);
+    expect(screen.getByTestId("zodex-confirm-send")).toHaveTextContent("(3)");
+  });
+
   it("Orders.tsx loads zodex_shipment_id / zodex_sent_at in both fetch paths", () => {
     const src = readFileSync("src/pages/Orders.tsx", "utf8");
     expect(src.match(/'zodex_shipment_id','zodex_sent_at',/g)?.length).toBe(2);
@@ -186,6 +214,8 @@ describe("Zodex bulk send — pure helpers", () => {
     expect(isBulkSendCandidate(mk("a", {
       source_warehouse_id: "rehearsal-agouza", source_warehouse_name: "مخزن فرع العجوزة",
     }))).toBe(true);
+    expect(isBulkSendCandidate(mk("a", { total: 0 }))).toBe(true);
+    expect(isBulkSendCandidate(mk("a", { total: 500 }))).toBe(true);
   });
 
   it("splits by Cairo calendar day; missing created_at counts as today", () => {

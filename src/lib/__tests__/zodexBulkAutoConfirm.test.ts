@@ -18,10 +18,10 @@ function run(o: {
   code: number; total: number | null; prepaid?: number; itemsNow?: typeof items; sent?: BulkSentCod | null; snap?: ShipmentSnapshot | null;
 }) {
   const snap = o.snap ?? null;
-  const base = decideDeliveryConfirmation({ order_total: o.total, order_delivery_fee: 0, api_code: o.code, snapshot: snap, shipping_fee_allowances: [120] });
+  const base = decideDeliveryConfirmation({ order_total: o.total, order_prepaid: o.prepaid ?? 0, order_delivery_fee: 0, api_code: o.code, snapshot: snap, shipping_fee_allowances: [120] });
   return applyBulkSentCod(base, {
     order_total: o.total, prepaid_now: o.prepaid ?? 0, items_fingerprint_now: itemsFingerprint(o.itemsNow ?? items),
-    sent: o.sent === undefined ? sent : o.sent, has_zodex_cod: !!snap && snap.cod != null && Number(snap.cod) > 0,
+    sent: o.sent === undefined ? sent : o.sent, has_zodex_cod: !!snap && snap.cod != null && Number.isFinite(Number(snap.cod)) && Number(snap.cod) >= 0,
   });
 }
 
@@ -88,6 +88,43 @@ describe("addBulkShipments deliveries — sent COD auto-confirm (option 1)", () 
     const r = run({ code: 5, total: null });
     expect(r.verdict).toBe("review");
     expect(r.reasons).toContain("order_total_missing");
+  });
+
+  it("zero remaining COD: expected 0 and sentCod 0 → exact match, not order_total_missing", () => {
+    const zeroTotal: BulkSentCod = { ...sent, sent_cod: 0, order_total_at_send: 0, prepaid_at_send: 0 };
+    const r0 = run({ code: 5, total: 0, sent: zeroTotal });
+    expect(r0.verdict).toBe("auto_confirm");
+    expect(r0.reasons).toEqual([]);
+    expect(r0.amount_match).toBe("exact");
+    expect(r0.delivered_amount).toBe(0);
+    expect(r0.reasons).not.toContain("order_total_missing");
+
+    const fullyPrepaid: BulkSentCod = { ...sent, sent_cod: 0, order_total_at_send: 500, prepaid_at_send: 500 };
+    const rPay = run({ code: 5, total: 500, prepaid: 500, sent: fullyPrepaid });
+    expect(rPay.verdict).toBe("auto_confirm");
+    expect(rPay.amount_match).toBe("exact");
+  });
+
+  it("partial prepaid: total 500, prepaid 200, sentCod 300 → exact match", () => {
+    const dep: BulkSentCod = { ...sent, sent_cod: 300, order_total_at_send: 500, prepaid_at_send: 200 };
+    const r = run({ code: 5, total: 500, prepaid: 200, sent: dep });
+    expect(r.verdict).toBe("auto_confirm");
+    expect(r.amount_match).toBe("exact");
+    expect(r.delivered_amount).toBe(300);
+  });
+
+  it("COD mismatch (expected 300, sentCod 0) → flagged for review", () => {
+    const dep: BulkSentCod = { ...sent, sent_cod: 0, order_total_at_send: 500, prepaid_at_send: 200 };
+    const r = run({ code: 5, total: 500, prepaid: 200, sent: dep });
+    expect(r.verdict).toBe("review");
+    expect(r.reasons).toContain("amount_differs");
+  });
+
+  it("prepaid greater than total → review", () => {
+    const over: BulkSentCod = { ...sent, sent_cod: 0, order_total_at_send: 500, prepaid_at_send: 600 };
+    const r = run({ code: 5, total: 500, prepaid: 600, sent: over });
+    expect(r.verdict).toBe("review");
+    expect(r.reasons).toContain("amount_differs");
   });
 
   it("items fingerprint is order-independent and groups duplicates", () => {
