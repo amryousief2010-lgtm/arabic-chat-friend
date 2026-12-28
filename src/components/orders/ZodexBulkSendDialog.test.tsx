@@ -13,6 +13,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/components/orders/ZodexSectorSelect", () => ({ ZodexSectorSelect: () => <div data-testid="sector-select" /> }));
 
+import { AGOUZA_WAREHOUSE_ID, MAIN_WAREHOUSE_ID } from "@/lib/zodexClassify";
 import ZodexBulkSendDialog, {
   isAlreadySentToZodex,
   isBulkSendCandidate,
@@ -26,7 +27,8 @@ const daysAgo = (n: number) => new Date(now.getTime() - n * 24 * 3600 * 1000).to
 
 const mk = (id: string, extra: Partial<BulkCandidateOrder> = {}): BulkCandidateOrder => ({
   id, order_number: "ORD-" + id, status: "pending", shipping_company: null, shipping_bill_no: null,
-  customer_name: "عميل " + id, fulfillment_type: "delivery", created_at: now.toISOString(), ...extra,
+  customer_name: "عميل " + id, fulfillment_type: "delivery", created_at: now.toISOString(),
+  source_warehouse_id: AGOUZA_WAREHOUSE_ID, source_warehouse_name: "مخزن فرع العجوزة", ...extra,
 });
 
 function dryRunReply(ids: string[]) {
@@ -69,6 +71,21 @@ describe("ZodexBulkSendDialog — no auto-select, already-sent exclusion, today-
     expect(screen.getByTestId("zodex-confirm-send")).toHaveTextContent("(2)");
     fireEvent.click(screen.getByTestId("zodex-clear-selection"));
     expect(checkedBoxes().length).toBe(0);
+  });
+
+  it("hides main-warehouse pickup, private courier, and unknown-warehouse orders from the moderator list", async () => {
+    const orders = [
+      mk("agouza-delivery"),
+      mk("agouza-pickup", { fulfillment_type: "pickup" }),
+      mk("main-pickup", { fulfillment_type: "pickup", source_warehouse_id: MAIN_WAREHOUSE_ID, source_warehouse_name: "المخزن الرئيسي - المقر" }),
+      mk("kimo", { shipping_company: "مندوب خاص", source_warehouse_id: MAIN_WAREHOUSE_ID, source_warehouse_name: "المخزن الرئيسي - المقر" }),
+      mk("agouza-kimo", { shipping_company: "مندوب خاص" }),
+      mk("unknown", { source_warehouse_id: null, source_warehouse_name: null }),
+    ];
+    render(<ZodexBulkSendDialog open onOpenChange={() => {}} orders={orders} onSent={() => {}} />);
+    await waitFor(() => expect(invoke).toHaveBeenCalled());
+    expect(rowIds()).toEqual(["ORD-agouza-delivery", "ORD-agouza-pickup"]);
+    expect(invoke.mock.calls[0][1].body.order_ids).toEqual(["agouza-delivery", "agouza-pickup"]);
   });
 
   it("hides already-sent orders (bill no, zodex_shipment_id or zodex_sent_at)", async () => {
@@ -155,6 +172,20 @@ describe("Zodex bulk send — pure helpers", () => {
     expect(isBulkSendCandidate(mk("a", { shipping_company: "زودكس" }))).toBe(false);
     expect(isBulkSendCandidate(mk("a", { status: "delivered" }))).toBe(false);
     expect(isBulkSendCandidate(mk("a", { fulfillment_type: "pickup" }))).toBe(true);
+    expect(isBulkSendCandidate(mk("a", {
+      fulfillment_type: "pickup", source_warehouse_id: MAIN_WAREHOUSE_ID, source_warehouse_name: "المخزن الرئيسي - المقر",
+    }))).toBe(false);
+    expect(isBulkSendCandidate(mk("a", {
+      fulfillment_type: "delivery", shipping_company: "مندوب خاص",
+      source_warehouse_id: MAIN_WAREHOUSE_ID, source_warehouse_name: "المخزن الرئيسي - المقر",
+    }))).toBe(false);
+    expect(isBulkSendCandidate(mk("a", {
+      fulfillment_type: "delivery", shipping_company: "مندوب خاص",
+    }))).toBe(false);
+    expect(isBulkSendCandidate(mk("a", { source_warehouse_id: null, source_warehouse_name: null }))).toBe(false);
+    expect(isBulkSendCandidate(mk("a", {
+      source_warehouse_id: "rehearsal-agouza", source_warehouse_name: "مخزن فرع العجوزة",
+    }))).toBe(true);
   });
 
   it("splits by Cairo calendar day; missing created_at counts as today", () => {

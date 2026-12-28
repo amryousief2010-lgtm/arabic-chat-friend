@@ -10,6 +10,11 @@ import { toast } from "sonner";
 import { ZodexSectorSelect } from "@/components/orders/ZodexSectorSelect";
 import { setOrderZodexSector, zodexSectorErrorAr } from "@/hooks/useZodexSectors";
 import { toCairoDateString } from "@/lib/cairoDate";
+import {
+  isZodexUploadEligible,
+  resolveZodexDeliveryMethodAr,
+  ZODEX_UPLOAD_INELIGIBLE_AR,
+} from "@/lib/zodexClassify";
 
 export interface BulkCandidateOrder {
   id: string;
@@ -20,6 +25,8 @@ export interface BulkCandidateOrder {
   customer_name?: string | null;
   total?: number | null;
   fulfillment_type?: string | null;
+  source_warehouse_id?: string | null;
+  source_warehouse_name?: string | null;
   zodex_shipment_id?: string | null;
   zodex_sent_at?: string | null;
   created_at?: string | null;
@@ -112,7 +119,8 @@ export function isBulkSendCandidate(o: BulkCandidateOrder): boolean {
   return (
     !isAlreadySentToZodex(o) &&
     (!o.shipping_company || String(o.shipping_company).trim() === "") &&
-    !FINAL_STATUSES.has(String(o.status || "").trim())
+    !FINAL_STATUSES.has(String(o.status || "").trim()) &&
+    isZodexUploadEligible(o)
   );
 }
 
@@ -299,8 +307,17 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
   };
 
   const handleLiveSend = async () => {
-    const ids = readyChecked;
-    if (ids.length === 0 || !confirmedIrreversible) return;
+    const ids = readyChecked.filter((id) => {
+      const order = orders.find((o) => o.id === id);
+      return !!order && isZodexUploadEligible(order);
+    });
+    if (ids.length === 0 || !confirmedIrreversible) {
+      if (readyChecked.length > 0 && ids.length === 0) {
+        setErrorText(ZODEX_UPLOAD_INELIGIBLE_AR);
+        toast.error(ZODEX_UPLOAD_INELIGIBLE_AR);
+      }
+      return;
+    }
     setSending(true);
     setErrorText(null);
     try {
@@ -367,7 +384,8 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
         {candidates.length === 0 ? (
           <div className="rounded-lg border border-dashed p-8 text-center text-muted-foreground space-y-2">
             <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-600" />
-            <p className="font-medium text-foreground">لا توجد طلبات قيد الانتظار بدون بوليصة (غير المندوب الخاص) في القائمة الحالية.</p>
+            <p className="font-medium text-foreground">لا توجد طلبات مؤهلة للرفع على زودكس في القائمة الحالية.</p>
+            <p className="text-xs">يظهر هنا فقط «استلام من مخزن العجوزة» و«توصيل من منفذ العجوزة». استلام المخزن الرئيسي وتوصيل المندوب الخاص لا يُرفعان لزودكس.</p>
           </div>
         ) : liveData ? (
           <div className="space-y-4">
@@ -491,7 +509,9 @@ export default function ZodexBulkSendDialog({ open, onOpenChange, orders, onSent
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className="font-mono text-xs" dir="ltr">{c.order_number}</span>
                           <span className="truncate text-sm font-semibold">{r?.customer_name || c.customer_name || "—"}</span>
-                          {c.fulfillment_type === "pickup" && <Badge variant="outline" className="text-[10px]">استلام من العجوزة</Badge>}
+                          {resolveZodexDeliveryMethodAr(c) && (
+                            <Badge variant="outline" className="text-[10px]">{resolveZodexDeliveryMethodAr(c)}</Badge>
+                          )}
                           {showOlderOrders && olderIds.has(c.id) && (
                             <Badge variant="outline" className="text-[10px] border-[#F37346] text-[#F37346]" data-testid="zodex-older-badge">
                               أقدم{c.created_at ? " — " + toCairoDateString(c.created_at) : ""}

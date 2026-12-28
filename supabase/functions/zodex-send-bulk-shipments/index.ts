@@ -25,6 +25,27 @@ import {
   type SectorSnap,
 } from "../_shared/zodexPayload.ts";
 import { itemsFingerprint, prepaidAmount } from "../_shared/zodexDeliveryConfirm.ts";
+import {
+  isZodexUploadEligible,
+  ZODEX_UPLOAD_INELIGIBLE_AR,
+} from "../_shared/zodexEligibility.ts";
+
+async function loadWarehouseNames(
+  // deno-lint-ignore no-explicit-any
+  client: any,
+  ids: Array<string | null | undefined>,
+): Promise<Map<string, string>> {
+  const unique = [...new Set(ids.map((id) => String(id ?? "").trim()).filter(Boolean))];
+  const names = new Map<string, string>();
+  for (let i = 0; i < unique.length; i += 100) {
+    const { data } = await client.from("warehouses").select("id, name").in("id", unique.slice(i, i + 100));
+    // deno-lint-ignore no-explicit-any
+    for (const w of (data || []) as any[]) {
+      if (w?.id) names.set(String(w.id), String(w.name ?? ""));
+    }
+  }
+  return names;
+}
 
 const ALLOWED = [
   "general_manager",
@@ -119,7 +140,7 @@ Deno.serve(async (req) => {
     const { data, error } = await sb
       .from("orders")
       .select(
-        "id, order_number, status, shipping_company, fulfillment_type, shipping_bill_no, zodex_sent_at, subtotal, discount, delivery_fee, extra_charge, total, " +
+        "id, order_number, status, shipping_company, fulfillment_type, source_warehouse_id, shipping_bill_no, zodex_sent_at, subtotal, discount, delivery_fee, extra_charge, total, " +
           "deposit_amount, vodafone_cash_amount, instapay_amount, bank_transfer_amount, other_amount, notes, delivery_address, " +
           "zodex_sector_id, zodex_sector_confirmed, zodex_sector_basis, " +
           "customers(name, phone, phone2, address, governorate, city), order_items(quantity, product_name, offer_name, is_gift, product_id), order_offer_instances(offer_name, quantity)",
@@ -159,18 +180,26 @@ Deno.serve(async (req) => {
     });
   }
 
+  const warehouseNames = await loadWarehouseNames(
+    sb,
+    rawOrders.map((r) => r.source_warehouse_id),
+  );
+
   const orders: OrderSnap[] = rawOrders.map((r) => {
     const c = r.customers || {};
     metaByOrderId.set(r.id, {
       customer_name: String(c.name ?? "").trim(),
       sector_id: r.zodex_sector_id ?? null,
     });
+    const warehouseId = r.source_warehouse_id ?? null;
     return {
       id: r.id,
       order_number: r.order_number,
       status: r.status,
       shipping_company: r.shipping_company,
       fulfillment_type: r.fulfillment_type,
+      source_warehouse_id: warehouseId,
+      source_warehouse_name: warehouseId ? warehouseNames.get(String(warehouseId)) ?? null : null,
       shipping_bill_no: r.shipping_bill_no,
       zodex_sent_at: r.zodex_sent_at ?? null,
       subtotal: r.subtotal,
@@ -271,9 +300,14 @@ Deno.serve(async (req) => {
 
   const readyRows = built.results.filter((r) => r.ok && r.shipment);
   if (readyRows.length === 0) {
+    const blockedByMethod = built.results.some((r) =>
+      r.errors.some((e) => e.code === "NOT_ZODEX_UPLOAD_ELIGIBLE" || e.code === "NOT_ZODEX_CARRIER"),
+    );
     return json(
       {
-        error: "لا توجد طلبات جاهزة للإرسال في هذه الدفعة",
+        error: blockedByMethod
+          ? ZODEX_UPLOAD_INELIGIBLE_AR
+          : "لا توجد طلبات جاهزة للإرسال في هذه الدفعة",
         requested: built.requested,
         ready: 0,
         failed: built.failed,
@@ -289,9 +323,15 @@ Deno.serve(async (req) => {
   const readyIds = readyRows.map((r) => r.order_id);
   const { data: freshOrders, error: freshErr } = await admin
     .from("orders")
-    .select("id, order_number, shipping_bill_no, zodex_sent_at, shipping_company, status")
+    .select("id, order_number, shipping_bill_no, zodex_sent_at, shipping_company, status, fulfillment_type, source_warehouse_id")
     .in("id", readyIds);
   if (freshErr) return json({ error: "تعذّر التحقق النهائي من حالة الطلبات" }, 500);
+
+  const freshWarehouseNames = await loadWarehouseNames(
+    admin,
+    // deno-lint-ignore no-explicit-any
+    ((freshOrders || []) as any[]).map((fo) => fo.source_warehouse_id),
+  );
 
   const stillEligibleIds = new Set<string>();
   // deno-lint-ignore no-explicit-any
@@ -300,16 +340,34 @@ Deno.serve(async (req) => {
     const alreadySent = String(fo.zodex_sent_at ?? "").trim() !== "";
     const hasOtherCarrier = String(fo.shipping_company ?? "").trim() !== "";
     const isFinal = ["delivered", "cancelled", "returned", "draft"].includes(String(fo.status ?? ""));
-    if (!hasBill && !alreadySent && !hasOtherCarrier && !isFinal) {
+    const warehouseId = fo.source_warehouse_id ?? null;
+    const uploadOk = isZodexUploadEligible({
+      fulfillment_type: fo.fulfillment_type,
+      shipping_company: fo.shipping_company,
+      source_warehouse_id: warehouseId,
+      source_warehouse_name: warehouseId ? freshWarehouseNames.get(String(warehouseId)) ?? null : null,
+    });
+    if (!hasBill && !alreadySent && !hasOtherCarrier && !isFinal && uploadOk) {
       stillEligibleIds.add(fo.id);
     }
   }
 
   const eligibleRows = readyRows.filter((r) => stillEligibleIds.has(r.order_id));
   if (eligibleRows.length === 0) {
+    const blockedByMethod = ((freshOrders || []) as { fulfillment_type?: string | null; shipping_company?: string | null; source_warehouse_id?: string | null }[]).some((fo) => {
+      const warehouseId = fo.source_warehouse_id ?? null;
+      return !isZodexUploadEligible({
+        fulfillment_type: fo.fulfillment_type,
+        shipping_company: fo.shipping_company,
+        source_warehouse_id: warehouseId,
+        source_warehouse_name: warehouseId ? freshWarehouseNames.get(String(warehouseId)) ?? null : null,
+      });
+    });
     return json(
       {
-        error: "تم ربط أو إرسال جميع الطلبات المختارة بالفعل قبل تنفيذ الدفعة",
+        error: blockedByMethod
+          ? ZODEX_UPLOAD_INELIGIBLE_AR
+          : "تم ربط أو إرسال جميع الطلبات المختارة بالفعل قبل تنفيذ الدفعة",
         requested: built.requested,
         eligible: 0,
         succeeded: 0,
@@ -484,6 +542,23 @@ Deno.serve(async (req) => {
         error: errMsg,
       });
     }
+  }
+
+  // Report orders that failed the Agouza-only upload rule so a mixed batch is not silent.
+  for (const r of built.results) {
+    if (eligibleRows.some((e) => e.order_id === r.order_id)) continue;
+    const methodErr = r.errors.find((e) => e.code === "NOT_ZODEX_UPLOAD_ELIGIBLE" || e.code === "NOT_ZODEX_CARRIER");
+    if (!methodErr) continue;
+    failedCount++;
+    sendOutcomes.push({
+      order_id: r.order_id,
+      order_number: r.order_number,
+      ok: false,
+      waybill: null,
+      zodex_shipment_id: null,
+      sector_store_name: null,
+      error: methodErr.message,
+    });
   }
 
   const finalStatus =
