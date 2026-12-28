@@ -93,7 +93,7 @@ describe("voice router and data date (behaviour)", () => {
 
   it("every tool belongs to a group, every group tool exists, and any two groups give at most 12 tools", () => {
     const names = v.TOOLS.map((t: any) => t.name);
-    expect(names.length).toBe(68);
+    expect(names.length).toBe(75);
     const grouped = new Set(Object.values(v.TOOL_GROUPS).flatMap((g: any) => g.tools));
     for (const n of names) expect(grouped.has(n), n).toBe(true);
     for (const n of grouped) expect(names).toContain(n);
