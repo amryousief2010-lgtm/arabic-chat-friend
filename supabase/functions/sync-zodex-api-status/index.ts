@@ -121,14 +121,15 @@ Deno.serve(async (req) => {
   function confirmWithBulk(o: any, bill: string, apiCode: number | null, allowances: number[],
     ci: { cod: Map<string, ShipmentSnapshot & { source: string | null }>; items: Map<string, OrderItemLite[]>; sent: Map<string, BulkSentCod>; prepaid: Map<string, number> }): ConfirmResult {
     const snap = ci.cod.get(bill) ?? null;
+    const prepaidNow = ci.prepaid.get(o.id) ?? 0;
     const base = decideDeliveryConfirmation({
-      order_total: o.total, order_delivery_fee: o.delivery_fee, api_code: apiCode, snapshot: snap, shipping_fee_allowances: allowances,
+      order_total: o.total, order_prepaid: prepaidNow, order_delivery_fee: o.delivery_fee, api_code: apiCode, snapshot: snap, shipping_fee_allowances: allowances,
     });
     const sent = ci.sent.get(o.id + "|" + bill);
     if (!sent) return base;
-    const hasZodex = !!snap && snap.cod != null && Number(snap.cod) > 0;
+    const hasZodex = !!snap && snap.cod != null && Number.isFinite(Number(snap.cod)) && Number(snap.cod) >= 0;
     const res = applyBulkSentCod(base, {
-      order_total: o.total, prepaid_now: ci.prepaid.get(o.id) ?? 0, items_fingerprint_now: itemsFingerprint(ci.items.get(o.id) || []),
+      order_total: o.total, prepaid_now: prepaidNow, items_fingerprint_now: itemsFingerprint(ci.items.get(o.id) || []),
       sent, has_zodex_cod: hasZodex,
     });
     if (!hasZodex && !snap?.product_text && sent.product_desc) ci.cod.set(bill, { cod: null, product_text: sent.product_desc, source: "bulk_sent", ...(snap || {}) } as any);

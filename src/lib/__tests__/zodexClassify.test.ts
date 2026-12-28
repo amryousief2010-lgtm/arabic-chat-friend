@@ -9,6 +9,9 @@ import {
   isExpectedZodexShipment,
   last9PhoneKey,
   scoreCandidate,
+  zodexCodNoteAr,
+  zodexCollectAmount,
+  zodexPrepaidAmount,
   shouldOfferManualWaybill,
   suggestBillForOrder,
   type MissingBill,
@@ -149,5 +152,17 @@ describe("isExpectedZodexShipment / fulfillmentKeepsZodexWaybill", () => {
       shipping_company: "مندوب خاص",
       fulfillment_type: "delivery",
     })).toBe(false);
+  });
+});
+
+describe("Zodex remaining COD helpers", () => {
+  it("computes remaining COD as total − prepaid and labels zero / partial amounts", () => {
+    expect(zodexPrepaidAmount({ deposit_amount: 200, instapay_amount: 50 })).toBe(250);
+    expect(zodexCollectAmount(500, 200)).toBe(300);
+    expect(zodexCollectAmount(0, 0)).toBe(0);
+    expect(zodexCodNoteAr(0, 0)).toContain("لا يوجد مبلغ للتحصيل");
+    expect(zodexCodNoteAr(0, 500)).toContain("مدفوع بالكامل");
+    expect(zodexCodNoteAr(300, 500)).toContain("الباقي بعد خصم المدفوع مقدماً");
+    expect(zodexCodNoteAr(500, 500)).toBeNull();
   });
 });

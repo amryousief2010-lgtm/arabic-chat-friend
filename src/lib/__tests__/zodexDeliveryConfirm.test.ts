@@ -34,6 +34,24 @@ describe("delivery confirmation — amount", () => {
   });
   it("missing order total → review", () => {
     expect(decideDeliveryConfirmation({ ...base, order_total: null, snapshot: { cod: 1500 } }).reasons).toEqual(["order_total_missing"]);
+    expect(decideDeliveryConfirmation({ ...base, order_total: -10, snapshot: { cod: 1500 } }).reasons).toEqual(["order_total_missing"]);
+  });
+  it("zero remaining COD (total 0 or fully prepaid) + Zodex COD 0 → exact match", () => {
+    const zeroTotal = decideDeliveryConfirmation({ ...base, order_total: 0, snapshot: { cod: 0 } });
+    expect(zeroTotal).toEqual({ verdict: "auto_confirm", reasons: [], delivered_amount: 0, amount_match: "exact" });
+    const fullyPrepaid = decideDeliveryConfirmation({ ...base, order_total: 500, order_prepaid: 500, snapshot: { cod: 0 } });
+    expect(fullyPrepaid.verdict).toBe("auto_confirm");
+    expect(fullyPrepaid.amount_match).toBe("exact");
+    expect(fullyPrepaid.delivered_amount).toBe(0);
+  });
+  it("partial prepaid: expected COD = total − prepaid → exact match", () => {
+    const r = decideDeliveryConfirmation({ ...base, order_total: 500, order_prepaid: 200, snapshot: { cod: 300 } });
+    expect(r).toEqual({ verdict: "auto_confirm", reasons: [], delivered_amount: 300, amount_match: "exact" });
+  });
+  it("prepaid greater than total → review amount_differs", () => {
+    const r = decideDeliveryConfirmation({ ...base, order_total: 500, order_prepaid: 600, snapshot: { cod: 0 } });
+    expect(r.verdict).toBe("review");
+    expect(r.reasons).toContain("amount_differs");
   });
 });
 

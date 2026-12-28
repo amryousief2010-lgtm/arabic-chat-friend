@@ -119,12 +119,39 @@ describe("addBulkShipments dry-run payload builder", () => {
     expect(buildOrderShipment(base({ customer_phone2: "01112345678" }), sectors).shipment!.phone_2).toBe("01112345678");
     expect(maskPhone("01012345678")).toBe("*******678");
   });
-  it("checks COD: whole positive total, consistent with its parts, no prepayment", () => {
-    expect(codes(base({ total: 0 }))).toContain("COD_INVALID");
+  it("checks COD: whole remaining amount (total − prepaid), consistent with its parts", () => {
     expect(codes(base({ total: 1500.5, subtotal: 1380.5 }))).toContain("COD_INVALID");
     expect(codes(base({ total: 1700 }))).toContain("COD_MISMATCH");
-    expect(codes(base({ deposit_amount: 300 }))).toContain("PREPAID_PRESENT");
-    expect(codes(base({ instapay_amount: 100 }))).toContain("PREPAID_PRESENT");
+    expect(codes(base({ total: -1, subtotal: -121 }))).toContain("COD_INVALID");
+    expect(codes(base({ total: null }))).toContain("COD_INVALID");
+    expect(codes(base({ deposit_amount: -50 }))).toContain("PREPAID_NEGATIVE");
+  });
+  it("accepts fully prepaid, partially prepaid, and zero-total orders with remaining COD", () => {
+    const zero = buildOrderShipment(base({ total: 0, subtotal: 1500, discount: 1500, delivery_fee: 0 }), sectors);
+    expect(zero.ok).toBe(true);
+    expect(zero.cod).toBe(0);
+    expect(zero.shipment!.price).toBe(0);
+
+    const fullPay = buildOrderShipment(base({
+      total: 500, subtotal: 500, delivery_fee: 0, instapay_amount: 500,
+    }), sectors);
+    expect(fullPay.ok).toBe(true);
+    expect(fullPay.cod).toBe(0);
+    expect(fullPay.shipment!.price).toBe(0);
+
+    const partial = buildOrderShipment(base({
+      total: 500, subtotal: 500, delivery_fee: 0, deposit_amount: 200,
+    }), sectors);
+    expect(partial.ok).toBe(true);
+    expect(partial.cod).toBe(300);
+    expect(partial.shipment!.price).toBe(300);
+
+    expect(codes(base({
+      total: 500, subtotal: 500, delivery_fee: 0, vodafone_cash_amount: 600,
+    }))).toContain("PREPAID_EXCEEDS_TOTAL");
+    expect(buildOrderShipment(base({
+      total: 500, subtotal: 500, delivery_fee: 0, vodafone_cash_amount: 600,
+    }), sectors).ok).toBe(false);
   });
   it("never alters delivery_fee / total: offer-box shipping stays as saved (COD = total with the fee included)", () => {
     const o = base({ delivery_fee: 240, subtotal: 1260, total: 1500 });
