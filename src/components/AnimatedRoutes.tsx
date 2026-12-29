@@ -21,6 +21,7 @@ import {
 } from "@/lib/warehouseHubPaths";
 import { CALLER_LOOKUP_ROLES } from "@/constants/callerLookup";
 import { RISING_BONUS_TABLE_ROLES } from "@/lib/risingBonusTableAccess";
+import { findHrSidebarGroup, hrGroupAllowedRoles } from "@/config/hrSidebarGroups";
 
 // Wrap lazy() so that when a dynamically-imported chunk is missing (e.g. after a
 // new deploy invalidated old chunk hashes), we force a single hard reload instead
@@ -146,6 +147,7 @@ const HRWorkforceAnalysis = lazy(() => import("@/pages/hr/HRWorkforceAnalysis"))
 const HRPayDay1Report = lazy(() => import("@/pages/hr/HRPayDay1Report"));
 const HREmployeeProfile = lazy(() => import("@/pages/hr/HREmployeeProfile"));
 const HRPayDayBoard = lazy(() => import("@/pages/hr/HRPayDayBoard"));
+const HRSidebarGroupHub = lazy(() => import("@/pages/hr/HRSidebarGroupHub"));
 const OrgChartRoute = lazy(() => import("@/pages/OrgChartRoute"));
 const Warehouses = lazy(() => import("@/pages/modules/Warehouses"));
 const WarehouseManagementHub = lazy(() => import("@/pages/modules/WarehouseManagementHub"));
@@ -1153,6 +1155,21 @@ const AnimatedRoutes = () => {
           <Route path="/modules/hr" element={
             <ProtectedRoute allowedRoles={['general_manager', 'executive_manager', 'hr_manager']}>
               <PageTransition><HumanResources /></PageTransition>
+            </ProtectedRoute>
+          } />
+          <Route path="/hr/staff-affairs" element={
+            <ProtectedRoute allowedRoles={hrGroupAllowedRoles(findHrSidebarGroup("staff-affairs"))}>
+              <PageTransition><HRSidebarGroupHub groupId="staff-affairs" /></PageTransition>
+            </ProtectedRoute>
+          } />
+          <Route path="/hr/advances-deductions-payday" element={
+            <ProtectedRoute allowedRoles={hrGroupAllowedRoles(findHrSidebarGroup("advances-deductions-payday"))}>
+              <PageTransition><HRSidebarGroupHub groupId="advances-deductions-payday" /></PageTransition>
+            </ProtectedRoute>
+          } />
+          <Route path="/hr/accounts-permissions" element={
+            <ProtectedRoute allowedRoles={hrGroupAllowedRoles(findHrSidebarGroup("accounts-permissions"))}>
+              <PageTransition><HRSidebarGroupHub groupId="accounts-permissions" /></PageTransition>
             </ProtectedRoute>
           } />
           <Route path="/hr" element={
