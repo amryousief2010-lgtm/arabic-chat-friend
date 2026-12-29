@@ -37,6 +37,16 @@ const CashReportPage = lazy(() => import("./ShippingAccounts").then((m) => ({ de
 const BranchCostsPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.BranchCostsPage })));
 const FinReviewPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.FinReviewPage })));
 const AccountsImportPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.AccountsImportPage })));
+const ReportsIndexPage = lazy(() => import("./ShippingReports").then((m) => ({ default: m.ReportsIndexPage })));
+const ReportPage = lazy(() => import("./ShippingReports").then((m) => ({ default: m.ReportPage })));
+const SummaryDashboardPage = lazy(() => import("./ShippingReports").then((m) => ({ default: m.SummaryDashboardPage })));
+const HomeDashboardPage = lazy(() => import("./ShippingReports").then((m) => ({ default: m.HomeDashboardPage })));
+const TasksPage = lazy(() => import("./ShippingModules").then((m) => ({ default: m.TasksPage })));
+const ChatsPage = lazy(() => import("./ShippingModules").then((m) => ({ default: m.ChatsPage })));
+const ClientRequestsPage = lazy(() => import("./ShippingModules").then((m) => ({ default: m.ClientRequestsPage })));
+const ComplaintsPage = lazy(() => import("./ShippingModules").then((m) => ({ default: m.ComplaintsPage })));
+const WhatsappPage = lazy(() => import("./ShippingModules").then((m) => ({ default: m.WhatsappPage })));
+const MerchantStockPage = lazy(() => import("./ShippingModules").then((m) => ({ default: m.MerchantStockPage })));
 
 type Shipment = {
   id: string;
@@ -86,6 +96,15 @@ const NAV = [
   ["/shipping/accounts/branches", "تكاليف الفروع"],
   ["/shipping/accounts/review", "مراجعة المحاسب"],
   ["/shipping/accounts/import", "استيراد الحسابات"],
+  ["/shipping/reports", "التقارير"],
+  ["/shipping/dashboard", "لوحة الملخص"],
+  ["/shipping/home", "لوحة الشحن"],
+  ["/shipping/tasks", "التاسكات"],
+  ["/shipping/chats", "المحادثات"],
+  ["/shipping/requests", "طلبات العملاء"],
+  ["/shipping/complaints", "الشكاوي"],
+  ["/shipping/whatsapp", "واتساب"],
+  ["/shipping/stock", "مخزون الراسل"],
 ] as const;
 
 const COURIER_NAV = [
@@ -540,6 +559,16 @@ export default function ShippingModule() {
           <Route path="accounts/branches" element={<BranchCostsPage />} />
           <Route path="accounts/review" element={<FinReviewPage />} />
           <Route path="accounts/import" element={<AccountsImportPage />} />
+          <Route path="reports" element={<ReportsIndexPage />} />
+          <Route path="reports/:reportId" element={<ReportPage />} />
+          <Route path="dashboard" element={<SummaryDashboardPage />} />
+          <Route path="home" element={<HomeDashboardPage />} />
+          <Route path="tasks" element={<TasksPage />} />
+          <Route path="chats" element={<ChatsPage />} />
+          <Route path="requests" element={<ClientRequestsPage />} />
+          <Route path="complaints" element={<ComplaintsPage />} />
+          <Route path="whatsapp" element={<WhatsappPage />} />
+          <Route path="stock" element={<MerchantStockPage />} />
           <Route path="courier" element={<CourierHomePage />} />
           <Route path="courier/:waybill" element={<CourierShipmentPage />} />
           <Route path=":waybill" element={courierOnly ? <Navigate to="/shipping/courier" replace /> : <DetailPage />} />

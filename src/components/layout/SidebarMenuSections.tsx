@@ -312,6 +312,11 @@ export const moduleSections: ModuleSection[] = [
       { icon: Truck, label: "تقارير التوريد", path: "/shipping/accounts/supply", roles: ['accountant', 'shipping_ops_manager', 'general_manager', 'executive_manager'] },
       { icon: Truck, label: "تقرير الخزنة", path: "/shipping/accounts/cash", roles: ['accountant', 'general_manager', 'executive_manager'] },
       { icon: Truck, label: "مراجعة المحاسب", path: "/shipping/accounts/review", roles: ['accountant', 'general_manager', 'executive_manager'] },
+      { icon: Truck, label: "التقارير", path: "/shipping/reports", roles: ['shipping_clerk', 'shipping_ops_manager', 'accountant', 'general_manager', 'executive_manager'] },
+      { icon: Truck, label: "لوحة الملخص", path: "/shipping/dashboard", roles: ['shipping_ops_manager', 'accountant', 'general_manager', 'executive_manager'] },
+      { icon: Truck, label: "مخزون الراسل", path: "/shipping/stock", roles: ['shipping_clerk', 'shipping_ops_manager', 'general_manager', 'executive_manager'] },
+      { icon: Truck, label: "التاسكات", path: "/shipping/tasks", roles: ['shipping_clerk', 'shipping_ops_manager', 'general_manager', 'executive_manager'] },
+      { icon: Truck, label: "واتساب", path: "/shipping/whatsapp", roles: ['shipping_ops_manager', 'general_manager', 'executive_manager'] },
     ],
   },
   {

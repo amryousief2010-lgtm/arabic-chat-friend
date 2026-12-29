@@ -1,0 +1,199 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { openPrintWindow, escapeHtml } from "@/lib/printPdf";
+import {
+  ageBucket, ageDays, deliveryReturnRows, pickupByDay, rate, shipmentAgeRows,
+  ZODEX_REPORTS, type ReportShipment,
+} from "@/lib/shipping/reports";
+
+type Row = Record<string, string | number>;
+
+async function exportExcel(name: string, rows: Row[]) {
+  const XLSX = await import("xlsx");
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "تقرير");
+  XLSX.writeFile(wb, `${name}.xlsx`);
+}
+
+function printRows(title: string, rows: Row[]) {
+  const cols = rows[0] ? Object.keys(rows[0]) : [];
+  const head = cols.map((c) => `<th>${escapeHtml(c)}</th>`).join("");
+  const body = rows.map((r) => `<tr>${cols.map((c) => `<td>${escapeHtml(r[c])}</td>`).join("")}</tr>`).join("");
+  openPrintWindow(title, `<header><h1>${escapeHtml(title)}</h1></header><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`);
+}
+
+function ReportTable({ title, rows }: { title: string; rows: Row[] }) {
+  const cols = rows[0] ? Object.keys(rows[0]) : [];
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <CardTitle>{title}</CardTitle>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => void exportExcel(title, rows)}>تصدير Excel</Button>
+          <Button variant="outline" onClick={() => printRows(title, rows)}>طباعة</Button>
+        </div>
+      </CardHeader>
+      <CardContent className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/50"><tr>{cols.map((c) => <th key={c} className="p-2 text-right">{c}</th>)}</tr></thead>
+          <tbody>
+            {rows.map((r, i) => <tr key={i} className="border-t">{cols.map((c) => <td key={c} className="p-2">{String(r[c] ?? "—")}</td>)}</tr>)}
+          </tbody>
+        </table>
+        {!rows.length && <div className="p-6 text-center text-muted-foreground">لا توجد بيانات</div>}
+      </CardContent>
+    </Card>
+  );
+}
+
+function useReportData() {
+  const [ships, setShips] = useState<ReportShipment[]>([]);
+  const [couriers, setCouriers] = useState<any[]>([]);
+  const [govs, setGovs] = useState<any[]>([]);
+  const [branches, setBranches] = useState<any[]>([]);
+  const [safes, setSafes] = useState<any[]>([]);
+  const [supply, setSupply] = useState<any[]>([]);
+  const [collections, setCollections] = useState<any[]>([]);
+  const [ops, setOps] = useState<any[]>([]);
+  useEffect(() => {
+    void (async () => {
+      const [s, c, g, b, sf, su, co, op] = await Promise.all([
+        (supabase as any).from("shipping_shipments").select("waybill, status_code, cod, created_at, updated_at, courier_id, branch_id, governorate_id, failure_reason_id, sender_name").limit(5000),
+        (supabase as any).from("shipping_couriers").select("id, display_name, branch_id"),
+        (supabase as any).from("shipping_governorates").select("id, name"),
+        (supabase as any).from("shipping_branches").select("id, name"),
+        (supabase as any).from("shipping_safes").select("*"),
+        (supabase as any).from("shipping_supply_reports").select("*"),
+        (supabase as any).from("shipping_collection_reports").select("*"),
+        (supabase as any).from("shipping_fin_ops").select("op_type, amount, expense_branch, sender_branch, created_at"),
+      ]);
+      setShips(s.data || []);
+      setCouriers(c.data || []);
+      setGovs(g.data || []);
+      setBranches(b.data || []);
+      setSafes(sf.data || []);
+      setSupply(su.data || []);
+      setCollections(co.data || []);
+      setOps(op.data || []);
+    })();
+  }, []);
+  const govName = (id: string | null | undefined) => govs.find((g) => g.id === id)?.name || "بدون محافظة";
+  const courierName = (id: string | null | undefined) => couriers.find((c) => c.id === id)?.display_name || "بدون مندوب";
+  const branchName = (id: string | null | undefined) => branches.find((b) => b.id === id)?.name || "بدون فرع";
+  return { ships, couriers, safes, supply, collections, ops, govName, courierName, branchName };
+}
+
+export function ReportsIndexPage() {
+  return (
+    <Card>
+      <CardHeader><CardTitle>التقارير</CardTitle></CardHeader>
+      <CardContent className="grid sm:grid-cols-2 gap-2">
+        {ZODEX_REPORTS.map((r) => <Link key={r.id} className="border rounded p-2 text-primary underline" to={r.path}>{r.title}</Link>)}
+        <Link className="border rounded p-2 text-primary underline" to="/shipping/dashboard">لوحة الملخص</Link>
+        <Link className="border rounded p-2 text-primary underline" to="/shipping/home">لوحة الشحن الرئيسية</Link>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function ReportPage() {
+  const { reportId = "" } = useParams();
+  const data = useReportData();
+  const meta = ZODEX_REPORTS.find((r) => r.id === reportId);
+  const month = new Date().toISOString().slice(0, 7);
+  const rows = useMemo(() => {
+    const ships = data.ships;
+    if (reportId === "shipment-ages") return shipmentAgeRows(ships);
+    if (reportId === "monthly-pickup") return pickupByDay(ships, month);
+    if (reportId === "delivery-returns") return deliveryReturnRows(ships, data.govName);
+    if (reportId === "courier-turnover" || reportId === "courier-stats") {
+      return data.couriers.map((c) => {
+        const mine = ships.filter((s) => s.courier_id === c.id);
+        const delivered = mine.filter((s) => s.status_code === 5 || s.status_code === 18);
+        return { المندوب: c.display_name, مسند: mine.length, مسلّم: delivered.length, التحصيل: delivered.reduce((n, s) => n + (Number(s.cod) || 0), 0), الدوران: rate(delivered.length, mine.length) };
+      });
+    }
+    if (reportId === "courier-debt") {
+      return data.safes.filter((s) => s.kind === "courier").map((s) => ({
+        المندوب: s.display_name, الرصيد: Number(s.imported_balance) || 0, العمر: ageBucket(15),
+      }));
+    }
+    if (reportId === "sender-payments") {
+      return data.supply.map((r) => ({ التقرير: r.zodex_report_no || "محلي", الصافي: Number(r.row_net) || 0, العمر: ageBucket(ageDays(r.created_at)), مؤكد: r.confirmed ? "نعم" : "لا" }));
+    }
+    if (reportId === "sender-revenue" || reportId === "sender-monthly") {
+      const delivered = ships.filter((s) => s.status_code === 5);
+      const cod = delivered.reduce((n, s) => n + (Number(s.cod) || 0), 0);
+      return [{ الراسل: "نعام العاصمة", الشحنات: ships.length, المسلم: delivered.length, التحصيل: cod, المتوسط: delivered.length ? Math.round(cod / delivered.length) : 0 }];
+    }
+    if (reportId === "courier-commissions") {
+      return data.collections.map((r) => ({ المندوب: r.courier_name || "—", التحصيل: Number(r.total_cod) || 0, العمولة: Number(r.total_commission) || 0, الشحن: Number(r.total_shipping) || 0 }));
+    }
+    if (reportId === "branch-costs" || reportId === "branch-deliveries") {
+      const map = new Map<string, { recv: number; delivered: number; cod: number }>();
+      for (const s of ships) {
+        const name = data.branchName(s.branch_id);
+        const cur = map.get(name) || { recv: 0, delivered: 0, cod: 0 };
+        cur.recv += 1;
+        if (s.status_code === 5) { cur.delivered += 1; cur.cod += Number(s.cod) || 0; }
+        map.set(name, cur);
+      }
+      return [...map.entries()].map(([branch, v]) => ({ الفرع: branch, مستلم: v.recv, مسلّم: v.delivered, التحصيل: v.cod }));
+    }
+    if (reportId === "courier-daily") {
+      const today = new Date().toISOString().slice(0, 10);
+      return data.couriers.map((c) => {
+        const mine = ships.filter((s) => s.courier_id === c.id && (s.updated_at || s.created_at || "").slice(0, 10) === today);
+        return { المندوب: c.display_name, اليوم: today, العدد: mine.length, تسليم: mine.filter((s) => s.status_code === 5).length };
+      });
+    }
+    if (reportId === "stopped-senders") {
+      return [{ الراسل: "نعام العاصمة", الحالة: "نشط", ملاحظة: "الراسل الوحيد النشط في التصدير" }];
+    }
+    return [];
+  }, [reportId, data, month]);
+  if (!meta) return <div className="p-6">التقرير غير موجود</div>;
+  return <ReportTable title={meta.title} rows={rows as Row[]} />;
+}
+
+export function SummaryDashboardPage() {
+  const data = useReportData();
+  const delivered = data.ships.filter((s) => s.status_code === 5);
+  const returned = data.ships.filter((s) => [7, 8, 14].includes(s.status_code));
+  const collected = data.collections.reduce((n, r) => n + (Number(r.total_cod) || 0), 0);
+  const remitted = data.supply.reduce((n, r) => n + (Number(r.row_net) || Number(r.header_amount) || 0), 0);
+  const awaiting = data.ships.filter((s) => s.status_code === 5).reduce((n, s) => n + (Number(s.cod) || 0), 0) - collected;
+  const rows: Row[] = [
+    { البند: "سرعة الوصول / SLA 3 أيام", القيمة: "هدف 3 أيام" },
+    { البند: "إجمالي الشحنات", القيمة: data.ships.length },
+    { البند: "نسبة التسليم", القيمة: rate(delivered.length, data.ships.length) },
+    { البند: "نسبة المرتجع", القيمة: rate(returned.length, data.ships.length) },
+    { البند: "محصّل من المناديب", القيمة: collected },
+    { البند: "مورّد للراسل", القيمة: remitted },
+    { البند: "بانتظار التحصيل", القيمة: awaiting },
+    { البند: "سرعة التوريد", القيمة: "هدف 3 أيام" },
+    { البند: "سرعة التحصيل", القيمة: "هدف يومان" },
+  ];
+  return <ReportTable title="لوحة الملخص" rows={rows} />;
+}
+
+export function HomeDashboardPage() {
+  const data = useReportData();
+  const collected = data.ships.filter((s) => s.status_code === 5).reduce((n, s) => n + (Number(s.cod) || 0), 0);
+  const revenue = data.ops.filter((o) => ["تكلفة التوصيل", "تكلفة الارتجاع", "تكلفة وزن زائد"].includes(o.op_type)).reduce((n, o) => n + (Number(o.amount) || 0), 0);
+  const expenses = data.ops.filter((o) => String(o.op_type || "").includes("مصروف") || o.op_type === "أجور و مرتبات").reduce((n, o) => n + (Number(o.amount) || 0), 0);
+  const courierBal = data.safes.filter((s) => s.kind === "courier").reduce((n, s) => n + (Number(s.imported_balance) || 0), 0);
+  const managerBal = data.safes.filter((s) => s.kind === "manager").reduce((n, s) => n + (Number(s.imported_balance) || 0), 0);
+  const rows: Row[] = [
+    { البند: "المحصل", القيمة: collected },
+    { البند: "الإيراد", القيمة: revenue },
+    { البند: "المصروفات", القيمة: expenses },
+    { البند: "رصيد المناديب", القيمة: courierBal },
+    { البند: "رصيد المديرين", القيمة: managerBal },
+  ];
+  return <ReportTable title="لوحة الشحن الرئيسية" rows={rows} />;
+}
