@@ -7,6 +7,11 @@ import {
   courierCanTransition, courierNextStatuses, SEED_COURIERS, STAFF_ROLE_MAP, whatsappLink,
 } from "../shipping/courierFlow";
 import { isShippingCourierOnly, shippingCan } from "../shipping/permissions";
+import {
+  isShippingAssignableRole, SHIPPING_ASSIGNABLE_ROLES, visibleForShippingScope, warehouseForShippingBranch,
+} from "../shipping/employeeRoles";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 describe("courier commissions", () => {
   it("splits the 120 delivery fee into 100 courier and 20 company", () => {
@@ -66,5 +71,26 @@ describe("staff role mapping and courier permissions", () => {
     expect(shippingCan(["accountant"], "view_courier_kpis")).toBe(true);
     expect(shippingCan(["accountant"], "change_status")).toBe(false);
     expect(isShippingCourierOnly(["shipping_courier"])).toBe(true);
+  });
+});
+
+describe("shipping employee create and branch scope", () => {
+  it("lists the shipping roles the Employees form and create-employee must accept", () => {
+    expect(SHIPPING_ASSIGNABLE_ROLES).toEqual([
+      "shipping_clerk", "shipping_courier", "shipping_ops_manager", "shipping_helpdesk",
+    ]);
+    expect(isShippingAssignableRole("shipping_clerk")).toBe(true);
+    const employees = readFileSync(resolve(process.cwd(), "src/pages/Employees.tsx"), "utf8");
+    const createFn = readFileSync(resolve(process.cwd(), "supabase/functions/create-employee/index.ts"), "utf8");
+    for (const role of SHIPPING_ASSIGNABLE_ROLES) {
+      expect(employees).toContain(`'${role}'`);
+      expect(createFn).toContain(`'${role}'`);
+    }
+  });
+  it("defaults an unset scope to every branch and links المهندسين to Agouza", () => {
+    expect(visibleForShippingScope("branch-a", null)).toBe(true);
+    expect(visibleForShippingScope("branch-b", "branch-a")).toBe(false);
+    expect(visibleForShippingScope(null, "branch-a")).toBe(true);
+    expect(warehouseForShippingBranch("فرع المهندسين", null)).toBe("a970d469-37df-40e1-b99f-a49195a3778e");
   });
 });

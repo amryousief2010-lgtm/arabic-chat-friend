@@ -15,6 +15,13 @@ import {
 import {
   COURIER_TODAY_STATUSES, courierNextStatuses, STAFF_ROLE_MAP, telLink, whatsappLink,
 } from "@/lib/shipping/courierFlow";
+import { visibleForShippingScope } from "@/lib/shipping/employeeRoles";
+
+async function currentScopeBranch(userId: string | undefined): Promise<string | null> {
+  if (!userId) return null;
+  const scope = await (supabase as any).from("shipping_user_scopes").select("branch_id").eq("user_id", userId).maybeSingle();
+  return scope.data?.branch_id ?? null;
+}
 
 type Courier = {
   id: string;
@@ -68,7 +75,7 @@ function useBranches() {
 }
 
 export function MembersPage() {
-  const { roles } = useAuth();
+  const { roles, user } = useAuth();
   const branches = useBranches();
   const [rows, setRows] = useState<Courier[]>([]);
   const [q, setQ] = useState("");
@@ -76,8 +83,9 @@ export function MembersPage() {
   const [active, setActive] = useState("all");
   const load = useCallback(async () => {
     const { data } = await (supabase as any).from("shipping_couriers").select("*").order("display_name");
-    setRows((data || []) as Courier[]);
-  }, []);
+    const scopeBranch = await currentScopeBranch(user?.id);
+    setRows(((data || []) as Courier[]).filter((r) => visibleForShippingScope(r.branch_id, scopeBranch)));
+  }, [user?.id]);
   useEffect(() => { void load(); }, [load]);
   const branchName = (id: string | null) => branches.find((b) => b.id === id)?.name || "—";
   const filtered = rows.filter((r) => {
@@ -306,7 +314,7 @@ export function MemberFormPage() {
 }
 
 export function DispatchPage() {
-  const { roles } = useAuth();
+  const { roles, user } = useAuth();
   const [couriers, setCouriers] = useState<Courier[]>([]);
   const [ready, setReady] = useState<Shipment[]>([]);
   const [courierId, setCourierId] = useState("");
@@ -319,10 +327,11 @@ export function DispatchPage() {
     const c = await (supabase as any).from("shipping_couriers").select("*").eq("active", true).order("display_name");
     const s = await (supabase as any).from("shipping_shipments").select("*").eq("status_code", 3).order("created_at", { ascending: false }).limit(300);
     const sh = await (supabase as any).from("shipping_sheets").select("*").eq("sheet_type", "courier").order("created_at", { ascending: false }).limit(50);
-    setCouriers(c.data || []);
-    setReady(s.data || []);
-    setSheets(sh.data || []);
-  }, []);
+    const scopeBranch = await currentScopeBranch(user?.id);
+    setCouriers(((c.data || []) as Courier[]).filter((r) => visibleForShippingScope(r.branch_id, scopeBranch)));
+    setReady(((s.data || []) as Shipment[]).filter((r: any) => visibleForShippingScope(r.branch_id, scopeBranch)));
+    setSheets((sh.data || []).filter((r: any) => visibleForShippingScope(r.branch_id, scopeBranch)));
+  }, [user?.id]);
   useEffect(() => { void load(); }, [load]);
 
   const toggle = (id: string) => setPicked((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);

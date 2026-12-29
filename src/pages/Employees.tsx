@@ -40,6 +40,7 @@ import { toast } from 'sonner';
 import { UserPlus, MoreHorizontal, Shield, Search, Users, UserCheck, Warehouse, Calculator, ShoppingCart, Trash2, UserMinus, Egg, FlaskConical, Drumstick, Beef, Factory, Wheat, Megaphone, Crown, Building2, Truck, KeyRound, Copy, ChevronDown, ChevronUp, GripVertical, Filter } from 'lucide-react';
 import { z } from 'zod';
 import { useAuth, AppRole } from '@/hooks/useAuth';
+import { isShippingAssignableRole, warehouseForShippingBranch } from '@/lib/shipping/employeeRoles';
 import { formatDate } from "@/lib/dateFormat";
 import {
   AlertDialog,
@@ -176,7 +177,8 @@ const addEmployeeSchema = z.object({
   fullName: z.string().min(2, 'الاسم يجب أن يكون حرفين على الأقل').max(100),
   email: z.string().email('البريد الإلكتروني غير صالح').max(255),
   password: z.string().min(6, 'كلمة المرور يجب أن تكون 6 أحرف على الأقل'),
-  role: z.enum(['general_manager', 'executive_manager', 'sales_manager', 'sales_moderator', 'accountant', 'warehouse_supervisor', 'farm_manager', 'hatchery_manager', 'brooding_manager', 'slaughterhouse_manager', 'meat_factory_manager', 'feed_factory_manager', 'hr_manager', 'production_manager', 'marketing_sales_manager', 'financial_manager', 'quality_manager', 'shipping_company', 'private_delivery_rep', 'lab_treasury_keeper']),
+  role: z.enum(['general_manager', 'executive_manager', 'sales_manager', 'sales_moderator', 'accountant', 'warehouse_supervisor', 'farm_manager', 'hatchery_manager', 'brooding_manager', 'slaughterhouse_manager', 'meat_factory_manager', 'feed_factory_manager', 'hr_manager', 'production_manager', 'marketing_sales_manager', 'financial_manager', 'quality_manager', 'shipping_company', 'private_delivery_rep', 'lab_treasury_keeper', 'shipping_clerk', 'shipping_courier', 'shipping_ops_manager', 'shipping_helpdesk']),
+  shippingBranchId: z.string().optional(),
 });
 
 const Employees = () => {
@@ -201,6 +203,11 @@ const Employees = () => {
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newRole, setNewRole] = useState<AppRole>('sales_moderator');
+  const [newShippingBranchId, setNewShippingBranchId] = useState('');
+  const [shippingBranches, setShippingBranches] = useState<{ id: string; name: string; warehouse_id: string | null }[]>([]);
+  const [scopeTarget, setScopeTarget] = useState<Employee | null>(null);
+  const [scopeBranchId, setScopeBranchId] = useState('');
+  const [scopeSaving, setScopeSaving] = useState(false);
 
   // Department filter, collapsed sections, custom order persistence
   const ORDER_STORAGE_KEY = 'employees:dept-order:v1';
@@ -289,6 +296,9 @@ const Employees = () => {
 
   useEffect(() => {
     fetchEmployees();
+    void (supabase as any).from('shipping_branches').select('id, name, warehouse_id').order('name').then(({ data }: any) => {
+      setShippingBranches(data || []);
+    });
   }, []);
 
   const handleAddEmployee = async () => {
@@ -298,6 +308,7 @@ const Employees = () => {
         email: newEmail,
         password: newPassword,
         role: newRole,
+        shippingBranchId: newShippingBranchId || undefined,
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -315,6 +326,7 @@ const Employees = () => {
           password: newPassword,
           full_name: newFullName,
           role: newRole,
+          shipping_branch_id: isShippingAssignableRole(newRole) && newShippingBranchId ? newShippingBranchId : null,
         },
       });
 
@@ -358,6 +370,35 @@ const Employees = () => {
     setNewEmail('');
     setNewPassword('');
     setNewRole('sales_moderator');
+    setNewShippingBranchId('');
+  };
+
+  const saveShippingScope = async () => {
+    if (!scopeTarget) return;
+    setScopeSaving(true);
+    try {
+      if (!scopeBranchId) {
+        const { error } = await (supabase as any).from('shipping_user_scopes').delete().eq('user_id', scopeTarget.id);
+        if (error) throw error;
+      } else {
+        const branch = shippingBranches.find((b) => b.id === scopeBranchId);
+        const { error } = await (supabase as any).from('shipping_user_scopes').upsert({
+          user_id: scopeTarget.id,
+          branch_id: scopeBranchId,
+          warehouse_id: warehouseForShippingBranch(branch?.name, branch?.warehouse_id),
+          updated_by: user?.id,
+          updated_at: new Date().toISOString(),
+        });
+        if (error) throw error;
+      }
+      toast.success('تم حفظ نطاق فرع الشحن');
+      setScopeTarget(null);
+    } catch (error) {
+      console.error('Error saving shipping scope:', error);
+      toast.error('حدث خطأ أثناء حفظ نطاق الفرع');
+    } finally {
+      setScopeSaving(false);
+    }
   };
 
   const handleDeleteEmployee = async () => {
@@ -580,6 +621,14 @@ const Employees = () => {
       bg: 'bg-purple-500/10',
       roles: ['warehouse_supervisor'],
     },
+    {
+      key: 'shipping',
+      name: 'الشحن',
+      icon: Truck,
+      color: 'text-violet-700',
+      bg: 'bg-violet-500/10',
+      roles: ['shipping_clerk', 'shipping_ops_manager', 'shipping_helpdesk', 'shipping_courier'],
+    },
   ];
 
   return (
@@ -663,9 +712,30 @@ const Employees = () => {
                       <SelectItem value="hr_manager">مدير الموارد البشرية</SelectItem>
                       <SelectItem value="shipping_company">شركة الشحن</SelectItem>
                       <SelectItem value="private_delivery_rep">مندوب شحن خاص</SelectItem>
+                      <SelectItem value="shipping_clerk">موظفة الشحن</SelectItem>
+                      <SelectItem value="shipping_ops_manager">مدير تشغيل الشحن</SelectItem>
+                      <SelectItem value="shipping_helpdesk">مكتب مساعدة الشحن</SelectItem>
+                      <SelectItem value="shipping_courier">مندوب الشحن</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
+                {isShippingAssignableRole(newRole) && (
+                  <div className="space-y-2">
+                    <Label>نطاق فرع الشحن</Label>
+                    <Select value={newShippingBranchId || 'all'} onValueChange={(value) => setNewShippingBranchId(value === 'all' ? '' : value)}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">كل الفروع</SelectItem>
+                        {shippingBranches.map((b) => (
+                          <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">بدون تحديد يرى الموظف كل الفروع. فرع المهندسين مربوط بمخزن العجوزة.</p>
+                  </div>
+                )}
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>
@@ -890,6 +960,21 @@ const Employees = () => {
                             </DropdownMenuItem>
                           );
                         })}
+                        {employee.roles.some((r) => isShippingAssignableRole(r)) && (
+                          <DropdownMenuItem
+                            disabled={!isGeneralManager}
+                            onClick={() => {
+                              setScopeTarget(employee);
+                              setScopeBranchId('');
+                              void (supabase as any).from('shipping_user_scopes').select('branch_id').eq('user_id', employee.id).maybeSingle().then(({ data }: any) => {
+                                setScopeBranchId(data?.branch_id || '');
+                              });
+                            }}
+                          >
+                            <Truck className="w-4 h-4 ml-2" />
+                            نطاق فرع الشحن
+                          </DropdownMenuItem>
+                        )}
                         <div className="my-1 border-t border-border" />
                         <DropdownMenuItem onClick={() => handleResetAndCopy(employee)} disabled={!isGeneralManager}>
                           <KeyRound className="w-4 h-4 ml-2" />
@@ -1022,6 +1107,32 @@ const Employees = () => {
               <Button onClick={handleCustomReset} disabled={isResetLoading || customPassword.length < 8}>
                 {isResetLoading ? 'جاري الحفظ...' : 'تعيين ونسخ'}
               </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={!!scopeTarget} onOpenChange={(open) => { if (!open) setScopeTarget(null); }}>
+          <DialogContent className="sm:max-w-md" dir="rtl">
+            <DialogHeader>
+              <DialogTitle>نطاق فرع الشحن</DialogTitle>
+              <DialogDescription>
+                {scopeTarget ? `حدد فرع ${scopeTarget.full_name}. كل الفروع هو الافتراضي.` : ''}
+              </DialogDescription>
+            </DialogHeader>
+            <Select value={scopeBranchId || 'all'} onValueChange={(value) => setScopeBranchId(value === 'all' ? '' : value)}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">كل الفروع</SelectItem>
+                {shippingBranches.map((b) => (
+                  <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setScopeTarget(null)}>إلغاء</Button>
+              <Button onClick={() => void saveShippingScope()} disabled={scopeSaving}>{scopeSaving ? 'جاري الحفظ...' : 'حفظ'}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

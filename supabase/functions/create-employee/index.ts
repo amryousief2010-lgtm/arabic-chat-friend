@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
     const { data: roles } = await admin.from('user_roles').select('role').eq('user_id', verified.user.id)
     const requesterRoles: string[] = (roles ?? []).map((r: any) => r.role)
 
-    const { email, password, full_name, role } = await req.json()
+    const { email, password, full_name, role, shipping_branch_id } = await req.json()
     if (!email || !password || !full_name) return json({ error: 'email, password, full_name required' }, 400)
 
     // Build allowlist of roles the requester may assign — prevents privilege escalation.
@@ -43,6 +43,7 @@ Deno.serve(async (req) => {
       'warehouse_manager', 'warehouse_supervisor', 'accountant',
       'sales_moderator', 'private_delivery_rep', 'shipping_company',
       'agouza_warehouse_keeper',
+      'shipping_clerk', 'shipping_courier', 'shipping_ops_manager', 'shipping_helpdesk',
     ]
     let assignable: string[] = []
     if (requesterRoles.includes('general_manager')) {
@@ -72,6 +73,25 @@ Deno.serve(async (req) => {
       await admin.from('user_roles').update({ role: finalRole }).eq('user_id', created.user.id)
     }
 
+    const shippingRoles = ['shipping_clerk', 'shipping_courier', 'shipping_ops_manager', 'shipping_helpdesk']
+    if (shippingRoles.includes(finalRole) && shipping_branch_id) {
+      const { data: branch } = await admin
+        .from('shipping_branches')
+        .select('id, name, warehouse_id')
+        .eq('id', shipping_branch_id)
+        .maybeSingle()
+      if (!branch) return json({ error: 'فرع الشحن غير موجود', user_id: created.user.id }, 400)
+      const warehouseId = branch.warehouse_id
+        || (branch.name === 'فرع المهندسين' ? 'a970d469-37df-40e1-b99f-a49195a3778e' : null)
+      const { error: scopeErr } = await admin.from('shipping_user_scopes').upsert({
+        user_id: created.user.id,
+        branch_id: branch.id,
+        warehouse_id: warehouseId,
+        updated_by: verified.user.id,
+        updated_at: new Date().toISOString(),
+      })
+      if (scopeErr) return json({ error: scopeErr.message, user_id: created.user.id }, 500)
+    }
 
     return json({ success: true, user_id: created.user.id }, 200)
   } catch (e) {

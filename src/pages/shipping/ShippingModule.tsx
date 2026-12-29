@@ -11,6 +11,7 @@ import {
   SERVICE_TYPES, SHIPPING_STATUSES, statusLabel,
 } from "@/lib/shipping/statusModel";
 import { isShippingCourierOnly, maskShippingPhone, shippingCan } from "@/lib/shipping/permissions";
+import { visibleForShippingScope } from "@/lib/shipping/employeeRoles";
 
 const MembersPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.MembersPage })));
 const MemberFormPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.MemberFormPage })));
@@ -71,6 +72,7 @@ const COURIER_NAV = [
 ] as const;
 
 function useShipments(status?: number | number[]) {
+  const { user } = useAuth();
   const [rows, setRows] = useState<Shipment[]>([]);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -79,8 +81,13 @@ function useShipments(status?: number | number[]) {
     if (Array.isArray(status)) q = q.in("status_code", status);
     const { data, error: err } = await q;
     if (err) setError(err.message);
-    setRows((data || []) as Shipment[]);
-  }, [status]);
+    let scopeBranch: string | null = null;
+    if (user?.id) {
+      const scope = await (supabase as any).from("shipping_user_scopes").select("branch_id").eq("user_id", user.id).maybeSingle();
+      scopeBranch = scope.data?.branch_id ?? null;
+    }
+    setRows(((data || []) as Shipment[]).filter((r) => visibleForShippingScope(r.branch_id, scopeBranch)));
+  }, [status, user?.id]);
   useEffect(() => { void load(); }, [load]);
   return { rows, error, load };
 }
