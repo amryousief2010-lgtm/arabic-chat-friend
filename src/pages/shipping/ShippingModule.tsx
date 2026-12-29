@@ -12,6 +12,7 @@ import {
 } from "@/lib/shipping/statusModel";
 import { isShippingCourierOnly, maskShippingPhone, shippingCan } from "@/lib/shipping/permissions";
 import { visibleForShippingScope } from "@/lib/shipping/employeeRoles";
+import { normalizeImportPhone } from "@/lib/shipping/importNormalize";
 
 const MembersPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.MembersPage })));
 const MemberFormPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.MemberFormPage })));
@@ -164,7 +165,7 @@ function NewShipmentPage() {
     }
     const { data: user } = await supabase.auth.getUser();
     const { error } = await (supabase as any).from("shipping_shipments").insert({
-      waybill, recipient_name: form.recipient_name, phone1: form.phone1, address: form.address,
+      waybill, recipient_name: form.recipient_name, phone1: normalizeImportPhone(form.phone1), address: form.address,
       cod: Number(form.cod), product_text: form.product_text, service_type_id: Number(form.service_type_id),
       status_code: 1, sender_name: "نعام العاصمة", sender_zodex_id: 215, created_by: user.user?.id,
     });
@@ -411,6 +412,48 @@ function InventoryPage() {
   );
 }
 
+function AreasPage() {
+  const [rows, setRows] = useState<any[]>([]);
+  const [govs, setGovs] = useState<Record<string, string>>({});
+  const [onlyMissing, setOnlyMissing] = useState(false);
+  useEffect(() => {
+    void (supabase as any).from("shipping_areas").select("id, name, governorate_id, zodex_sector_id, needs_review, delivery_fee").order("name").limit(800)
+      .then(({ data }: any) => setRows(data || []));
+    void (supabase as any).from("shipping_governorates").select("id, name").then(({ data }: any) => {
+      setGovs(Object.fromEntries((data || []).map((g: any) => [g.id, g.name])));
+    });
+  }, []);
+  const filtered = onlyMissing ? rows.filter((r) => !r.governorate_id || r.needs_review) : rows;
+  return (
+    <Card>
+      <CardHeader><CardTitle>الأحياء والأسعار</CardTitle></CardHeader>
+      <CardContent className="space-y-2">
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} />
+          مناطق بدون محافظة
+        </label>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr>{["الحي", "المحافظة", "قطاع زودكس", "سعر افتراضي", "مراجعة"].map((h) => <th key={h} className="p-2 text-right">{h}</th>)}</tr></thead>
+            <tbody>
+              {filtered.map((r) => (
+                <tr key={r.id} className="border-t">
+                  <td className="p-2">{r.name || "—"}</td>
+                  <td className="p-2">{r.governorate_id ? (govs[r.governorate_id] || r.governorate_id) : "بدون محافظة"}</td>
+                  <td className="p-2">{r.zodex_sector_id ?? "—"}</td>
+                  <td className="p-2">{r.delivery_fee ?? "—"}</td>
+                  <td className="p-2">{r.needs_review || !r.governorate_id ? "مراجعة" : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!rows.length && <p className="text-sm text-muted-foreground">الأحياء الكاملة (~497) تُحمَّل من تصدير زودكس. القاهرة افتراضي 65 والجيزة 75. سعر الراسل نعام يُقرأ من قائمة أسعار الراسل.</p>}
+      </CardContent>
+    </Card>
+  );
+}
+
 function ImportPage() {
   const [msg, setMsg] = useState("الاستيراد الفعلي مؤجل. الجداول جاهزة لملفات زودكس: الشحنات والملاحظات والسجل، للراسل نعام فقط. فرق المطابقة المطلوب = 0.");
   return (
@@ -453,7 +496,7 @@ export default function ShippingModule() {
           <Route path="sheets" element={<SheetsPage />} />
           <Route path="inventory" element={<InventoryPage />} />
           <Route path="branches" element={<SimpleTablePage table="shipping_branches" title="الفروع" cols={["name", "zodex_id", "is_agouza_alias"]} />} />
-          <Route path="areas" element={<SimpleTablePage table="shipping_governorates" title="المحافظات والأسعار" cols={["name", "default_delivery_fee", "sla_hours"]} />} />
+          <Route path="areas" element={<AreasPage />} />
           <Route path="import" element={<ImportPage />} />
           <Route path="members" element={<MembersPage />} />
           <Route path="members/new" element={<MemberFormPage />} />

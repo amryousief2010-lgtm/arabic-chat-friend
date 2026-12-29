@@ -6,9 +6,10 @@ import {
 import { shippingCan } from "../shipping/permissions";
 
 describe("shipping status model", () => {
-  it("has all 38 Zodex statuses", () => {
-    expect(SHIPPING_STATUSES).toHaveLength(38);
-    expect(new Set(SHIPPING_STATUSES.map((s) => s.code)).size).toBe(38);
+  it("has all 38 Zodex statuses plus unknown", () => {
+    expect(SHIPPING_STATUSES.filter((s) => s.code !== 0)).toHaveLength(38);
+    expect(SHIPPING_STATUSES.find((s) => s.code === 0)?.nameAr).toBe("بدون حالة");
+    expect(new Set(SHIPPING_STATUSES.map((s) => s.code)).size).toBe(SHIPPING_STATUSES.length);
   });
   it("locks successful delivery and allows warehouse receive from pickup", () => {
     expect(canTransition(5, 4)).toBe(false);

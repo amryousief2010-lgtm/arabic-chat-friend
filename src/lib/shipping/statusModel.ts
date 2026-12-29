@@ -20,7 +20,10 @@ const S = (
   ...extra,
 });
 
+export const UNKNOWN_STATUS_CODE = 0;
+
 export const SHIPPING_STATUSES: ShippingStatus[] = [
+  S(0, "بدون حالة", "Unknown", "#6b7280", []),
   S(1, "طلب بيك أب", "Pickup Request", "#c800ff", [2, 3, 32]),
   S(2, "تم استلام البيك أب", "Pickup Done", "#ff6600", [3, 4]),
   S(3, "تم الاستلام في المخزن", "Warehouse Received", "#3337a3", [4, 16, 19, 27]),
