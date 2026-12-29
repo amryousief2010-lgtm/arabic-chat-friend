@@ -1,0 +1,14 @@
+DROP FUNCTION IF EXISTS public.shipping_reverse_fin_op(uuid, text);
+DROP FUNCTION IF EXISTS public.shipping_import_accounts_from_staging();
+DROP TABLE IF EXISTS public.shipping_fin_review;
+DROP TABLE IF EXISTS public.shipping_cash_totals;
+DROP TABLE IF EXISTS public.shipping_expense_categories;
+DROP TABLE IF EXISTS public.shipping_supply_items;
+DROP TABLE IF EXISTS public.shipping_supply_reports;
+DROP TABLE IF EXISTS public.shipping_collection_items;
+DROP TABLE IF EXISTS public.shipping_collection_reports;
+DROP TABLE IF EXISTS public.shipping_safe_transfers;
+DROP TABLE IF EXISTS public.shipping_fin_ops;
+DROP TABLE IF EXISTS public.shipping_safes;
+DROP TABLE IF EXISTS public.shipping_fin_op_types;
+DROP TABLE IF EXISTS public.shipping_payment_methods;

@@ -306,6 +306,12 @@ export const moduleSections: ModuleSection[] = [
       { icon: Truck, label: "الاستلام من المناديب", path: "/shipping/receive-couriers", roles: ['shipping_clerk', 'shipping_ops_manager', 'general_manager', 'executive_manager', 'warehouse_supervisor', 'agouza_warehouse_keeper'] },
       { icon: Truck, label: "مؤشرات المناديب", path: "/shipping/kpis", roles: ['shipping_clerk', 'shipping_ops_manager', 'accountant', 'general_manager', 'executive_manager'] },
       { icon: Truck, label: "شحناتي اليوم", path: "/shipping/courier", roles: ['shipping_courier', 'shipping_ops_manager', 'general_manager', 'executive_manager'] },
+      { icon: Truck, label: "العمليات المالية", path: "/shipping/accounts", roles: ['accountant', 'shipping_ops_manager', 'general_manager', 'executive_manager'] },
+      { icon: Truck, label: "الخزن", path: "/shipping/accounts/safes", roles: ['accountant', 'shipping_ops_manager', 'general_manager', 'executive_manager'] },
+      { icon: Truck, label: "تقارير التحصيل", path: "/shipping/accounts/collections", roles: ['accountant', 'shipping_ops_manager', 'general_manager', 'executive_manager'] },
+      { icon: Truck, label: "تقارير التوريد", path: "/shipping/accounts/supply", roles: ['accountant', 'shipping_ops_manager', 'general_manager', 'executive_manager'] },
+      { icon: Truck, label: "تقرير الخزنة", path: "/shipping/accounts/cash", roles: ['accountant', 'general_manager', 'executive_manager'] },
+      { icon: Truck, label: "مراجعة المحاسب", path: "/shipping/accounts/review", roles: ['accountant', 'general_manager', 'executive_manager'] },
     ],
   },
   {
