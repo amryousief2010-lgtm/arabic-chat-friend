@@ -1,8 +1,11 @@
-// Zodex portal login (admin-area). Credentials come ONLY from env:
-//   ZODEX_USERNAME / ZODEX_PASSWORD
-// Optional fallback session (staff logs in, pastes PHPSESSID):
-//   ZODEX_PORTAL_SESSION
+// Zodex portal login (admin-area). Credentials: env first, then Vault:
+//   ZODEX_USERNAME / zodex_portal_username
+//   ZODEX_PASSWORD / zodex_portal_password
+// Optional session (staff logs in, stores PHPSESSID):
+//   ZODEX_PORTAL_SESSION / zodex_portal_session
 // Never log credential values.
+
+import { getZodexSecret } from "./zodexSecrets.ts";
 
 export const ZODEX_PORTAL_BASE = "https://zodex-eg.com/admin-area";
 export const ZODEX_PORTAL_USERNAME_ENV = "ZODEX_USERNAME";
@@ -115,14 +118,26 @@ export class ZodexPortalClient {
     return await r.text();
   }
 
-  async loginFromEnv() {
-    const session = envGet(ZODEX_PORTAL_SESSION_ENV);
+  // deno-lint-ignore no-explicit-any
+  async loginFromEnv(admin?: any) {
+    const lookup = admin
+      ? {
+        session: await getZodexSecret("zodex_portal_session", { admin }),
+        email: await getZodexSecret("zodex_portal_username", { admin }),
+        password: await getZodexSecret("zodex_portal_password", { admin }),
+      }
+      : {
+        session: envGet(ZODEX_PORTAL_SESSION_ENV),
+        email: envGet(ZODEX_PORTAL_USERNAME_ENV),
+        password: envGet(ZODEX_PORTAL_PASSWORD_ENV),
+      };
+    const session = lookup.session;
     if (session.trim()) {
       this.cookies.set("PHPSESSID", session.trim());
       const idx = await this.get("/index.php");
       const c = classifyLoginPage(idx);
       if (c.onLogin) {
-        throw new ZodexLoginError("ZODEX_LOGIN_SESSION_EXPIRED", "ZODEX_LOGIN_SESSION_EXPIRED: ZODEX_PORTAL_SESSION is no longer valid");
+        throw new ZodexLoginError("ZODEX_LOGIN_SESSION_EXPIRED", "ZODEX_LOGIN_SESSION_EXPIRED: ZODEX_PORTAL_SESSION / zodex_portal_session is no longer valid");
       }
       if (c.weakPassword) {
         throw new ZodexLoginError("ZODEX_LOGIN_WEAK_PASSWORD", "ZODEX_LOGIN_WEAK_PASSWORD: Zodex is blocking the account until the password is changed");
@@ -130,12 +145,12 @@ export class ZodexPortalClient {
       return;
     }
 
-    const email = envGet(ZODEX_PORTAL_USERNAME_ENV).trim();
-    const password = envGet(ZODEX_PORTAL_PASSWORD_ENV).trim();
+    const email = lookup.email.trim();
+    const password = lookup.password.trim();
     if (!email || !password) {
       throw new ZodexLoginError(
         "ZODEX_LOGIN_CREDENTIALS_MISSING",
-        "ZODEX_LOGIN_CREDENTIALS_MISSING: set ZODEX_USERNAME and ZODEX_PASSWORD (portal admin account)",
+        "ZODEX_LOGIN_CREDENTIALS_MISSING: set ZODEX_USERNAME/ZODEX_PASSWORD or Vault zodex_portal_username/zodex_portal_password",
       );
     }
     await this.login(email, password);

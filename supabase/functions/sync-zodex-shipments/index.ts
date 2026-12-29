@@ -13,9 +13,10 @@
 // Gateway: verify_jwt=false on THIS function only so pg_net can call without
 // a service_role JWT. Auth is enforced in-function (cron secret OR user JWT).
 //
-// Portal credentials (never hardcoded, never logged):
-//   ZODEX_USERNAME / ZODEX_PASSWORD  — owner will set the approved ADMIN account
-//   ZODEX_PORTAL_SESSION             — optional PHPSESSID after a manual login
+// Portal credentials (never hardcoded, never logged). Env first, then Vault:
+//   ZODEX_USERNAME / zodex_portal_username
+//   ZODEX_PASSWORD / zodex_portal_password
+//   ZODEX_PORTAL_SESSION / zodex_portal_session  — optional PHPSESSID
 // Every portal row is filtered to shipper نعام العاصمة id 215.
 
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
@@ -434,7 +435,7 @@ Deno.serve(async (req) => {
 
   try {
     const client = new ZodexClient();
-    await withRetry("login", () => client.loginFromEnv());
+    await withRetry("login", () => client.loginFromEnv(supabase));
     stats.portal_user_env = ZODEX_PORTAL_USERNAME_ENV;
     stats.portal_password_env = ZODEX_PORTAL_PASSWORD_ENV;
     stats.shipper_id = ZODEX_SHIPPER_ID;
