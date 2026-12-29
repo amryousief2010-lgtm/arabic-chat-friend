@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { belongsToShipper215, filterShipper215Rows } from "../../../supabase/functions/_shared/zodexShipperFilter";
 import {
-  parseWebhookPayload, readWebhookSecret, stripWebhookImages, webhookClientAllowed, webhookSecretOk,
+  parseWebhookPayload, readWebhookSecret, stripWebhookImages, webhookClientAllowed, webhookEventAt, webhookSecretOk,
 } from "../../../supabase/functions/_shared/zodexWebhook";
 import { handleZodexWebhook } from "../../../supabase/functions/zodex-status-webhook/handler";
 import { classifyLoginPage, parseLoginForm } from "../../../supabase/functions/_shared/zodexPortalLogin";
@@ -46,6 +46,13 @@ describe("webhook auth, payload, idempotency contract", () => {
       expect(parsed.payload.updated_cod).toBe(80);
       expect(JSON.stringify(parsed.stored)).not.toMatch(/iVBORw0KGgo/);
     }
+  });
+  it("interprets zoneless Zodex timestamps as Africa/Cairo, not UTC", () => {
+    // 12:40 Cairo in December (UTC+2) is 10:40 UTC.
+    expect(webhookEventAt("2026-12-29 12:40:00")).toBe("2026-12-29T10:40:00.000Z");
+    expect(webhookEventAt("2026-12-29T12:40:00")).toBe("2026-12-29T10:40:00.000Z");
+    // Explicit zone is left alone.
+    expect(webhookEventAt("2026-12-29T12:40:00Z")).toBe("2026-12-29T12:40:00.000Z");
   });
   it("rejects other client_id values", () => {
     expect(webhookClientAllowed("215")).toBe(true);

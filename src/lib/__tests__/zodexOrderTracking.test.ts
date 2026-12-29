@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildTrackingView, filterTrackingRows, groupTrackingRows, listPriceValue,
+  buildTrackingView, currentCairoMonthRange, filterTrackingRows, groupTrackingRows,
+  last30CairoDaysRange, listPriceValue, previousCairoMonthRange,
   sheetOrderValue, trackingGroup,
 } from "../zodexOrderTracking";
 
@@ -64,5 +65,11 @@ describe("zodex order tracking colours and groups", () => {
     expect(filterTrackingRows(rows, { q: "8041" })).toHaveLength(1);
     expect(filterTrackingRows(rows, { q: "منى" })).toHaveLength(1);
     expect(trackingGroup({ ...base, status_id: 3 })).toBe("warehouse");
+  });
+  it("date shortcuts cover last 30 Cairo days and the previous month", () => {
+    const now = new Date("2026-12-29T10:00:00Z");
+    expect(currentCairoMonthRange(now)).toEqual({ from: "2026-12-01", to: "2026-12-29" });
+    expect(last30CairoDaysRange(now)).toEqual({ from: "2026-11-30", to: "2026-12-29" });
+    expect(previousCairoMonthRange(now)).toEqual({ from: "2026-11-01", to: "2026-11-30" });
   });
 });

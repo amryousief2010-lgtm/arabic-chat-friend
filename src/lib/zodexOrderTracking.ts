@@ -252,3 +252,37 @@ export function maskTrackingPhone(phone: string | null | undefined, full: boolea
   if (digits.length < 7) return digits ? "***" : "—";
   return `${digits.slice(0, 3)}*****${digits.slice(-3)}`;
 }
+
+const cairoYmd = (now: Date) => {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(now);
+  const v = (t: string) => parts.find((p) => p.type === t)?.value || "";
+  return `${v("year")}-${v("month")}-${v("day")}`;
+};
+
+/** Current Cairo month, first day → today. Default tracking range. */
+export function currentCairoMonthRange(now: Date = new Date()): { from: string; to: string } {
+  const today = cairoYmd(now);
+  return { from: today.slice(0, 8) + "01", to: today };
+}
+
+/** Inclusive last 30 Cairo calendar days, ending today. */
+export function last30CairoDaysRange(now: Date = new Date()): { from: string; to: string } {
+  const today = cairoYmd(now);
+  const [y, m, d] = today.split("-").map(Number);
+  const start = new Date(Date.UTC(y, m - 1, d - 29));
+  const from = `${start.getUTCFullYear()}-${String(start.getUTCMonth() + 1).padStart(2, "0")}-${String(start.getUTCDate()).padStart(2, "0")}`;
+  return { from, to: today };
+}
+
+/** Previous Cairo calendar month, first day → last day. */
+export function previousCairoMonthRange(now: Date = new Date()): { from: string; to: string } {
+  const today = cairoYmd(now);
+  const [y, m] = today.split("-").map(Number);
+  const prevY = m === 1 ? y - 1 : y;
+  const prevM = m === 1 ? 12 : m - 1;
+  const lastDay = new Date(Date.UTC(prevY, prevM, 0)).getUTCDate();
+  const mm = String(prevM).padStart(2, "0");
+  return { from: `${prevY}-${mm}-01`, to: `${prevY}-${mm}-${String(lastDay).padStart(2, "0")}` };
+}

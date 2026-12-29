@@ -88,16 +88,48 @@ export function parseWebhookPayload(body: unknown): { ok: true; payload: ZodexWe
   return { ok: true, payload, stored: raw };
 }
 
+/** True when the timestamp already carries Z or a numeric offset. */
+export function webhookTimestampHasZone(timestamp: string): boolean {
+  return /(?:Z|[+-]\d{2}:?\d{2})$/i.test(String(timestamp || "").trim());
+}
+
+/**
+ * Convert a zoneless Africa/Cairo wall time to UTC ISO.
+ * Same offset probe as parseCairoDate (Egypt DST).
+ */
+export function cairoWallTimeToUtcIso(date: string, time: string): string | null {
+  const dm = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const tm = time.match(/^(\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (!dm || !tm) return null;
+  const y = Number(dm[1]), mo = Number(dm[2]), d = Number(dm[3]);
+  const h = Number(tm[1]), mi = Number(tm[2]), se = Number(tm[3] || "0");
+  const asUtc = Date.UTC(y, mo - 1, d, h, mi, se);
+  const fmt = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Africa/Cairo", hourCycle: "h23",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+  });
+  const parts = Object.fromEntries(fmt.formatToParts(new Date(asUtc)).map((p) => [p.type, p.value]));
+  const cairoAsUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
+  const t = asUtc - (cairoAsUtc - asUtc);
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+}
+
 export function webhookEventAt(timestamp: string): string {
-  const d = new Date(timestamp);
-  if (!Number.isNaN(d.getTime())) return d.toISOString();
-  // Zodex often sends "YYYY-MM-DD HH:MM:SS" Cairo wall clock.
-  const m = timestamp.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)/);
-  if (m) {
-    const iso = `${m[1]}T${m[2].length === 5 ? m[2] + ":00" : m[2]}+02:00`;
-    const d2 = new Date(iso);
-    if (!Number.isNaN(d2.getTime())) return d2.toISOString();
+  const raw = String(timestamp || "").trim();
+  if (!raw) return new Date().toISOString();
+  // Zodex sends Egyptian local time with no zone, e.g. "2026-12-29 12:40:00".
+  // `new Date("YYYY-MM-DD HH:MM:SS")` is treated as UTC in the edge runtime, which
+  // stores the event two/three hours late. Interpret zoneless values as Africa/Cairo.
+  if (!webhookTimestampHasZone(raw)) {
+    const m = raw.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}(?::\d{2})?))?/);
+    if (m) {
+      const iso = cairoWallTimeToUtcIso(m[1], m[2] ? (m[2].length === 5 ? m[2] + ":00" : m[2]) : "00:00:00");
+      if (iso) return iso;
+    }
   }
+  const d = new Date(raw);
+  if (!Number.isNaN(d.getTime())) return d.toISOString();
   return new Date().toISOString();
 }
 

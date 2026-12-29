@@ -11,7 +11,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Loader2, RefreshCw } from "lucide-react";
 import { format } from "date-fns";
 import {
-  canSeeFullPhone, filterTrackingRows, groupTrackingRows, maskTrackingPhone,
+  canSeeFullPhone, currentCairoMonthRange, filterTrackingRows, groupTrackingRows,
+  last30CairoDaysRange, maskTrackingPhone, previousCairoMonthRange,
   type TrackingRowInput, type TrackingRowView,
 } from "@/lib/zodexOrderTracking";
 
@@ -55,10 +56,13 @@ export default function ZodexOrderTrackingTab() {
   const [status, setStatus] = useState("all");
   const [moderator, setModerator] = useState("all");
   const [area, setArea] = useState("all");
-  const [from, setFrom] = useState(() => {
-    const d = new Date(); d.setDate(1); return d.toISOString().slice(0, 10);
-  });
-  const [to, setTo] = useState(() => new Date().toISOString().slice(0, 10));
+  const [from, setFrom] = useState(() => currentCairoMonthRange().from);
+  const [to, setTo] = useState(() => currentCairoMonthRange().to);
+
+  const applyRange = (range: { from: string; to: string }) => {
+    setFrom(range.from);
+    setTo(range.to);
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -154,7 +158,19 @@ export default function ZodexOrderTrackingTab() {
           ))}
         </TableBody>
       </Table>
-      {!rows.length && <div className="p-6 text-center text-muted-foreground">لا توجد صفوف</div>}
+      {!rows.length && (
+        <div className="p-6 text-center space-y-3">
+          <div className="text-muted-foreground">لا توجد أوردرات في الفترة المحددة ({from} → {to}).</div>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => applyRange(last30CairoDaysRange())}>
+              آخر 30 يوم
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => applyRange(previousCairoMonthRange())}>
+              الشهر السابق
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 

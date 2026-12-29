@@ -74,4 +74,12 @@ describe("zodex vault migration allowlist", () => {
     expect(portal).toMatch(/getZodexSecret\("zodex_portal_session"/);
     expect(helper).not.toMatch(/console\.(log|info|debug|warn|error)\([^)]*value/);
   });
+
+  it("portal health failures are counted from zodex_sync_runs since last success", () => {
+    const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/20261229140000_zodex_health_failures_from_runs.sql"), "utf8");
+    expect(sql).toMatch(/zodex_portal_failures_since_success/);
+    expect(sql).toMatch(/FROM public\.zodex_sync_runs/);
+    expect(sql).toMatch(/status = 'failed'/);
+    expect(sql).toMatch(/last_successful_zodex_sync_at/);
+  });
 });
