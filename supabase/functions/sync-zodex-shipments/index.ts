@@ -12,6 +12,11 @@
 //
 // Gateway: verify_jwt=false on THIS function only so pg_net can call without
 // a service_role JWT. Auth is enforced in-function (cron secret OR user JWT).
+//
+// Portal credentials (never hardcoded, never logged):
+//   ZODEX_USERNAME / ZODEX_PASSWORD  — owner will set the approved ADMIN account
+//   ZODEX_PORTAL_SESSION             — optional PHPSESSID after a manual login
+// Every portal row is filtered to shipper نعام العاصمة id 215.
 
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -55,8 +60,17 @@ import {
   userHasAnyRole,
   ZODEX_SYNC_ALLOWED_ROLES,
 } from "../_shared/require-user.ts";
+import { ZodexPortalClient, loginErrorPayload, ZODEX_PORTAL_PASSWORD_ENV, ZODEX_PORTAL_USERNAME_ENV } from "../_shared/zodexPortalLogin.ts";
+import {
+  belongsToShipper215,
+  extractShipperHintFromText,
+  filterShipper215Rows,
+  ZODEX_SHIPPER_215_QUERY,
+  ZODEX_SHIPPER_ID,
+} from "../_shared/zodexShipperFilter.ts";
+import { persistWaybillStatus, recordSyncHealth } from "../_shared/zodexStatusApply.ts";
+import { mapStatusCode } from "../_shared/zodexApiStatus.ts";
 
-const ZODEX_BASE = "https://zodex-eg.com/admin-area";
 const ITEMS_PER_PAGE = 50;
 // Hard safety ceiling on pages; the real stop condition is the time window.
 const MAX_PAGES_CEILING = 20;
@@ -96,52 +110,7 @@ function normalizeBillNo(s: string | null | undefined): string {
   return String(s || "").trim().toUpperCase().replace(/\s+/g, "");
 }
 
-class ZodexClient {
-  private cookies = new Map<string, string>();
-  private cookieHeader() {
-    return [...this.cookies.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
-  }
-  private captureCookies(res: Response) {
-    const list: string[] = (res.headers as any).getSetCookie?.() ??
-      (res.headers.get("set-cookie") ? [res.headers.get("set-cookie")!] : []);
-    for (const line of list) {
-      const m = line.match(/^\s*([^=;]+)=([^;]*)/);
-      if (m) this.cookies.set(m[1].trim(), m[2].trim());
-    }
-  }
-  async login(email: string, password: string) {
-    const g = await fetch(`${ZODEX_BASE}/login.php`, {
-      headers: { "User-Agent": "Mozilla/5.0" }, redirect: "manual",
-    });
-    this.captureCookies(g); await g.text();
-    const body = new URLSearchParams({
-      email, password, location: "", authorize: "1", "remember-me": "1",
-    });
-    const p = await fetch(`${ZODEX_BASE}/login.php`, {
-      method: "POST",
-      headers: {
-        "User-Agent": "Mozilla/5.0",
-        "Content-Type": "application/x-www-form-urlencoded",
-        Cookie: this.cookieHeader(),
-      },
-      body, redirect: "manual",
-    });
-    this.captureCookies(p); await p.text();
-    const idx = await this.get("/index.php");
-    if (idx.includes('id="email"') && idx.includes('id="password"')) {
-      throw new Error("Zodex login failed - still on login page");
-    }
-  }
-  async get(path: string, params?: Record<string, string | number>) {
-    const url = new URL(`${ZODEX_BASE}${path}`);
-    if (params) for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
-    const r = await fetch(url.toString(), {
-      headers: { "User-Agent": "Mozilla/5.0", Cookie: this.cookieHeader() },
-    });
-    this.captureCookies(r);
-    return await r.text();
-  }
-}
+class ZodexClient extends ZodexPortalClient {}
 
 interface ShipRow {
   bill_no: string;
@@ -155,6 +124,8 @@ interface ShipRow {
   updated_at: string | null;
   /** Column «رقم الطلب»: staff write the moderator's name here (may carry her phone). "" when the column is not found. */
   moderator_text: string;
+  shipper_id: number | null;
+  shipper_name: string;
   /** Delivery-confirmation snapshot (2026-12-14): header-located cells, "" / null when the header shift did not validate. */
   snap?: { cod: number | null; product_text: string; service_type: string; task_type: string; status_text: string; payment_status: string };
 }
@@ -299,6 +270,7 @@ function parseShippingRows(html: string, dbg?: any): ShipRow[] {
       if (sl.length < 3) sl.push(cells.map((c) => c.replace(/\d{7,}/g, "#").slice(0, 60)));
     }
 
+    const hint = extractShipperHintFromText(cells.join(" "));
     rows.push({
       bill_no: bill,
       phones: [...phoneSet],
@@ -308,6 +280,8 @@ function parseShippingRows(html: string, dbg?: any): ShipRow[] {
       created_at: createdAt,
       updated_at: updatedAt,
       moderator_text: moderatorText,
+      shipper_id: hint.shipper_id != null ? Number(hint.shipper_id) : null,
+      shipper_name: hint.shipper_name || "",
       snap,
     });
 
@@ -460,12 +434,10 @@ Deno.serve(async (req) => {
 
   try {
     const client = new ZodexClient();
-    await withRetry("login", () =>
-      client.login(
-        Deno.env.get("ZODEX_USERNAME")!,
-        Deno.env.get("ZODEX_PASSWORD")!,
-      )
-    );
+    await withRetry("login", () => client.loginFromEnv());
+    stats.portal_user_env = ZODEX_PORTAL_USERNAME_ENV;
+    stats.portal_password_env = ZODEX_PORTAL_PASSWORD_ENV;
+    stats.shipper_id = ZODEX_SHIPPER_ID;
 
     // ---- INCREMENTAL FETCH ----
     // shippings.php ignores its from/to parameters (verified), and lists rows
@@ -479,9 +451,13 @@ Deno.serve(async (req) => {
     let gracePagesLeft = 2;
     for (let page = 1; page <= maxPages; page++) {
       const html = await withRetry(`page ${page}`, () =>
-        client.get("/shippings.php", { items: ITEMS_PER_PAGE, page })
+        client.get("/shippings.php", { items: ITEMS_PER_PAGE, page, ...ZODEX_SHIPPER_215_QUERY })
       );
-      const rows = parseShippingRows(html, parseDbg);
+      const parsed = parseShippingRows(html, parseDbg);
+      const pageHasForeignShipper = /shipper|الراسل|client_id/i.test(html) && !html.includes("نعام العاصمة") && /ZX\d+/.test(html);
+      const filtered = filterShipper215Rows(parsed, { requireHint: pageHasForeignShipper });
+      const rows = filtered.kept.filter((r) => belongsToShipper215(r, { requireHint: false }));
+      stats.discarded_not_215 = (stats.discarded_not_215 || 0) + filtered.discarded + (parsed.length - filtered.kept.length - filtered.discarded);
       pagesFetched++;
       if (!rows.length) { paginationComplete = true; break; }
       fetched.push(...rows.filter((r) => rowInWindow(r, win)));
@@ -497,9 +473,22 @@ Deno.serve(async (req) => {
     if (!paginationComplete && sawOlderThanWindow && win.mode === "quick") paginationComplete = true;
     stats.moderator_column = { headers: parseDbg.headers ?? [], rows_total: parseDbg.rows_total ?? 0, rows_without_column: parseDbg.rows_without_order_no_col ?? 0, shifts: parseDbg.shifts ?? {}, header_idx: parseDbg.header_idx ?? null, td_lens: parseDbg.td_lens ?? {} };
     // Idempotency: one row per waybill, freshest wins (48h overlap re-reads rows).
-    const allRows: ShipRow[] = dedupeByBill(fetched);
+    const allRows: ShipRow[] = dedupeByBill(fetched).filter((r) => belongsToShipper215(r));
 
     stats.total_rows = allRows.length;
+
+    if (!dryRun) {
+      for (const r of allRows) {
+        try {
+          const code = mapStatusCode(r.snap?.status_text || r.status);
+          await persistWaybillStatus(supabase, {
+            bill_no: r.bill_no, shipper_id: 215, status_id: code,
+            status_ar: r.snap?.status_text || r.status, source: "portal",
+            actual_cod: r.snap?.cod ?? r.cod, event_at: r.updated_at || r.created_at || cycleStart,
+          });
+        } catch { /* status persist is additive; linking continues */ }
+      }
+    }
 
     // Delivery-confirmation snapshot (2026-12-14): store COD / product text / service type per waybill. Read-only for
     // linking (nothing below uses it); non-fatal; never in dry runs.
@@ -885,6 +874,9 @@ Deno.serve(async (req) => {
       if (win.mode === "full") patch.last_full_review_at = cycleStart;
       const { error: stErr } = await supabase.from("zodex_sync_state").upsert(patch, { onConflict: "id" });
       if (stErr) console.warn("zodex_sync_state upsert failed:", stErr.message);
+      if (!dryRun) await recordSyncHealth(supabase, "portal_pull", true);
+    } else if (!dryRun) {
+      await recordSyncHealth(supabase, "portal_pull", false, errors.join(" | ").slice(0, 500), "ZODEX_PORTAL_SYNC_INCOMPLETE");
     }
 
     await supabase.from("zodex_sync_runs").update({
@@ -907,13 +899,15 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e: any) {
+    const login = loginErrorPayload(e);
     if (!dryRun) await supabase.from("zodex_sync_runs").update({
       status: "failed",
-      summary: stats,
-      error_message: String(e?.message || e).slice(0, 2000),
+      summary: { ...stats, error_code: login.error_code },
+      error_message: String(login.error || e?.message || e).slice(0, 2000),
       finished_at: new Date().toISOString(),
     }).eq("id", run!.id);
-    return new Response(JSON.stringify({ success: false, error: String(e?.message || e), stats }), {
+    if (!dryRun) await recordSyncHealth(supabase, "portal_pull", false, login.error, login.error_code);
+    return new Response(JSON.stringify({ success: false, error: login.error, error_code: login.error_code, stats }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
