@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, NavLink, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Link, Navigate, NavLink, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,20 @@ import {
   canTransition, childWaybill, FAILURE_REASONS, returnCostAllowed,
   SERVICE_TYPES, SHIPPING_STATUSES, statusLabel,
 } from "@/lib/shipping/statusModel";
-import { maskShippingPhone, shippingCan } from "@/lib/shipping/permissions";
+import { isShippingCourierOnly, maskShippingPhone, shippingCan } from "@/lib/shipping/permissions";
+
+const MembersPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.MembersPage })));
+const MemberFormPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.MemberFormPage })));
+const DispatchPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.DispatchPage })));
+const DispatchSheetPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.DispatchSheetPage })));
+const ReceiveFromCouriersPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.ReceiveFromCouriersPage })));
+const CourierHomePage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.CourierHomePage })));
+const CourierShipmentPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.CourierShipmentPage })));
+const CourierKpisPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.CourierKpisPage })));
+const CourierDailyStatsPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.CourierDailyStatsPage })));
+const CourierTurnoverPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.CourierTurnoverPage })));
+const CourierLocationsPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.CourierLocationsPage })));
+const StaffRolesPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.StaffRolesPage })));
 
 type Shipment = {
   id: string;
@@ -42,6 +55,19 @@ const NAV = [
   ["/shipping/branches", "الفروع"],
   ["/shipping/areas", "الأحياء والأسعار"],
   ["/shipping/import", "استيراد زودكس"],
+  ["/shipping/members", "الأعضاء"],
+  ["/shipping/dispatch", "شيت التوزيع"],
+  ["/shipping/receive-couriers", "الاستلام من المناديب"],
+  ["/shipping/kpis", "مؤشرات المناديب"],
+  ["/shipping/courier-stats", "إحصائيات المندوب اليومية"],
+  ["/shipping/courier-turnover", "دوران المندوب"],
+  ["/shipping/locations", "لوكيشن المناديب"],
+  ["/shipping/staff", "مستويات الإدارة"],
+  ["/shipping/courier", "شحناتي"],
+] as const;
+
+const COURIER_NAV = [
+  ["/shipping/courier", "شحناتي اليوم"],
 ] as const;
 
 function useShipments(status?: number | number[]) {
@@ -392,7 +418,9 @@ function ImportPage() {
 }
 
 export default function ShippingModule() {
-  const items = useMemo(() => NAV, []);
+  const { roles } = useAuth();
+  const courierOnly = isShippingCourierOnly(roles);
+  const items = courierOnly ? COURIER_NAV : NAV;
   return (
     <div dir="rtl" className="p-3 md:p-5 space-y-3" style={{ ["--ship-violet" as any]: "#5b2d8e", ["--ship-orange" as any]: "#e8772e" }}>
       <div className="flex items-center justify-between gap-2">
@@ -401,26 +429,41 @@ export default function ShippingModule() {
       </div>
       <div className="flex gap-2 overflow-x-auto pb-1">
         {items.map(([to, label]) => (
-          <NavLink key={to} to={to} end={to === "/shipping"} className={({ isActive }) => `whitespace-nowrap rounded-full px-3 py-1 text-sm border ${isActive ? "bg-[#5b2d8e] text-white" : "bg-white"}`}>
+          <NavLink key={to} to={to} end={to === "/shipping" || to === "/shipping/courier"} className={({ isActive }) => `whitespace-nowrap rounded-full px-3 py-1 text-sm border ${isActive ? "bg-[#5b2d8e] text-white" : "bg-white"}`}>
             {label}
           </NavLink>
         ))}
       </div>
-      <Routes>
-        <Route index element={<ListPage title="كافة الشحنات" />} />
-        <Route path="new" element={<NewShipmentPage />} />
-        <Route path="pickup" element={<ListPage title="طلبات البيك أب" status={[1, 2, 32]} />} />
-        <Route path="scan" element={<ScanPage />} />
-        <Route path="postponed" element={<ListPage title="الشحنات المؤجلة" status={[6, 800]} />} />
-        <Route path="failed" element={<ListPage title="فشل التسليم" status={13} />} />
-        <Route path="returns" element={<ListPage title="متابعة المرتجعات" status={[7, 14, 19, 20, 21, 22, 24, 25, 27, 28, 31]} />} />
-        <Route path="sheets" element={<SheetsPage />} />
-        <Route path="inventory" element={<InventoryPage />} />
-        <Route path="branches" element={<SimpleTablePage table="shipping_branches" title="الفروع" cols={["name", "zodex_id", "is_agouza_alias"]} />} />
-        <Route path="areas" element={<SimpleTablePage table="shipping_governorates" title="المحافظات والأسعار" cols={["name", "default_delivery_fee", "sla_hours"]} />} />
-        <Route path="import" element={<ImportPage />} />
-        <Route path=":waybill" element={<DetailPage />} />
-      </Routes>
+      <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">جاري التحميل…</div>}>
+        <Routes>
+          <Route index element={courierOnly ? <Navigate to="/shipping/courier" replace /> : <ListPage title="كافة الشحنات" />} />
+          <Route path="new" element={<NewShipmentPage />} />
+          <Route path="pickup" element={<ListPage title="طلبات البيك أب" status={[1, 2, 32]} />} />
+          <Route path="scan" element={<ScanPage />} />
+          <Route path="postponed" element={<ListPage title="الشحنات المؤجلة" status={[6, 800]} />} />
+          <Route path="failed" element={<ListPage title="فشل التسليم" status={13} />} />
+          <Route path="returns" element={<ListPage title="متابعة المرتجعات" status={[7, 14, 19, 20, 21, 22, 24, 25, 27, 28, 31]} />} />
+          <Route path="sheets" element={<SheetsPage />} />
+          <Route path="inventory" element={<InventoryPage />} />
+          <Route path="branches" element={<SimpleTablePage table="shipping_branches" title="الفروع" cols={["name", "zodex_id", "is_agouza_alias"]} />} />
+          <Route path="areas" element={<SimpleTablePage table="shipping_governorates" title="المحافظات والأسعار" cols={["name", "default_delivery_fee", "sla_hours"]} />} />
+          <Route path="import" element={<ImportPage />} />
+          <Route path="members" element={<MembersPage />} />
+          <Route path="members/new" element={<MemberFormPage />} />
+          <Route path="members/:id" element={<MemberFormPage />} />
+          <Route path="dispatch" element={<DispatchPage />} />
+          <Route path="dispatch/:sheetId" element={<DispatchSheetPage />} />
+          <Route path="receive-couriers" element={<ReceiveFromCouriersPage />} />
+          <Route path="kpis" element={<CourierKpisPage />} />
+          <Route path="courier-stats" element={<CourierDailyStatsPage />} />
+          <Route path="courier-turnover" element={<CourierTurnoverPage />} />
+          <Route path="locations" element={<CourierLocationsPage />} />
+          <Route path="staff" element={<StaffRolesPage />} />
+          <Route path="courier" element={<CourierHomePage />} />
+          <Route path="courier/:waybill" element={<CourierShipmentPage />} />
+          <Route path=":waybill" element={courierOnly ? <Navigate to="/shipping/courier" replace /> : <DetailPage />} />
+        </Routes>
+      </Suspense>
     </div>
   );
 }

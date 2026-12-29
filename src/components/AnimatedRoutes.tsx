@@ -1324,7 +1324,7 @@ const AnimatedRoutes = () => {
             </ProtectedRoute>
           } />
           <Route path="/shipping/*" element={
-            <ProtectedRoute allowedRoles={['shipping_clerk', 'general_manager', 'executive_manager', 'warehouse_supervisor', 'agouza_warehouse_keeper']}>
+            <ProtectedRoute allowedRoles={['shipping_clerk', 'shipping_courier', 'shipping_ops_manager', 'shipping_helpdesk', 'accountant', 'general_manager', 'executive_manager', 'warehouse_supervisor', 'agouza_warehouse_keeper']}>
               <PageTransition><ShippingModule /></PageTransition>
             </ProtectedRoute>
           } />
