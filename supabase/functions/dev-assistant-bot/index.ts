@@ -9,6 +9,7 @@ import {
   verifyWebhookSignature,
   type DevRequestStatus,
 } from "../_shared/dev-assistant-core.ts";
+import { getDevAssistantSecret } from "../_shared/dev-assistant-secrets.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -23,8 +24,9 @@ function json(data: unknown, status = 200) {
   });
 }
 
-async function verifyBotAuth(req: Request, rawBody: string): Promise<{ ok: boolean; reason?: string }> {
-  const secret = Deno.env.get("DEV_ASSISTANT_BOT_SECRET")?.trim() || "";
+// deno-lint-ignore no-explicit-any
+async function verifyBotAuth(req: Request, rawBody: string, admin: any): Promise<{ ok: boolean; reason?: string }> {
+  const secret = await getDevAssistantSecret("dev_assistant_bot_secret", { admin });
   if (!secret) {
     return { ok: false, reason: "DEV_ASSISTANT_BOT_SECRET is not configured" };
   }
@@ -54,8 +56,8 @@ async function verifyBotAuth(req: Request, rawBody: string): Promise<{ ok: boole
 
 // deno-lint-ignore no-explicit-any
 async function deliverOutboxRow(admin: any, row: any) {
-  const webhookUrl = Deno.env.get("DEV_ASSISTANT_WEBHOOK_URL")?.trim() || "";
-  const webhookSecret = Deno.env.get("DEV_ASSISTANT_WEBHOOK_SECRET")?.trim() || "";
+  const webhookUrl = await getDevAssistantSecret("dev_assistant_webhook_url", { admin });
+  const webhookSecret = await getDevAssistantSecret("dev_assistant_webhook_secret", { admin });
   if (!webhookUrl) return { delivered: false, reason: "webhook_url_unset" };
 
   const rawBody = JSON.stringify(row.payload);
@@ -103,8 +105,14 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const admin = createClient(supabaseUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
   const rawBody = await req.text();
-  const auth = await verifyBotAuth(req, rawBody);
+  const auth = await verifyBotAuth(req, rawBody, admin);
   if (!auth.ok) {
     return json({ error: "Unauthorized bot request", reason: auth.reason }, 401);
   }
@@ -116,11 +124,6 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Invalid JSON body" }, 400);
   }
 
-  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-  const admin = createClient(supabaseUrl, serviceKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
 
   const action = String(body?.action || "");
   const nowIso = new Date().toISOString();

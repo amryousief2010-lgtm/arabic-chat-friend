@@ -14,6 +14,7 @@ import {
   type DevMemberRecord,
   type DevRequestStatus,
 } from "../_shared/dev-assistant-core.ts";
+import { getDevAssistantSecret } from "../_shared/dev-assistant-secrets.ts";
 
 declare const EdgeRuntime: { waitUntil?: (p: Promise<unknown>) => void } | undefined;
 
@@ -112,8 +113,8 @@ async function speakText(aiKey: string, speechText: string) {
 
 // deno-lint-ignore no-explicit-any
 async function deliverOutboxRow(admin: any, row: any) {
-  const webhookUrl = Deno.env.get("DEV_ASSISTANT_WEBHOOK_URL")?.trim() || "";
-  const webhookSecret = Deno.env.get("DEV_ASSISTANT_WEBHOOK_SECRET")?.trim() || "";
+  const webhookUrl = await getDevAssistantSecret("dev_assistant_webhook_url", { admin });
+  const webhookSecret = await getDevAssistantSecret("dev_assistant_webhook_secret", { admin });
 
   if (!webhookUrl) {
     // Keep row pending/failed with clear message so cron/retry can deliver once URL is configured
