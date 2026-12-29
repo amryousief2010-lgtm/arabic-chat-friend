@@ -48,7 +48,6 @@ import {
   Undo2,
   ClipboardCheck,
   FileText,
-  KeyRound,
   Receipt,
   MapPin,
   CalendarClock,
@@ -78,6 +77,13 @@ import { WEBSITE_ORDERS_PATH, WEBSITE_ORDERS_ROLES } from "@/config/websiteOrder
 import { B2B_QUOTES_LABEL, B2B_QUOTES_PATH, B2B_QUOTES_VIEW_ROLES } from "@/config/b2bQuotes";
 import { WEBSITE_PRODUCTS_PATH, WEBSITE_PRODUCTS_ROLES } from "@/config/websiteProducts";
 import { COSTS_AND_MARGINS_LABEL, COSTS_AND_MARGINS_PATH, COSTS_AND_MARGINS_ROLES } from "@/config/costsAndMargins";
+import {
+  HR_SECTION_ROLES,
+  HR_SIDEBAR_GROUPS,
+  hrGroupAllowedRoles,
+  isHrNavPath,
+  sidebarHrItemIsActive,
+} from "@/config/hrSidebarGroups";
 import { useCmFeatureGate } from "@/hooks/useCmFeatureGate";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -340,17 +346,13 @@ export const moduleSections: ModuleSection[] = [
     id: "hr",
     icon: UsersRound,
     label: "11. الموارد البشرية",
-    roles: ['general_manager', 'executive_manager', 'hr_manager', 'accountant', 'financial_manager'],
-    items: [
-      { icon: LayoutDashboard, label: "لوحة شؤون الموظفين", path: "/hr", roles: ['general_manager', 'executive_manager', 'hr_manager'] },
-      { icon: UsersRound, label: "بيانات الموظفين", path: "/hr/employees", roles: ['general_manager', 'executive_manager', 'accountant'] },
-      { icon: Network, label: "أماكن العمل والأقسام", path: "/hr/work-locations", roles: ['general_manager', 'executive_manager', 'hr_manager'] },
-      { icon: Receipt, label: "تقرير سلف الموظفين", path: "/hr/advances-report", roles: ['general_manager', 'executive_manager', 'hr_manager', 'accountant', 'financial_manager'] },
-      { icon: Receipt, label: "خصومات الموظفين", path: "/hr/deductions", roles: ['general_manager', 'executive_manager', 'hr_manager', 'accountant', 'financial_manager'] },
-      { icon: Wallet, label: "تقرير قبض موظفي يوم 1", path: "/hr/payday-report", roles: ['general_manager', 'executive_manager', 'hr_manager', 'accountant', 'financial_manager'] },
-      { icon: KeyRound, label: "حسابات دخول الموظفين", path: "/modules/hr", roles: ['general_manager', 'executive_manager', 'hr_manager'] },
-      { icon: Users, label: "إدارة المستخدمين والصلاحيات", path: "/employees", roles: ['general_manager'] },
-    ],
+    roles: HR_SECTION_ROLES,
+    items: HR_SIDEBAR_GROUPS.map((group) => ({
+      icon: group.icon,
+      label: group.label,
+      path: group.path,
+      roles: hrGroupAllowedRoles(group),
+    })),
   },
   {
     id: "management",
@@ -402,8 +404,12 @@ export const SidebarMenuSections = ({ onItemClick }: SidebarMenuProps) => {
   const userRoles: AppRole[] = roles && roles.length > 0 ? roles : (role ? [role] : []);
   const hasAnyRole = (allowed: AppRole[]) => userRoles.some((r) => allowed.includes(r));
 
+  const itemMatchesPath = (itemPath: string, pathname: string) =>
+    itemPath === pathname || sidebarHrItemIsActive(itemPath, pathname);
+
   const activeSectionId = moduleSections.find((s) =>
-    s.items.some((i) => i.path === location.pathname)
+    s.items.some((i) => itemMatchesPath(i.path, location.pathname))
+    || (s.id === "hr" && isHrNavPath(location.pathname))
   )?.id;
 
   const SCROLL_KEY = "sidebarScrollTop";
@@ -566,7 +572,8 @@ export const SidebarMenuSections = ({ onItemClick }: SidebarMenuProps) => {
     <nav ref={navRef} className="flex-1 p-3 space-y-1 overflow-y-auto">
       {visibleSections.map((section) => {
         const isOpen = openSections[section.id] ?? false;
-        const hasActiveItem = section.items.some((i) => i.path === location.pathname);
+        const hasActiveItem = section.items.some((i) => itemMatchesPath(i.path, location.pathname))
+          || (section.id === "hr" && isHrNavPath(location.pathname));
 
         return (
           <Collapsible
@@ -625,7 +632,8 @@ export const SidebarMenuSections = ({ onItemClick }: SidebarMenuProps) => {
                   const hasGroups = section.items.some((i) => i.group);
                   const renderLink = (item: MenuItem) => {
                     const targetPath = ordersPathOverride && item.path === "/orders" ? ordersPathOverride : item.path;
-                    const isActive = location.pathname === targetPath;
+                    const isActive = location.pathname === targetPath
+                      || sidebarHrItemIsActive(item.path, location.pathname);
                     const showBadge = item.path === "/notifications" && unreadCount > 0;
                     const showLabBadge = item.path === "/lab-treasury" && labApprovalsCount > 0;
                     const showInternalMsgBadge = item.path === "/internal-messages" && unreadInternalMessages > 0;

@@ -10,6 +10,7 @@ import {
   signWebhookPayload,
   validateApprovalBinding,
   validateMemberAccess,
+  validateProdPublishReady,
   type DevApprovalScope,
   type DevMemberRecord,
   type DevRequestStatus,
@@ -725,6 +726,13 @@ Deno.serve(async (req: Request) => {
       });
       if (!bindCheck.ok) {
         return json({ error: bindCheck.error, code: bindCheck.code }, 409);
+      }
+
+      if (scope === "production") {
+        const prodReady = validateProdPublishReady(propRow, { proposal_version: proposalVersion });
+        if (!prodReady.ok) {
+          return json({ error: prodReady.error, code: prodReady.code }, 409);
+        }
       }
 
       const nowIso = new Date().toISOString();

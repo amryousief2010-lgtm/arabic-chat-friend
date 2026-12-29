@@ -10,6 +10,8 @@ import {
   splitSpeechChunks,
   validateApprovalBinding,
   validateMemberAccess,
+  validateProdPublishReady,
+  proposalReadyForProdPublish,
   verifyWebhookSignature,
   type DevMemberRecord,
 } from "../../../../supabase/functions/_shared/dev-assistant-core.ts";
@@ -124,6 +126,38 @@ describe("Dev Assistant Roles & Approvals", () => {
     );
     expect(superseded.ok).toBe(false);
     if (!superseded.ok) expect(superseded.code).toBe("proposal_closed");
+  });
+
+  it("rejects production publish until the current proposal has commit_sha and rehearsal_url", () => {
+    const ready = {
+      id: "prop-1",
+      request_id: "req-1",
+      version: 2,
+      commit_sha: "abc12345",
+      rehearsal_url: "https://rehearsal.coceg.net",
+      status: "rehearsal_deployed",
+    };
+
+    expect(proposalReadyForProdPublish(ready)).toBe(true);
+    expect(validateProdPublishReady(ready, { proposal_version: 2 }).ok).toBe(true);
+
+    const missingSha = validateProdPublishReady(
+      { ...ready, commit_sha: null },
+      { proposal_version: 2 },
+    );
+    expect(missingSha.ok).toBe(false);
+    if (!missingSha.ok) expect(missingSha.code).toBe("prod_publish_requires_rehearsal");
+
+    const missingUrl = validateProdPublishReady(
+      { ...ready, rehearsal_url: "  " },
+      { proposal_version: 2 },
+    );
+    expect(missingUrl.ok).toBe(false);
+    if (!missingUrl.ok) expect(missingUrl.code).toBe("prod_publish_requires_rehearsal");
+
+    const staleVersion = validateProdPublishReady(ready, { proposal_version: 1 });
+    expect(staleVersion.ok).toBe(false);
+    if (!staleVersion.ok) expect(staleVersion.code).toBe("proposal_version_mismatch");
   });
 });
 
