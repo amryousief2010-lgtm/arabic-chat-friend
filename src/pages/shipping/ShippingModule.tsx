@@ -1,0 +1,426 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, NavLink, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import {
+  canTransition, childWaybill, FAILURE_REASONS, returnCostAllowed,
+  SERVICE_TYPES, SHIPPING_STATUSES, statusLabel,
+} from "@/lib/shipping/statusModel";
+import { maskShippingPhone, shippingCan } from "@/lib/shipping/permissions";
+
+type Shipment = {
+  id: string;
+  waybill: string;
+  recipient_name: string | null;
+  phone1: string | null;
+  address: string | null;
+  status_code: number;
+  cod: number | null;
+  shipping_fee: number | null;
+  return_fee: number | null;
+  product_text: string | null;
+  notes: string | null;
+  postpone_date: string | null;
+  created_at: string;
+  branch_id: string | null;
+};
+
+const NAV = [
+  ["/shipping", "كافة الشحنات"],
+  ["/shipping/new", "اضافة شحنة"],
+  ["/shipping/pickup", "طلبات البيك أب"],
+  ["/shipping/scan", "قراءة الباركود"],
+  ["/shipping/postponed", "الشحنات المؤجلة"],
+  ["/shipping/failed", "فشل التسليم"],
+  ["/shipping/returns", "متابعة المرتجعات"],
+  ["/shipping/sheets", "الشيتات"],
+  ["/shipping/inventory", "جرد الشحنات"],
+  ["/shipping/branches", "الفروع"],
+  ["/shipping/areas", "الأحياء والأسعار"],
+  ["/shipping/import", "استيراد زودكس"],
+] as const;
+
+function useShipments(status?: number | number[]) {
+  const [rows, setRows] = useState<Shipment[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    let q = (supabase as any).from("shipping_shipments").select("*").order("created_at", { ascending: false }).limit(500);
+    if (typeof status === "number") q = q.eq("status_code", status);
+    if (Array.isArray(status)) q = q.in("status_code", status);
+    const { data, error: err } = await q;
+    if (err) setError(err.message);
+    setRows((data || []) as Shipment[]);
+  }, [status]);
+  useEffect(() => { void load(); }, [load]);
+  return { rows, error, load };
+}
+
+function ShipmentTable({ rows, fullPhone }: { rows: Shipment[]; fullPhone: boolean }) {
+  const [q, setQ] = useState("");
+  const filtered = rows.filter((r) => {
+    const hay = [r.waybill, r.recipient_name, r.phone1, r.product_text].join(" ").toLowerCase();
+    return !q || hay.includes(q.toLowerCase());
+  });
+  const codSum = filtered.reduce((s, r) => s + (Number(r.cod) || 0), 0);
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-2 items-center">
+        <Input placeholder="بحث: بوليصة / مستلم / موبايل / منتج" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-md" />
+        <Badge variant="secondary">{filtered.length} شحنة</Badge>
+        <Badge variant="outline">تحصيل {codSum.toLocaleString("en-US")}</Badge>
+      </div>
+      <div className="overflow-x-auto border rounded-md">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/50">
+            <tr>
+              {["البوليصة", "التاريخ", "المستلم", "موبايل 1", "المنطقة/العنوان", "التحصيل", "الحالة", "المنتج"].map((h) => (
+                <th key={h} className="p-2 text-right font-medium">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((r) => (
+              <tr key={r.id} className="border-t">
+                <td className="p-2 font-mono"><Link className="text-primary underline" to={`/shipping/${r.waybill}`}>{r.waybill}</Link></td>
+                <td className="p-2 whitespace-nowrap">{r.created_at?.slice(0, 10)}</td>
+                <td className="p-2">{r.recipient_name || "—"}</td>
+                <td className="p-2 font-mono" dir="ltr">{maskShippingPhone(r.phone1, fullPhone)}</td>
+                <td className="p-2 max-w-[180px] truncate">{r.address || "—"}</td>
+                <td className="p-2">{r.cod ?? "—"}</td>
+                <td className="p-2"><Badge style={{ background: SHIPPING_STATUSES.find((s) => s.code === r.status_code)?.color, color: "#fff" }}>{statusLabel(r.status_code)}</Badge></td>
+                <td className="p-2 max-w-[180px] truncate">{r.product_text || "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!filtered.length && <div className="p-6 text-center text-muted-foreground">لا توجد شحنات</div>}
+      </div>
+    </div>
+  );
+}
+
+function ListPage({ status, title }: { status?: number | number[]; title: string }) {
+  const { roles } = useAuth();
+  const { rows, error } = useShipments(status);
+  const fullPhone = shippingCan(roles, "view_shipment");
+  return (
+    <Card>
+      <CardHeader><CardTitle>{title}</CardTitle></CardHeader>
+      <CardContent>
+        {error && <div className="text-destructive text-sm mb-2">{error}</div>}
+        <ShipmentTable rows={rows} fullPhone={fullPhone} />
+      </CardContent>
+    </Card>
+  );
+}
+
+function NewShipmentPage() {
+  const nav = useNavigate();
+  const [form, setForm] = useState({ waybill: "", recipient_name: "", phone1: "", address: "", cod: "", product_text: "", service_type_id: "1" });
+  const [err, setErr] = useState<string | null>(null);
+  const save = async () => {
+    setErr(null);
+    const waybill = form.waybill.trim().toUpperCase();
+    if (!/^ZX[0-9]+[PR]?$/.test(waybill) || !form.phone1 || !form.recipient_name || !form.address || !form.cod) {
+      setErr("البوليصة واسم المستلم والموبايل والعنوان والتحصيل مطلوبة");
+      return;
+    }
+    const { data: user } = await supabase.auth.getUser();
+    const { error } = await (supabase as any).from("shipping_shipments").insert({
+      waybill, recipient_name: form.recipient_name, phone1: form.phone1, address: form.address,
+      cod: Number(form.cod), product_text: form.product_text, service_type_id: Number(form.service_type_id),
+      status_code: 1, sender_name: "نعام العاصمة", sender_zodex_id: 215, created_by: user.user?.id,
+    });
+    if (error) { setErr(error.message); return; }
+    nav(`/shipping/${waybill}`);
+  };
+  return (
+    <Card>
+      <CardHeader><CardTitle>اضافة شحنة — الراسل نعام العاصمة</CardTitle></CardHeader>
+      <CardContent className="grid gap-2 max-w-xl">
+        <Input placeholder="رقم البوليصة ZX" value={form.waybill} onChange={(e) => setForm({ ...form, waybill: e.target.value })} />
+        <Input placeholder="اسم المستلم *" value={form.recipient_name} onChange={(e) => setForm({ ...form, recipient_name: e.target.value })} />
+        <Input placeholder="موبايل 1 *" value={form.phone1} onChange={(e) => setForm({ ...form, phone1: e.target.value })} />
+        <Input placeholder="العنوان *" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+        <Input placeholder="مبلغ التحصيل *" value={form.cod} onChange={(e) => setForm({ ...form, cod: e.target.value })} />
+        <Input placeholder="اسم المنتج" value={form.product_text} onChange={(e) => setForm({ ...form, product_text: e.target.value })} />
+        <select className="border rounded h-10 px-2" value={form.service_type_id} onChange={(e) => setForm({ ...form, service_type_id: e.target.value })}>
+          {SERVICE_TYPES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+        {err && <div className="text-destructive text-sm">{err}</div>}
+        <Button onClick={() => void save()}>حفظ</Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+function DetailPage() {
+  const { waybill = "" } = useParams();
+  const { roles } = useAuth();
+  const [row, setRow] = useState<Shipment | null>(null);
+  const [history, setHistory] = useState<any[]>([]);
+  const [notes, setNotes] = useState<any[]>([]);
+  const [note, setNote] = useState("");
+  const [to, setTo] = useState("");
+  const [reason, setReason] = useState("");
+  const [postpone, setPostpone] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const { data } = await (supabase as any).from("shipping_shipments").select("*").eq("waybill", waybill.toUpperCase()).maybeSingle();
+    setRow(data);
+    if (!data) return;
+    const h = await (supabase as any).from("shipping_status_history").select("*").eq("shipment_id", data.id).order("created_at", { ascending: false });
+    const n = await (supabase as any).from("shipping_notes").select("*").eq("shipment_id", data.id).order("created_at", { ascending: false });
+    setHistory(h.data || []);
+    setNotes(n.data || []);
+  }, [waybill]);
+  useEffect(() => { void load(); }, [load]);
+
+  const changeStatus = async () => {
+    if (!row) return;
+    const next = Number(to);
+    if (!canTransition(row.status_code, next)) { setMsg("الانتقال غير مسموح من الحالة الحالية"); return; }
+    if (next === 13 && !reason) { setMsg("فشل التسليم يحتاج سبب"); return; }
+    if ((next === 6 || next === 800) && !postpone) { setMsg("التأجيل يحتاج تاريخ"); return; }
+    const before = { ...row };
+    const patch: any = { status_code: next, updated_at: new Date().toISOString() };
+    if (reason) patch.failure_reason_id = Number(reason);
+    if (postpone) patch.postpone_date = postpone;
+    if (returnCostAllowed(next) && row.return_fee == null) patch.return_fee = row.shipping_fee;
+    const { error } = await (supabase as any).from("shipping_shipments").update(patch).eq("id", row.id);
+    if (error) { setMsg(error.message); return; }
+    const { data: user } = await supabase.auth.getUser();
+    await (supabase as any).from("shipping_status_history").insert({
+      shipment_id: row.id, from_code: row.status_code, to_code: next,
+      reason_id: reason ? Number(reason) : null, postpone_date: postpone || null, actor_id: user.user?.id,
+    });
+    await (supabase as any).from("shipping_audit_log").insert({
+      shipment_id: row.id, action: "status_change", before_row: before, after_row: { ...before, ...patch }, actor_id: user.user?.id,
+    });
+    if (next === 18 || next === 17) {
+      const child = childWaybill(row.waybill, next === 18 ? "partial_return" : "exchange");
+      await (supabase as any).from("shipping_shipments").insert({
+        waybill: child, parent_waybill: row.waybill, recipient_name: row.recipient_name, phone1: row.phone1,
+        address: row.address, status_code: next === 18 ? 21 : 22, cod: 0, sender_zodex_id: 215,
+      });
+    }
+    setMsg(null);
+    void load();
+  };
+
+  const addNote = async () => {
+    if (!row || !note.trim() || !shippingCan(roles, "add_note")) return;
+    const { data: user } = await supabase.auth.getUser();
+    await (supabase as any).from("shipping_notes").insert({ shipment_id: row.id, body: note.trim(), created_by: user.user?.id });
+    setNote("");
+    void load();
+  };
+
+  if (!row) return <div className="p-6">الشحنة غير موجودة</div>;
+  const nexts = SHIPPING_STATUSES.find((s) => s.code === row.status_code)?.next || [];
+  return (
+    <div className="space-y-3">
+      <Card>
+        <CardHeader><CardTitle className="font-mono">{row.waybill}</CardTitle></CardHeader>
+        <CardContent className="grid sm:grid-cols-2 gap-2 text-sm">
+          <div>المستلم: {row.recipient_name}</div>
+          <div>موبايل: <span dir="ltr">{maskShippingPhone(row.phone1, true)}</span></div>
+          <div>العنوان: {row.address}</div>
+          <div>الحالة: {statusLabel(row.status_code)}</div>
+          <div>التحصيل: {row.cod}</div>
+          <div>الشحن: {row.shipping_fee ?? "—"}</div>
+          <div>تكلفة المرتجع: {returnCostAllowed(row.status_code) ? (row.return_fee ?? "—") : "تُسجل بعد تقفيل المرتجع"}</div>
+          <div>المنتج: {row.product_text}</div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle>تعديل الحالة</CardTitle></CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          <select className="border rounded h-10 px-2" value={to} onChange={(e) => setTo(e.target.value)}>
+            <option value="">الحالة التالية</option>
+            {nexts.map((c) => <option key={c} value={c}>{statusLabel(c)}</option>)}
+          </select>
+          {Number(to) === 13 && (
+            <select className="border rounded h-10 px-2" value={reason} onChange={(e) => setReason(e.target.value)}>
+              <option value="">سبب الفشل</option>
+              {FAILURE_REASONS.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            </select>
+          )}
+          {(Number(to) === 6 || Number(to) === 800) && <Input type="date" value={postpone} onChange={(e) => setPostpone(e.target.value)} />}
+          <Button onClick={() => void changeStatus()}>حفظ الحالة</Button>
+          <Button variant="outline" onClick={() => window.print()}>طباعة / ليبل</Button>
+          {msg && <div className="text-destructive text-sm w-full">{msg}</div>}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle>الملاحظات</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          <div className="flex gap-2">
+            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="ملاحظة جديدة — لا تُحذف" />
+            <Button onClick={() => void addNote()}>اضافة ملاحظة</Button>
+          </div>
+          {notes.map((n) => <div key={n.id} className="border rounded p-2 text-sm">{n.body}</div>)}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle>سجل الحالات</CardTitle></CardHeader>
+        <CardContent className="text-sm space-y-1">
+          {history.map((h) => <div key={h.id}>{h.created_at?.slice(0, 16)} — {statusLabel(h.from_code)} ← {statusLabel(h.to_code)}</div>)}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function ScanPage() {
+  const [text, setText] = useState("");
+  const [result, setResult] = useState<string>("");
+  const receive = async () => {
+    const bills = [...new Set(text.split(/\s+/).map((s) => s.trim().toUpperCase()).filter(Boolean))];
+    let ok = 0;
+    for (const bill of bills) {
+      const { data } = await (supabase as any).from("shipping_shipments").select("id, status_code").eq("waybill", bill).maybeSingle();
+      if (!data) continue;
+      if (!canTransition(data.status_code, 3) && data.status_code !== 3) continue;
+      await (supabase as any).from("shipping_shipments").update({ status_code: 3, updated_at: new Date().toISOString() }).eq("id", data.id);
+      await (supabase as any).from("shipping_status_history").insert({ shipment_id: data.id, from_code: data.status_code, to_code: 3, note: "استلام مخزن بالباركود" });
+      ok++;
+    }
+    setResult(`تم استلام ${ok} من ${bills.length}`);
+  };
+  return (
+    <Card>
+      <CardHeader><CardTitle>قراءة الباركود — استلام في المخزن</CardTitle></CardHeader>
+      <CardContent className="space-y-2">
+        <textarea className="w-full min-h-[160px] border rounded p-2 font-mono" value={text} onChange={(e) => setText(e.target.value)} placeholder="الصق أرقام البوالص، كل بوليصة في سطر" />
+        <Button onClick={() => void receive()}>استلام فى المخزن</Button>
+        {result && <div>{result}</div>}
+      </CardContent>
+    </Card>
+  );
+}
+
+function SimpleTablePage({ table, title, cols }: { table: string; title: string; cols: string[] }) {
+  const [rows, setRows] = useState<any[]>([]);
+  useEffect(() => {
+    void (supabase as any).from(table).select("*").limit(300).then(({ data }: any) => setRows(data || []));
+  }, [table]);
+  return (
+    <Card>
+      <CardHeader><CardTitle>{title}</CardTitle></CardHeader>
+      <CardContent className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead><tr>{cols.map((c) => <th key={c} className="p-2 text-right">{c}</th>)}</tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className="border-t">{cols.map((c) => <td key={c} className="p-2">{String(r[c] ?? "—")}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+        {table === "shipping_branches" && <p className="text-xs text-muted-foreground mt-2">فرع المهندسين مربوط بمخزن/منفذ العجوزة — مش موقع مخزون مكرر.</p>}
+        {table === "shipping_areas" && !rows.length && <p className="text-sm text-muted-foreground">الأحياء الكاملة (~497) تُحمَّل لاحقًا من تصدير زودكس. القاهرة افتراضي 65 والجيزة 75.</p>}
+      </CardContent>
+    </Card>
+  );
+}
+
+function SheetsPage() {
+  const [rows, setRows] = useState<any[]>([]);
+  const load = () => (supabase as any).from("shipping_sheets").select("*").order("created_at", { ascending: false }).then(({ data }: any) => setRows(data || []));
+  useEffect(() => { void load(); }, []);
+  const add = async (sheet_type: string) => {
+    await (supabase as any).from("shipping_sheets").insert({ sheet_type });
+    void load();
+  };
+  return (
+    <Card>
+      <CardHeader><CardTitle>الشيتات</CardTitle></CardHeader>
+      <CardContent className="space-y-2">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => void add("pickup")}>شيت بيك أب</Button>
+          <Button variant="outline" onClick={() => void add("courier")}>شيت مندوب</Button>
+          <Button variant="outline" onClick={() => void add("returned")}>شيت مرتجع</Button>
+          <Button variant="outline" onClick={() => void add("travel")}>شيت سفر</Button>
+          <Button variant="outline" onClick={() => window.print()}>طباعة</Button>
+        </div>
+        {rows.map((r) => <div key={r.id} className="border rounded p-2 text-sm">شيت {r.sheet_type} رقم {r.sheet_no} — {r.status}</div>)}
+      </CardContent>
+    </Card>
+  );
+}
+
+function InventoryPage() {
+  const [text, setText] = useState("");
+  const [msg, setMsg] = useState("");
+  const run = async () => {
+    const scanned = [...new Set(text.split(/\s+/).map((s) => s.trim().toUpperCase()).filter(Boolean))];
+    const { data } = await (supabase as any).from("shipping_shipments").select("waybill").in("status_code", [3, 6, 7, 16]);
+    const expected = new Set((data || []).map((r: any) => r.waybill));
+    const missing = [...expected].filter((w) => !scanned.includes(w));
+    const extra = scanned.filter((w) => !expected.has(w));
+    await (supabase as any).from("shipping_inventory_counts").insert({ scanned_waybills: scanned, missing_waybills: missing, extra_waybills: extra });
+    setMsg(`مطابق ${scanned.length - extra.length} — ناقص ${missing.length} — زيادة ${extra.length}`);
+  };
+  return (
+    <Card>
+      <CardHeader><CardTitle>جرد الشحنات</CardTitle></CardHeader>
+      <CardContent className="space-y-2">
+        <textarea className="w-full min-h-[140px] border rounded p-2 font-mono" value={text} onChange={(e) => setText(e.target.value)} placeholder="امسح البوالص الموجودة فعليًا" />
+        <Button onClick={() => void run()}>تسجيل الجرد</Button>
+        {msg && <div>{msg}</div>}
+      </CardContent>
+    </Card>
+  );
+}
+
+function ImportPage() {
+  const [msg, setMsg] = useState("الاستيراد الفعلي مؤجل. الجداول جاهزة لملفات زودكس: الشحنات والملاحظات والسجل، للراسل نعام فقط. فرق المطابقة المطلوب = 0.");
+  return (
+    <Card>
+      <CardHeader><CardTitle>استيراد زودكس</CardTitle></CardHeader>
+      <CardContent className="text-sm space-y-2">
+        <p>{msg}</p>
+        <Button variant="outline" onClick={() => setMsg("لا يوجد باتش مستورد بعد. difference يُحسب بعد التحميل عبر shipping_import_reconcile.")}>فحص المطابقة</Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function ShippingModule() {
+  const items = useMemo(() => NAV, []);
+  return (
+    <div dir="rtl" className="p-3 md:p-5 space-y-3" style={{ ["--ship-violet" as any]: "#5b2d8e", ["--ship-orange" as any]: "#e8772e" }}>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-xl font-bold" style={{ color: "#5b2d8e" }}>الشحن — CAPITAL Express</h1>
+        <span className="text-xs text-muted-foreground">الراسل: نعام العاصمة</span>
+      </div>
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        {items.map(([to, label]) => (
+          <NavLink key={to} to={to} end={to === "/shipping"} className={({ isActive }) => `whitespace-nowrap rounded-full px-3 py-1 text-sm border ${isActive ? "bg-[#5b2d8e] text-white" : "bg-white"}`}>
+            {label}
+          </NavLink>
+        ))}
+      </div>
+      <Routes>
+        <Route index element={<ListPage title="كافة الشحنات" />} />
+        <Route path="new" element={<NewShipmentPage />} />
+        <Route path="pickup" element={<ListPage title="طلبات البيك أب" status={[1, 2, 32]} />} />
+        <Route path="scan" element={<ScanPage />} />
+        <Route path="postponed" element={<ListPage title="الشحنات المؤجلة" status={[6, 800]} />} />
+        <Route path="failed" element={<ListPage title="فشل التسليم" status={13} />} />
+        <Route path="returns" element={<ListPage title="متابعة المرتجعات" status={[7, 14, 19, 20, 21, 22, 24, 25, 27, 28, 31]} />} />
+        <Route path="sheets" element={<SheetsPage />} />
+        <Route path="inventory" element={<InventoryPage />} />
+        <Route path="branches" element={<SimpleTablePage table="shipping_branches" title="الفروع" cols={["name", "zodex_id", "is_agouza_alias"]} />} />
+        <Route path="areas" element={<SimpleTablePage table="shipping_governorates" title="المحافظات والأسعار" cols={["name", "default_delivery_fee", "sla_hours"]} />} />
+        <Route path="import" element={<ImportPage />} />
+        <Route path=":waybill" element={<DetailPage />} />
+      </Routes>
+    </div>
+  );
+}

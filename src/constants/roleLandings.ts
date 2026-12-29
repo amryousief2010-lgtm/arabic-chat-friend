@@ -38,6 +38,7 @@ export const ROLE_LANDING: Record<AppRole, string> = {
   lab_treasury_viewer: "/lab-treasury",
   // cocgo external courier: standalone portal, never the dashboard
   cocgo_courier: "/go",
+  shipping_clerk: "/shipping",
 };
 
 export const getLandingForRole = (role?: AppRole | null): string =>

@@ -1,0 +1,20 @@
+-- Does not remove the enum value shipping_clerk (Postgres cannot drop enum values safely).
+DROP FUNCTION IF EXISTS public.shipping_import_reconcile(uuid);
+DROP FUNCTION IF EXISTS public.shipping_can_access();
+DROP TABLE IF EXISTS public.shipping_import_rows;
+DROP TABLE IF EXISTS public.shipping_import_batches;
+DROP TABLE IF EXISTS public.shipping_inventory_counts;
+DROP TABLE IF EXISTS public.shipping_sheet_items;
+DROP TABLE IF EXISTS public.shipping_sheets;
+DROP TABLE IF EXISTS public.shipping_audit_log;
+DROP TABLE IF EXISTS public.shipping_notes;
+DROP TABLE IF EXISTS public.shipping_status_history;
+DROP TABLE IF EXISTS public.shipping_shipments;
+DROP TABLE IF EXISTS public.shipping_couriers;
+DROP TABLE IF EXISTS public.shipping_role_permissions;
+DROP TABLE IF EXISTS public.shipping_service_types;
+DROP TABLE IF EXISTS public.shipping_failure_reasons;
+DROP TABLE IF EXISTS public.shipping_statuses;
+DROP TABLE IF EXISTS public.shipping_areas;
+DROP TABLE IF EXISTS public.shipping_governorates;
+DROP TABLE IF EXISTS public.shipping_branches;
