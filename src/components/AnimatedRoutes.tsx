@@ -212,6 +212,7 @@ const WarehouseDashboard = lazy(() => import("@/pages/modules/warehouse/Warehous
 const WarehouseDetail = lazy(() => import("@/pages/modules/warehouse/WarehouseDetail"));
 const InventoryImport = lazy(() => import("@/pages/modules/warehouse/InventoryImport"));
 const ZodexReview = lazy(() => import("@/pages/modules/warehouse/ZodexReview"));
+const ShippingModule = lazy(() => import("@/pages/shipping/ShippingModule"));
 const MegaOrdersReview = lazy(() => import("@/pages/orders/MegaOrdersReview"));
 const MegaOrderDiscrepancies = lazy(() => import("@/pages/orders/MegaOrderDiscrepancies"));
 
@@ -1320,6 +1321,11 @@ const AnimatedRoutes = () => {
           <Route path="/modules/warehouses/import" element={
             <ProtectedRoute allowedRoles={['general_manager']}>
               <PageTransition><InventoryImport /></PageTransition>
+            </ProtectedRoute>
+          } />
+          <Route path="/shipping/*" element={
+            <ProtectedRoute allowedRoles={['shipping_clerk', 'general_manager', 'executive_manager', 'warehouse_supervisor', 'agouza_warehouse_keeper']}>
+              <PageTransition><ShippingModule /></PageTransition>
             </ProtectedRoute>
           } />
           <Route path="/modules/warehouses/zodex-review" element={

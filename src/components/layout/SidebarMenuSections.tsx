@@ -291,6 +291,19 @@ export const moduleSections: ModuleSection[] = [
     ],
   },
   {
+    id: "shipping",
+    icon: Truck,
+    label: "الشحن",
+    roles: ['shipping_clerk', 'general_manager', 'executive_manager', 'warehouse_supervisor', 'agouza_warehouse_keeper'],
+    items: [
+      { icon: Truck, label: "كافة الشحنات", path: "/shipping", roles: ['shipping_clerk', 'general_manager', 'executive_manager', 'warehouse_supervisor', 'agouza_warehouse_keeper'] },
+      { icon: Truck, label: "طلبات البيك أب", path: "/shipping/pickup", roles: ['shipping_clerk', 'general_manager', 'executive_manager', 'warehouse_supervisor', 'agouza_warehouse_keeper'] },
+      { icon: Truck, label: "قراءة الباركود", path: "/shipping/scan", roles: ['shipping_clerk', 'general_manager', 'executive_manager', 'warehouse_supervisor', 'agouza_warehouse_keeper'] },
+      { icon: Truck, label: "متابعة المرتجعات", path: "/shipping/returns", roles: ['shipping_clerk', 'general_manager', 'executive_manager', 'warehouse_supervisor', 'agouza_warehouse_keeper'] },
+      { icon: Truck, label: "الشيتات", path: "/shipping/sheets", roles: ['shipping_clerk', 'general_manager', 'executive_manager', 'warehouse_supervisor', 'agouza_warehouse_keeper'] },
+    ],
+  },
+  {
     id: "warehouses",
     icon: Warehouse,
     label: "9. المخازن",
