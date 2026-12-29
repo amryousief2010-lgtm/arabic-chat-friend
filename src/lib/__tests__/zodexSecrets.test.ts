@@ -79,7 +79,21 @@ describe("zodex vault migration allowlist", () => {
     const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/20261229140000_zodex_health_failures_from_runs.sql"), "utf8");
     expect(sql).toMatch(/zodex_portal_failures_since_success/);
     expect(sql).toMatch(/FROM public\.zodex_sync_runs/);
-    expect(sql).toMatch(/status = 'failed'/);
     expect(sql).toMatch(/last_successful_zodex_sync_at/);
+  });
+
+  it("counts failed and completed_with_errors portal runs, not only status failed", () => {
+    const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/20261229143000_zodex_portal_failures_include_incomplete.sql"), "utf8");
+    expect(sql).toMatch(/CREATE OR REPLACE FUNCTION public\.zodex_portal_failures_since_success/);
+    expect(sql).toMatch(/status IS DISTINCT FROM 'success'/);
+    expect(sql).toMatch(/status IS DISTINCT FROM 'running'/);
+    expect(sql).not.toMatch(/status = 'failed'/);
+    expect(sql).toMatch(/last_successful_zodex_sync_at/);
+    const ship = readFileSync(resolve(process.cwd(), "supabase/functions/sync-zodex-shipments/index.ts"), "utf8");
+    expect(ship).toMatch(/completed_with_errors/);
+    const closeIdx = ship.indexOf('status: fullyComplete ? "success" : "completed_with_errors"');
+    const healthIdx = ship.indexOf('recordSyncHealth(supabase, "portal_pull", false');
+    expect(closeIdx).toBeGreaterThan(0);
+    expect(healthIdx).toBeGreaterThan(closeIdx);
   });
 });

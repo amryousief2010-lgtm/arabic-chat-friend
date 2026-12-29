@@ -875,25 +875,32 @@ Deno.serve(async (req) => {
       if (win.mode === "full") patch.last_full_review_at = cycleStart;
       const { error: stErr } = await supabase.from("zodex_sync_state").upsert(patch, { onConflict: "id" });
       if (stErr) console.warn("zodex_sync_state upsert failed:", stErr.message);
-      if (!dryRun) await recordSyncHealth(supabase, "portal_pull", true);
-    } else if (!dryRun) {
-      await recordSyncHealth(supabase, "portal_pull", false, errors.join(" | ").slice(0, 500), "ZODEX_PORTAL_SYNC_INCOMPLETE");
     }
 
-    await supabase.from("zodex_sync_runs").update({
-      status: fullyComplete ? "success" : "completed_with_errors",
-      summary: stats,
-      pipeline_counts: { linked: stats.linked, already_linked: stats.already_linked, total_rows: stats.total_rows, returns_marked: stats.returns_marked },
-      total_rows: stats.total_rows,
-      sync_mode: win.mode,
-      window_from: win.from,
-      window_to: win.to,
-      pages_fetched: stats.pages_fetched,
-      orders_compared: stats.orders_compared,
-      unresolved_count: stats.unresolved,
-      error_message: errors.length ? errors.join(" | ").slice(0, 2000) : null,
-      finished_at: new Date().toISOString(),
-    }).eq("id", run!.id);
+    // Close the run row before recounting health, so this cycle's
+    // completed_with_errors / success status is included in the count.
+    if (!dryRun) {
+      await supabase.from("zodex_sync_runs").update({
+        status: fullyComplete ? "success" : "completed_with_errors",
+        summary: stats,
+        pipeline_counts: { linked: stats.linked, already_linked: stats.already_linked, total_rows: stats.total_rows, returns_marked: stats.returns_marked },
+        total_rows: stats.total_rows,
+        sync_mode: win.mode,
+        window_from: win.from,
+        window_to: win.to,
+        pages_fetched: stats.pages_fetched,
+        orders_compared: stats.orders_compared,
+        unresolved_count: stats.unresolved,
+        error_message: errors.length ? errors.join(" | ").slice(0, 2000) : null,
+        finished_at: new Date().toISOString(),
+      }).eq("id", run!.id);
+    }
+
+    if (!dryRun && fullyComplete) {
+      await recordSyncHealth(supabase, "portal_pull", true);
+    } else if (!dryRun) {
+      await recordSyncHealth(supabase, "portal_pull", false, errors.join(" | ").slice(0, 500) || "ZODEX_PORTAL_SYNC_INCOMPLETE", "ZODEX_PORTAL_SYNC_INCOMPLETE");
+    }
 
 
     return new Response(JSON.stringify({ success: true, stats, errors }), {
