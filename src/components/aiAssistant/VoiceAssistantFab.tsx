@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Loader2, Mic, Square, Volume2, Send, EyeOff, X, AlertTriangle, Ear } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Loader2, Mic, Square, Volume2, Send, EyeOff, X, AlertTriangle, Ear, Wrench, Info } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { useCompactFloating } from "@/hooks/useCompactFloating";
 import { useVoiceAssistant } from "@/hooks/useVoiceAssistant";
 import { useVoiceFabPreference } from "@/hooks/useVoiceFabPreference";
+import { useDevAssistantMembership } from "@/hooks/useDevAssistantMembership";
+
+const DevAssistantPanel = lazy(() => import("@/components/aiAssistant/DevAssistantPanel"));
 import { VoiceTurnCard } from "@/components/aiAssistant/VoiceAssistantPanel";
 import { HandsFreeToggle, handsFreeStateColor, handsFreeStateLabel } from "@/components/aiAssistant/HandsFreeToggle";
 import { HotlinePullCard } from "@/components/aiAssistant/HotlinePullCard";
@@ -28,6 +31,8 @@ export default function VoiceAssistantFab() {
   const compact = useCompactFloating();
   const { hidden, setHidden } = useVoiceFabPreference(user?.id);
   const [open, setOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"info" | "dev">("info");
+  const devMembership = useDevAssistantMembership();
   const rootRef = useRef<HTMLDivElement>(null);
   const voice = useVoiceAssistant();
   const allowed = canUseVoiceAssistant(roles);
@@ -91,7 +96,7 @@ export default function VoiceAssistantFab() {
       className={cn(
         "font-cairo pointer-events-none fixed z-[60] flex flex-col items-stretch gap-[13px]",
         open
-          ? "inset-x-3 bottom-24 md:inset-x-auto md:end-[85px] md:bottom-6 md:w-[377px]"
+          ? cn("inset-x-3 bottom-24 md:inset-x-auto md:end-[85px] md:bottom-6", activeTab === "dev" ? "md:w-[540px]" : "md:w-[377px]")
           : cn("bottom-24 md:bottom-6", compact ? "end-4" : "end-[85px]"),
       )}
       data-testid="voice-fab-root"
@@ -122,6 +127,46 @@ export default function VoiceAssistantFab() {
             </button>
           </div>
 
+          {devMembership.isMember && devMembership.member && (
+            <div className="flex items-center gap-1 border-b bg-muted/30 px-[13px] py-1.5" role="tablist" aria-label="أوضاع المساعد">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "info"}
+                data-testid="voice-fab-tab-info"
+                onClick={() => setActiveTab("info")}
+                className={cn(
+                  "flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition-colors",
+                  activeTab === "info" ? "bg-background text-purple-800 shadow-sm" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Info className="h-3.5 w-3.5" />
+                معلومات
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "dev"}
+                data-testid="voice-fab-tab-dev"
+                onClick={() => setActiveTab("dev")}
+                className={cn(
+                  "flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition-colors",
+                  activeTab === "dev" ? "bg-purple-700 text-white shadow-sm" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Wrench className="h-3.5 w-3.5" />
+                تطوير
+              </button>
+            </div>
+          )}
+
+          {activeTab === "dev" && devMembership.isMember && devMembership.member ? (
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-[13px]">
+              <Suspense fallback={<div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> جاري تحميل وضع التطوير...</div>}>
+                <DevAssistantPanel member={devMembership.member} compact />
+              </Suspense>
+            </div>
+          ) : (
           <div className="flex min-h-0 flex-1 flex-col gap-[13px] overflow-y-auto p-[13px]">
             <div className="flex items-center gap-[13px]">
               <button
@@ -192,6 +237,7 @@ export default function VoiceAssistantFab() {
               {voice.turns.map((t) => <VoiceTurnCard key={t.id} t={t} play={voice.play} />)}
             </div>
           </div>
+          )}
         </div>
       )}
 
