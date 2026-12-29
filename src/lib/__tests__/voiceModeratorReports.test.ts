@@ -36,7 +36,7 @@ describe("voice moderator report routing and workbook", () => {
   });
 
   it("puts the four new tools first in sales and team so they survive the 12-tool cap", () => {
-    expect(v.TOOLS.map((t: { name: string }) => t.name)).toHaveLength(68);
+    expect(v.TOOLS.map((t: { name: string }) => t.name)).toHaveLength(75);
     expect(v.TOOL_GROUPS.sales.tools.slice(0, 4)).toEqual([...NEW_TOOLS]);
     expect(v.TOOL_GROUPS.team.tools.slice(0, 4)).toEqual([...NEW_TOOLS]);
     const names = v.toolsForGroups(["team", "sales"], ["sales_manager"]).map((t: { name: string }) => t.name);

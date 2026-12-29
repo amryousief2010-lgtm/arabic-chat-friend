@@ -109,3 +109,11 @@ verify_jwt = true
 # Zodex bulk shipment sender (phase 3). JWT required + role check + kill switch ZODEX_BULK_SEND_ENABLED inside.
 [functions.zodex-send-bulk-shipments]
 verify_jwt = true
+
+# Dev-mode assistant channel for the 3 authorized managers (JWT required + member/role gate inside).
+[functions.dev-assistant]
+verify_jwt = true
+
+# Bot reply & outbox retry endpoint for dev-mode assistant (auth inside via DEV_ASSISTANT_BOT_SECRET / HMAC).
+[functions.dev-assistant-bot]
+verify_jwt = false

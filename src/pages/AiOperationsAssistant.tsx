@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,10 @@ import { exportCSV } from "@/lib/csvExport";
 import { toast } from "@/hooks/use-toast";
 import ReactMarkdown from "react-markdown";
 import VoiceAssistantPanel from "@/components/aiAssistant/VoiceAssistantPanel";
+import { useDevAssistantMembership } from "@/hooks/useDevAssistantMembership";
+import { Wrench } from "lucide-react";
+
+const DevAssistantPanel = lazy(() => import("@/components/aiAssistant/DevAssistantPanel"));
 import { canUseVoiceAssistant } from "@/config/voiceAssistant";
 import { HotlinePullCard } from "@/components/aiAssistant/HotlinePullCard";
 import { canPullHotlineCalls, isHotlinePullIntent } from "@/lib/aiAssistant/hotlinePullIntent";
@@ -672,6 +676,8 @@ export default function AiOperationsAssistant() {
   const canUseAiChat = isGeneralManager || isExecutiveManager;
   const canPullHotline = canPullHotlineCalls(roles as string[]);
   const [hotlineOpen, setHotlineOpen] = useState(false);
+  const [assistantTab, setAssistantTab] = useState<"info" | "dev">("info");
+  const devMembership = useDevAssistantMembership();
   const allowedModules = useMemo(() => visibleModulesForUser(roles as string[]), [roles]);
   const [moduleFilter, setModuleFilter] = useState<ModuleKey | "all">("all");
   const today = new Date();
@@ -850,6 +856,42 @@ export default function AiOperationsAssistant() {
         </div>
 
         {/* المساعد الصوتي للمديرين (نموذج تجريبي 28-11-2026) */}
+        {devMembership.isMember && devMembership.member && (
+          <div className="flex items-center gap-2 border-b pb-2" role="tablist" aria-label="أوضاع المساعد">
+            <Button
+              type="button"
+              size="sm"
+              variant={assistantTab === "info" ? "default" : "outline"}
+              onClick={() => setAssistantTab("info")}
+              data-testid="assistant-page-tab-info"
+            >
+              <Info className="ms-1.5 h-4 w-4" />
+              معلومات
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={assistantTab === "dev" ? "default" : "outline"}
+              className={assistantTab === "dev" ? "bg-purple-700 hover:bg-purple-800" : ""}
+              onClick={() => setAssistantTab("dev")}
+              data-testid="assistant-page-tab-dev"
+            >
+              <Wrench className="ms-1.5 h-4 w-4" />
+              تطوير
+            </Button>
+          </div>
+        )}
+
+        {assistantTab === "dev" && devMembership.isMember && devMembership.member ? (
+          <Card>
+            <CardContent className="p-4">
+              <Suspense fallback={<div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> جاري تحميل وضع التطوير...</div>}>
+                <DevAssistantPanel member={devMembership.member} />
+              </Suspense>
+            </CardContent>
+          </Card>
+        ) : (
+        <>
         {canUseVoiceAssistant(roles) && <VoiceAssistantPanel />}
 
         {canPullHotline && hotlineOpen && (
@@ -1085,6 +1127,8 @@ export default function AiOperationsAssistant() {
               ) : null}
             </CardContent>
           </Card>
+        )}
+        </>
         )}
       </div>
     </DashboardLayout>

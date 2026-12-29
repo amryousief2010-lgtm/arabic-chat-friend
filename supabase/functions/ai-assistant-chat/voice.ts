@@ -521,6 +521,67 @@ export const TOOLS: ToolDef[] = [
     description: "السوشيال ميديا في فترة: تقارير الفريق اليومية (بوستات وريلز ووصول ومهتمين ومتابعين جداد) منفصلة عن أرقام إعلانات ميتا. لو مفيش تقارير في الفترة قولي كده بصراحة، ومتخلطش تاريخ آخر تقرير مع عدد البوستات، ومتخلطش صرف الإعلانات مع شغل الفريق. فيه speech_note جاهزة استخدمها بصياغتها.",
     params: P2, required: R2, args: range,
   },
+  // ── التارجت والقبض المتوقع وتغطية الأقسام الناقصة (29-12-2026) ──
+  {
+    name: "moderator_expected_pay", rpc: "ai_tool_moderator_expected_pay", roles: MGR,
+    source: { label: "جدول قبض الموديريتور في صفحة التارجت", path: "/sales-targets" }, topic: "القبض المتوقع والتارجت",
+    description: "القبض المتوقع لكل موديريتور (بنت) في شهر: إجمالي القبض زي «جدول قبض الموديريتور» في صفحة التارجت = الأساسي + بونص المصنعات + بونص اللحوم + بونص العظم + بونص الكتاكيت + بونص المرحّل − الخصومات، مع تفصيل كل بند وكيلو المصنعات. الشهر لو مش معتمد يبقى متوقع لحد آخر أوردر متسلّم. اذكري المبلغ زي ما هو بخانتين عشريتين لو فيه كسور، وقولي إنه متوقع لو الشهر لسه مش معتمد. فيه must_say فيه الأرقام استخدمه لوحده.",
+    params: {
+      year: { type: "integer", description: "السنة، مثل 2026" },
+      month: { type: "integer", description: "رقم الشهر من 1 لـ 12. ديسمبر = 12" },
+      moderator: { type: "string", description: "اسم موديريتور واحدة (اختياري). فاضي = كل البنات." },
+    },
+    required: [],
+    args: (a) => ({
+      _year: Number.isFinite(Number(a.year)) && Number(a.year) > 0 ? Number(a.year) : null,
+      _month: Number.isFinite(Number(a.month)) && Number(a.month) >= 1 && Number(a.month) <= 12 ? Number(a.month) : null,
+      _moderator: a.moderator != null && String(a.moderator).trim() !== "" ? String(a.moderator).trim().slice(0, 60) : null,
+    }),
+  },
+  {
+    name: "sales_targets", rpc: "ai_tool_sales_targets", roles: MGR,
+    source: { label: "التارجت", path: "/sales-targets" }, topic: "التارجت الشهري",
+    description: "التارجت الشهري لكل موديريتور مقابل المحقق من الأوردرات المسلّمة ونسبة التحقيق، زي جدول الأهداف في صفحة التارجت.",
+    params: {
+      year: { type: "integer", description: "السنة، مثل 2026" },
+      month: { type: "integer", description: "رقم الشهر من 1 لـ 12" },
+    },
+    required: [],
+    args: (a) => ({
+      _year: Number.isFinite(Number(a.year)) && Number(a.year) > 0 ? Number(a.year) : null,
+      _month: Number.isFinite(Number(a.month)) && Number(a.month) >= 1 && Number(a.month) <= 12 ? Number(a.month) : null,
+    }),
+  },
+  {
+    name: "products_catalog", rpc: "ai_tool_products_catalog", roles: MGR,
+    source: { label: "المنتجات", path: "/products" }, topic: "المنتجات",
+    description: "كتالوج المنتجات: العدد، النشط وغير النشط، اللي رصيده صفر، اللي من غير باركود، التوزيع على التصنيفات، وعيّنة بالأسعار والأرصدة.",
+    params: {}, required: [], args: () => ({}),
+  },
+  {
+    name: "offer_boxes", rpc: "ai_tool_offer_boxes", roles: MGR,
+    source: { label: "صناديق العروض", path: "/offer-boxes" }, topic: "صناديق العروض",
+    description: "صناديق العروض: العدد والنشط منها، وسعر كل عرض والشحن ومدة الصلاحية.",
+    params: {}, required: [], args: () => ({}),
+  },
+  {
+    name: "internal_messages", rpc: "ai_tool_internal_messages", roles: MGR,
+    source: { label: "الرسائل الداخلية", path: "/internal-messages" }, topic: "الرسائل الداخلية",
+    description: "الرسائل الداخلية في فترة: العدد، اللي محتاجة رد، المستلمين اللي لسه ما قروش، وآخر العناوين ومين بعتها. العناوين من غير أرقام تليفون.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "notifications_summary", rpc: "ai_tool_notifications_summary", roles: MGR,
+    source: { label: "الإشعارات", path: "/notifications" }, topic: "الإشعارات",
+    description: "الإشعارات في فترة: العدد وغير المقروء، والتوزيع حسب النوع.",
+    params: P2, required: R2, args: range,
+  },
+  {
+    name: "correction_requests", rpc: "ai_tool_correction_requests", roles: MGR,
+    source: { label: "طلبات التصحيح", path: "/correction-requests" }, topic: "طلبات التصحيح",
+    description: "طلبات التصحيح في فترة: العدد والحالات والأقسام، وكام طلب مستني دلوقتي.",
+    params: P2, required: R2, args: range,
+  },
 ];
 
 const DAYS = ["الأحد", "الاتنين", "التلات", "الأربع", "الخميس", "الجمعة", "السبت"];
@@ -648,7 +709,7 @@ export function systemPrompt(today: string, roles: string[], routed: ToolDef[], 
   const modeBlock = mode === "chat"
     ? "\nوضع الرد الحالي: كلام عادي (تحية أو شكر). من غير أدوات ومن غير أرقام. ردّي جملة أو اتنين دافيين وبعدها عرض مساعدة قصير."
     : mode === "clarify"
-      ? `\nوضع الرد الحالي: مفيش أداة اتحددت للسؤال ده. اقري السؤال: لو غامض اسألي سؤال توضيح واحد بخيارين أو تلاتة من الدول بس: ${focus || hints}. ولو واضح إنه حاجة مش متاحة فعلًا (مرتب موظف بعينه، الرسائل الداخلية، إلخ) قولي بطبيعية «ده مش متاح في المساعد لسه» واقترحي 3 أو 4 مواضيع منها بس من: ${topics}. من غير أرقام.`
+      ? `\nوضع الرد الحالي: مفيش أداة اتحددت للسؤال ده. اقري السؤال: لو غامض اسألي سؤال توضيح واحد بخيارين أو تلاتة من الدول بس: ${focus || hints}. ولو واضح إنه حاجة مش متاحة فعلًا (مرتب موظف بعينه من شؤون الموظفين، إلخ) قولي بطبيعية «ده مش متاح في المساعد لسه» واقترحي 3 أو 4 مواضيع منها بس من: ${topics}. من غير أرقام.`
       : "";
   const lastA = history.length ? history[history.length - 1].a : "";
   const repeatNote = [
@@ -804,7 +865,7 @@ export const TOOL_GROUPS: Record<string, { label: string; keywords: RegExp; tool
   sales: {
     label: "المبيعات والطلبات",
     keywords: /مبيع|طلب|أوردر|اوردر|بعنا|بيع|إلغاء|الغاء|ملغي|اتلغ|مكرر|الموقع|ويب|شركات|b2b|كتاكيت|كتكوت|معلق|متعلق/i,
-    tools: ["moderator_section_report", "moderator_orders", "moderator_products", "moderator_ops", "moderator_ranking", "sales_summary", "orders_status_summary", "orders_by_source", "orders_cancellations", "pending_orders", "top_products", "orders_duplicates", "website_b2b_summary", "chick_orders_summary"],
+    tools: ["moderator_section_report", "moderator_orders", "moderator_products", "moderator_ops", "moderator_expected_pay", "correction_requests", "moderator_ranking", "sales_summary", "orders_status_summary", "orders_by_source", "orders_cancellations", "pending_orders", "top_products", "orders_duplicates", "website_b2b_summary", "chick_orders_summary"],
   },
   shipping: {
     label: "الشحن وزودكس والتحصيل والمرتجعات",
@@ -839,7 +900,7 @@ export const TOOL_GROUPS: Record<string, { label: string; keywords: RegExp; tool
   team: {
     label: "أداء الفريق",
     keywords: /مودريتور|موديريتور|الفريق|البنات|الموظف|أداء|اداء|مين أحسن|مين احسن|مين أكتر|مين اكتر|ترتيب|تقرير|حصر|بالتفصيل|عملت ايه|عملت إيه/,
-    tools: ["moderator_section_report", "moderator_orders", "moderator_products", "moderator_ops", "moderator_ranking", "chat_response_by_moderator", "chat_conversion", "calls_ratings", "chat_quality", "calls_missed", "chat_shift_coverage"],
+    tools: ["moderator_section_report", "moderator_orders", "moderator_products", "moderator_ops", "moderator_expected_pay", "sales_targets", "moderator_ranking", "chat_response_by_moderator", "chat_conversion", "calls_ratings", "chat_quality", "calls_missed"],
   },
   // ── تغطية كل الأقسام (28-11-2026) ──
   farm: {
@@ -870,7 +931,7 @@ export const TOOL_GROUPS: Record<string, { label: string; keywords: RegExp; tool
   hr: {
     label: "الموظفين والموارد البشرية",
     keywords: /موظف|العمال|العمالة|شئون|شؤون|موارد بشري|مرتب|رواتب|سلف|خصومات|تعيين|اتعين/,
-    tools: ["hr_overview", "employee_activity", "pending_approvals", "moderator_ranking", "chat_shift_coverage", "dept_treasuries"],
+    tools: ["moderator_expected_pay", "hr_overview", "employee_activity", "pending_approvals", "moderator_ranking", "chat_shift_coverage", "dept_treasuries"],
   },
   activity: {
     label: "نشاط الموظفين ومين عمل إيه",
@@ -880,7 +941,17 @@ export const TOOL_GROUPS: Record<string, { label: string; keywords: RegExp; tool
   approvals: {
     label: "الاعتمادات والحاجات المعلّقة",
     keywords: /اعتماد|اعتمادات|مستني موافق|مستنية موافق|موافقات|تصحيح|مراجعة المدير/,
-    tools: ["pending_approvals", "pending_orders", "orders_duplicates", "dept_treasuries", "slaughter_summary", "employee_activity"],
+    tools: ["correction_requests", "pending_approvals", "pending_orders", "orders_duplicates", "dept_treasuries", "slaughter_summary", "employee_activity"],
+  },
+  targets: {
+    label: "التارجت والقبض المتوقع للموديريتورز",
+    keywords: /تارجت|target|قبض|راتب|رواتب|مرتب|بونص|حافز/i,
+    tools: ["moderator_expected_pay", "sales_targets", "moderator_ranking", "moderator_section_report", "moderator_orders", "moderator_products"],
+  },
+  records: {
+    label: "المنتجات وصناديق العروض والرسائل الداخلية والإشعارات وطلبات التصحيح",
+    keywords: /منتج|كتالوج|باركود|صندوق|صناديق|عروض|رسال[ةه] داخل|الرسايل الداخل|الرسائل الداخل|إشعار|اشعار|تصحيح/,
+    tools: ["products_catalog", "offer_boxes", "internal_messages", "notifications_summary", "correction_requests", "pending_approvals"],
   },
   social: {
     label: "السوشيال ميديا",
