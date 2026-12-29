@@ -45,6 +45,7 @@ export interface DevProposalBindingTarget {
   request_id: string;
   version: number;
   commit_sha?: string | null;
+  rehearsal_url?: string | null;
   status: DevProposalStatus | string;
 }
 
@@ -145,6 +146,42 @@ export function validateApprovalBinding(
       ok: false,
       code: "proposal_closed",
       error: "لا يمكن اعتماد مقترح مرفوض أو تم استبداله بنسخة أحدث.",
+    };
+  }
+  return { ok: true };
+}
+
+export const PROD_PUBLISH_REHEARSAL_HINT =
+  "النشر متاح بعد التجربة: يلزم وجود الـ commit ورابط نسخة التجربة.";
+
+export function proposalReadyForProdPublish(
+  proposal: { commit_sha?: string | null; rehearsal_url?: string | null } | null | undefined,
+): boolean {
+  if (!proposal) return false;
+  return Boolean((proposal.commit_sha ?? "").trim() && (proposal.rehearsal_url ?? "").trim());
+}
+
+/** Production publish is allowed only for the current proposal version after rehearsal artifacts exist. */
+export function validateProdPublishReady(
+  proposal: DevProposalBindingTarget | null | undefined,
+  input: { proposal_version: number },
+): { ok: true } | { ok: false; code: string; error: string } {
+  if (!proposal) {
+    return { ok: false, code: "proposal_not_found", error: "المقترح غير موجود." };
+  }
+  if (Number(proposal.version) !== Number(input.proposal_version)) {
+    return {
+      ok: false,
+      code: "proposal_version_mismatch",
+      error: `رقم إصدار المقترح تغيّر (الحالي v${proposal.version}، المُرسل v${input.proposal_version}). حدّث الصفحة وراجع النسخة الأحدث.`,
+    };
+  }
+  if (!proposalReadyForProdPublish(proposal)) {
+    return {
+      ok: false,
+      code: "prod_publish_requires_rehearsal",
+      error:
+        "لا يمكن النشر للإنتاج قبل تجربة المقترح على نسخة التجربة: يلزم وجود commit_sha ورابط rehearsal_url على النسخة الحالية.",
     };
   }
   return { ok: true };

@@ -44,6 +44,11 @@ import {
   type DevProposal,
   type DevRequest,
 } from "@/lib/devAssistant/devAssistantTypes";
+import {
+  PROD_PUBLISH_REHEARSAL_HINT,
+  proposalReadyForProdPublish,
+} from "../../../supabase/functions/_shared/dev-assistant-core.ts";
+
 import { cn } from "@/lib/utils";
 
 interface DevAssistantPanelProps {
@@ -594,6 +599,7 @@ export default function DevAssistantPanel({ member, compact = false }: DevAssist
                       const propApprovals = dev.approvalsByProposal[prop.id] || [];
                       const closed = prop.status === "superseded" || prop.status === "rejected" || prop.status === "prod_deployed";
                       const noteVal = proposalNotes[prop.id] || "";
+                      const canPublishProd = proposalReadyForProdPublish(prop);
                       return (
                         <div
                           key={prop.id}
@@ -716,13 +722,25 @@ export default function DevAssistantPanel({ member, compact = false }: DevAssist
                                     type="button"
                                     size="sm"
                                     className="h-7 bg-emerald-700 px-3 text-xs text-white hover:bg-emerald-800"
-                                    disabled={dev.busy}
-                                    onClick={() => dev.approveProposal(prop, "production", noteVal || undefined)}
+                                    disabled={dev.busy || !canPublishProd}
+                                    onClick={() => {
+                                      if (!canPublishProd) return;
+                                      dev.approveProposal(prop, "production", noteVal || undefined);
+                                    }}
+                                    title={!canPublishProd ? PROD_PUBLISH_REHEARSAL_HINT : undefined}
                                     data-testid={`dev-publish-prod-v${prop.version}`}
                                   >
                                     <Rocket className="ms-1 h-3.5 w-3.5" />
                                     انشر
                                   </Button>
+                                )}
+                                {isGM && !canPublishProd && (
+                                  <p
+                                    className="w-full text-[11px] text-amber-800"
+                                    data-testid={`dev-publish-prod-hint-v${prop.version}`}
+                                  >
+                                    {PROD_PUBLISH_REHEARSAL_HINT}
+                                  </p>
                                 )}
                               </div>
                             </div>

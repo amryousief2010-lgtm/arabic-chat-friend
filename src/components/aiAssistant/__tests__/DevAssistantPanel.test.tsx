@@ -153,7 +153,7 @@ describe("DevAssistantPanel RBAC, Voice & Permanent History UI", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByTestId("dev-publish-prod-v1")).toBeInTheDocument();
+    expect(screen.getByTestId("dev-publish-prod-v1")).toBeEnabled();
     expect(screen.getByTestId("dev-approve-rehearsal-v1")).toBeInTheDocument();
     expect(screen.getByTestId("dev-pause-toggle")).toBeInTheDocument();
     // Auto-play ON by default, hands-free toggle, replay button, and saved voice audio playback
@@ -165,6 +165,30 @@ describe("DevAssistantPanel RBAC, Voice & Permanent History UI", () => {
     expect(screen.queryByText(/حذف/)).toBeNull();
     expect(screen.getByTestId("dev-archive-btn")).toBeInTheDocument();
     expect(screen.getByTestId("dev-cancel-btn")).toBeInTheDocument();
+  });
+
+  it("disables «انشر» with an Arabic hint until the proposal has commit_sha and rehearsal_url", () => {
+    const amr: DevMemberRecord = mockDevState.members[0];
+    const original = { ...mockDevState.proposals[0] };
+    mockDevState.proposals[0] = { ...original, commit_sha: null, rehearsal_url: null };
+
+    try {
+      render(
+        <MemoryRouter>
+          <DevAssistantPanel member={amr} />
+        </MemoryRouter>,
+      );
+
+      const publishBtn = screen.getByTestId("dev-publish-prod-v1");
+      expect(publishBtn).toBeDisabled();
+      expect(screen.getByTestId("dev-publish-prod-hint-v1")).toHaveTextContent(
+        "النشر متاح بعد التجربة: يلزم وجود الـ commit ورابط نسخة التجربة.",
+      );
+      fireEvent.click(publishBtn);
+      expect(mockDevState.approveProposal).not.toHaveBeenCalled();
+    } finally {
+      mockDevState.proposals[0] = original;
+    }
   });
 
   it("hides «انشر» and pause switch for Ahmed and Alaa while keeping «جرّب على التجربة»", () => {
