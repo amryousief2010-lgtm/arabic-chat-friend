@@ -84,10 +84,14 @@ describe("Lovable Zodex follow-up auth hardening", () => {
     expect(src).not.toMatch(/allow as scheduled trigger/);
     const cronIdx = src.indexOf("isZodexCronSecret");
     const authIdx = src.indexOf("requireVerifiedUser");
-    const loginIdx = src.indexOf("ZODEX_USERNAME");
+    const loginIdx = src.indexOf("loginFromEnv");
     expect(cronIdx).toBeGreaterThan(0);
     expect(authIdx).toBeGreaterThan(cronIdx);
     expect(loginIdx).toBeGreaterThan(authIdx);
+    const portal = readFileSync(resolve(process.cwd(), "supabase/functions/_shared/zodexPortalLogin.ts"), "utf8");
+    expect(portal).toMatch(/ZODEX_USERNAME/);
+    expect(portal).toMatch(/ZODEX_PASSWORD/);
+    expect(portal).not.toMatch(/console\.(log|info|debug|warn|error)\(.*ZODEX_(USERNAME|PASSWORD)/);
   });
 
   it("shared helper verifies JWTs via Auth getUser and supports cron-secret + service-role schedule paths", () => {
@@ -186,6 +190,7 @@ describe("Lovable remaining edge-function auth hardening", () => {
       "sync-zodex-shipments",
       "whatsapp-webhook",
       "woo-order-ingest",
+      "zodex-status-webhook",
     ]);
   });
 

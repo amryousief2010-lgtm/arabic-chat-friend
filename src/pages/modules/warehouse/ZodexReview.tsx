@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,6 +13,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { toast } from "sonner";
 import ZodexSheetUpdateButton from "@/components/warehouses/ZodexSheetUpdateButton";
 import { ZodexDeliveryReviewsTab } from "@/components/warehouses/ZodexDeliveryReviewsTab";
+const ZodexOrderTrackingTab = lazy(() => import("@/components/warehouses/ZodexOrderTrackingTab"));
 import { RelinkBillDialog } from "@/components/warehouses/RelinkBillDialog";
 import { LinkBillToOrderDialog } from "@/components/warehouses/LinkBillToOrderDialog";
 import {
@@ -152,7 +153,7 @@ function normArabic(v?: string | null) {
 export default function ZodexReview() {
   const [tab, setTab] = useState(() => {
     const t = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tab") : null;
-    return t === "delivery-review" ? "delivery-review" : "orphan-bills";
+    return t === "delivery-review" || t === "tracking" ? t : "orphan-bills";
   });
   const [deliveryReviewCount, setDeliveryReviewCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -563,6 +564,9 @@ export default function ZodexReview() {
             <AlertTriangle className="h-4 w-4" />
             تسليم قيد المراجعة
             {deliveryReviewCount != null && <Badge className="mr-1" style={{ background: "#F37346", color: "#fff" }}>{deliveryReviewCount}</Badge>}
+          </TabsTrigger>
+          <TabsTrigger value="tracking" className="gap-2 text-xs sm:text-sm whitespace-nowrap">
+            متابعة الأوردرات
           </TabsTrigger>
         </TabsList>
         </div>
@@ -1061,6 +1065,11 @@ export default function ZodexReview() {
         {/* Tab 4: deliveries «قيد المراجعة» (amount / items differ) + open waybill sync conflicts */}
         <TabsContent value="delivery-review" forceMount className="data-[state=inactive]:hidden">
           <ZodexDeliveryReviewsTab onCount={setDeliveryReviewCount} />
+        </TabsContent>
+        <TabsContent value="tracking">
+          <Suspense fallback={<div className="p-8 text-center text-muted-foreground">جاري تحميل متابعة الأوردرات…</div>}>
+            <ZodexOrderTrackingTab />
+          </Suspense>
         </TabsContent>
       </Tabs>
 
