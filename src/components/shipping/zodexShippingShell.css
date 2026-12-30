@@ -345,7 +345,7 @@
 .zx-shell #sheet_form label.col-md-6 { margin-top: -5px; }
 .zx-shell .delayed-card { position: relative; left: 6px; }
 .zx-shell #add_shipment_form .mt-3 { position: relative; left: -19px; }
-.zx-shell .innerLR .shipping-actions:not(.pickup-actions) { margin-top: -51.8px; }
+.zx-shell .shipping-actions:not(.pickup-actions) { margin-top: -51.8px; }
 .zx-shell .zx-check-page .shipping-actions { margin-top: -63.2px; }
 .zx-shell .colvis-wrapper { position: relative; top: -43px; }
 .zx-shell .zx-check-page .colvis-wrapper { top: -43px; }
