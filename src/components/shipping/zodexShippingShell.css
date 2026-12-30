@@ -624,6 +624,8 @@
   padding: 8px 10px;
   background: #fff;
   border-bottom: 1px solid #e6ebf1;
+  position: relative;
+  z-index: 42;
 }
 .zx-shell.zx-embedded .zx-ship-menu-btn {
   display: inline-flex;
@@ -697,13 +699,14 @@
     bottom: 88px;
     width: 232px;
     max-height: none;
-    z-index: 40;
+    z-index: 41;
+    padding-top: 60px;
   }
   .zx-shell.zx-embedded.zx-drawer-open .zx-drawer-backdrop {
     display: block;
     position: fixed;
     inset: 0 0 88px 0;
-    z-index: 39;
+    z-index: 40;
     border: 0;
     background: rgba(15, 23, 42, 0.35);
   }
