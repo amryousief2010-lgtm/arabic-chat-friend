@@ -1002,6 +1002,16 @@ Deno.serve(async (req) => {
       finished_at: new Date().toISOString(),
     }).eq("id", run!.id);
     if (!dryRun) await recordSyncHealth(supabase, "portal_pull", false, login.error, login.error_code);
+    if (!dryRun) {
+      try {
+        await supabase.rpc("shipping_record_sync_state", {
+          p_ok: false,
+          p_mirrored: 0,
+          p_pulled: 0,
+          p_error: String(login.error || e?.message || e).slice(0, 500),
+        });
+      } catch { /* indicator must not hide the scrape failure response */ }
+    }
     return new Response(JSON.stringify({ success: false, error: login.error, error_code: login.error_code, stats }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
