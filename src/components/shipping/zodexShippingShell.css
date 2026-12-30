@@ -54,24 +54,24 @@
 .zx-shell .page-logo { background: #4b2168 !important; }
 .zx-shell .panel-heading.system-accordion-heading { background: #000 !important; background-color: #000 !important; color: #fff !important; }
 .zx-shell .filter-search.col-md-3 { width: 216px !important; float: right; margin: 0 0 16px 15px; padding: 0; }
-.zx-shell .shipping-actions .icons-actions { width: 85px !important; max-width: 85px !important; min-height: 109px; margin: 6px 0 10px 10px; box-sizing: border-box; }
+.zx-shell .shipping-actions .icons-actions { flex: 0 0 85px !important; width: 85px !important; min-width: 85px !important; max-width: 85px !important; min-height: 109px !important; margin: 6px 0 10px 10px; box-sizing: border-box; }
 .zx-shell .shipping-actions { display: flex; justify-content: flex-start; gap: 0; }
 .zx-shell #add_shipment_form { margin-top: 8px; }
 .zx-shell #example thead th { box-sizing: border-box; }
 .zx-shell #example { table-layout: fixed; width: 1634px; }
-.zx-shell #example thead th:nth-child(1) { width: 61px !important; }
-.zx-shell #example thead th:nth-child(2) { width: 113.6px !important; }
-.zx-shell #example thead th:nth-child(3) { width: 139.4px !important; }
-.zx-shell #example thead th:nth-child(4) { width: 91.2px !important; }
-.zx-shell #example thead th:nth-child(5) { width: 160.2px !important; }
-.zx-shell #example thead th:nth-child(6) { width: 98.3px !important; }
-.zx-shell #example thead th:nth-child(7) { width: 123.3px !important; }
-.zx-shell #example thead th:nth-child(8) { width: 114.9px !important; }
-.zx-shell #example thead th:nth-child(9) { width: 104.5px !important; }
-.zx-shell #example thead th:nth-child(10) { width: 238.5px !important; }
-.zx-shell #example thead th:nth-child(11) { width: 140.4px !important; }
-.zx-shell #example thead th:nth-child(12) { width: 149.6px !important; }
-.zx-shell #example thead th:nth-child(13) { width: 99.1px !important; }
+.zx-shell #example > thead > tr > th:nth-child(1) { width: 61px !important; }
+.zx-shell #example > thead > tr > th:nth-child(2) { width: 113.6px !important; min-width: 113.6px !important; }
+.zx-shell #example > thead > tr > th:nth-child(3) { width: 139.4px !important; }
+.zx-shell #example > thead > tr > th:nth-child(4) { width: 91.2px !important; }
+.zx-shell #example > thead > tr > th:nth-child(5) { width: 160.2px !important; }
+.zx-shell #example > thead > tr > th:nth-child(6) { width: 98.3px !important; }
+.zx-shell #example > thead > tr > th:nth-child(7) { width: 123.3px !important; }
+.zx-shell #example > thead > tr > th:nth-child(8) { width: 114.9px !important; }
+.zx-shell #example > thead > tr > th:nth-child(9) { width: 104.5px !important; }
+.zx-shell #example > thead > tr > th:nth-child(10) { width: 238.5px !important; }
+.zx-shell #example > thead > tr > th:nth-child(11) { width: 140.4px !important; }
+.zx-shell #example > thead > tr > th:nth-child(12) { width: 149.6px !important; }
+.zx-shell #example > thead > tr > th:nth-child(13) { width: 99.1px !important; }
 .zx-shell .page-sidebar-menu > li.open > .sub-menu { display: block !important; }
 .zx-shell .page-sidebar-menu .sub-menu > li > a { display: flex; align-items: center; height: 28.4px; min-height: 28.4px; padding: 4px 12px; line-height: 20px; box-sizing: border-box; }
 .zx-shell .filter-search { display: block; min-height: 62px; margin-bottom: 8px; }
