@@ -940,29 +940,96 @@ export function ScanPage() {
     setResult(`تم استلام ${ok} من ${tokens.length}`);
   };
   return (
-    <div style={{ display: "flex", gap: 12, alignItems: "flex-start", maxWidth: "100%" }}>
-      <div className="zx-card" style={{ width: 280, flex: "0 0 280px" }}>
-        <h2>قراءة الباركود</h2>
-        <button type="button" className={`zx-chip${byPhone ? " is-on" : ""}`} onClick={() => setByPhone((v) => !v)}>رقم الموبيل</button>
-        <textarea className="w-full min-h-[160px] border rounded p-2 font-mono mt-2" value={text} onChange={(e) => setText(e.target.value)} placeholder={byPhone ? "رقم الموبيل..." : "رقم البوليصة..."} />
-        <button type="button" className="zx-green mt-2" onClick={() => void receive()}>تنفيذ</button>
-        {result && <div className="mt-2">{result}</div>}
+    <>
+      <div className="alert alert-success" style={{ display: result ? "block" : "none", borderRadius: 10 }}>
+        <button type="button" className="close" onClick={() => setResult("")}>×</button>
+        {result || "تم ازالة شحنات الفحص بنجاح"}
       </div>
-      <div className="zx-card" style={{ flex: 1, minWidth: 0 }}>
-        <div className="zx-actions">
-          <span>عدد الشحنات تحت الفحص: {found.length}</span>
-          <span>عدد كافة الشحنات: {parseWaybillList(text).length}</span>
-          <button type="button" className="zx-btn" onClick={() => { setText(""); setResult(""); setFound([]); }}>ازالة شحنات الفحص</button>
+      <div className="portlet-body scan-shippings-page">
+        <div className="scan-header-card">
+          <div className="scan-stats-group">
+            <div className="scan-stat-pill">
+              <span className="scan-stat-label">عدد الشحنات تحت الفحص</span>
+              <span className="scan-stat-value checked-count">{found.length}</span>
+            </div>
+            <div className="scan-stat-pill is-scanned">
+              <span className="scan-stat-label">عدد  كافة الشحنات</span>
+              <span className="scan-stat-value text-count">{parseWaybillList(text).length}</span>
+            </div>
+          </div>
+          <button type="button" className="btn btn-danger scan-clear-btn" onClick={() => { setText(""); setResult("تم ازالة شحنات الفحص بنجاح"); setFound([]); }}>
+            <i className="fa fa-trash-o" />
+            <span>ازالة شحنات الفحص</span>
+          </button>
         </div>
-        <h2>كافة الشحنات</h2>
-        <table className="table table-striped table-bordered table-condensed">
-          <thead><tr>{["رقم البوليصة", "المرسل اليه", "الراسل", "حالة الشحنة", "المنطقة", "مبلغ التحصيل"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-          <tbody>{found.map((r) => <tr key={r.id}><td>{r.waybill}</td><td>{r.recipient_name}</td><td>{r.sender_name}</td><td>{statusLabel(r.status_code)}</td><td>{r.address}</td><td>{r.cod}</td></tr>)}</tbody>
-        </table>
-        {!found.length && <p>لا يوجد نتائج</p>}
-        <Link to={`/shipping/print/scan?bills=${encodeURIComponent(parseWaybillList(text).join(","))}`}>طباعة إيصال الاستلام</Link>
+        <input className="input-count" type="hidden" />
+        <div className="msg-scan" />
+        <div className="scan-grid">
+          <div className="scan-card">
+            <div className="scan-card-header">
+              <h4 className="scan-card-title"><i className="fa fa-barcode" /><span>قراءة الباركود</span></h4>
+            </div>
+            <div className="scan-card-body">
+              <form onSubmit={(e) => { e.preventDefault(); void receive(); }}>
+                <label className="scan-mode-toggle">
+                  <input id="search_field" type="checkbox" checked={byPhone} onChange={() => setByPhone((v) => !v)} />
+                  <span>رقم الموبيل</span>
+                </label>
+                <textarea className="form-control scan-textarea" id="check-textarea" value={text} onChange={(e) => setText(e.target.value)} placeholder={byPhone ? "رقم الموبيل..." : "رقم البوليصة..."} />
+                <div className="scan-card-footer">
+                  <button type="submit" className="btn btn-success scan-submit-btn" id="check-shippings-text">تنفيذ</button>
+                </div>
+              </form>
+            </div>
+          </div>
+          <div className="scan-card">
+            <div className="scan-card-header">
+              <h4 className="scan-card-title"><i className="fa fa-list-alt" /><span>كافة الشحنات</span></h4>
+            </div>
+            <div className="scan-card-body">
+              <form onSubmit={(e) => { e.preventDefault(); void receive(); }}>
+                <div className="scan-table-wrap">
+                  <table className="table table-bordered table-hover table-condensed dataTable table-vertical-center checkboxs" id="myTable">
+                    <thead>
+                      <tr>
+                        <th>رقم البوليصة</th>
+                        <th>رقم الطلب</th>
+                        <th>المرسل اليه</th>
+                        <th>الراسل</th>
+                        <th>حالة الشحنة</th>
+                        <th>المنطقة</th>
+                        <th>مبلغ التحصيل</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {found.length ? found.map((r) => (
+                        <tr key={r.id}>
+                          <td>{r.waybill}</td>
+                          <td>{r.order_id || ""}</td>
+                          <td>{r.recipient_name}</td>
+                          <td>{r.sender_name}</td>
+                          <td>{statusLabel(r.status_code)}</td>
+                          <td>{r.address}</td>
+                          <td>{r.cod}</td>
+                          <td />
+                        </tr>
+                      )) : (
+                        <tr className="scan-empty-row"><td colSpan={8}>لا يوجد نتائج</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="scan-card-footer">
+                  <button type="submit" className="btn blue scan-submit-btn" id="check-shippings-table">تنفيذ</button>
+                  <Link to={`/shipping/print/scan?bills=${encodeURIComponent(parseWaybillList(text).join(","))}`}>طباعة إيصال الاستلام</Link>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
