@@ -19,11 +19,16 @@ import { cairoDay, cairoStamp, prepaidOf, productTextFromItems } from "@/lib/shi
 import { MISSING_SCREENS } from "@/lib/shipping/zodexNav";
 import { ZodexShippingShell } from "@/components/shipping/ZodexShippingShell";
 import {
-  AddBranchPage, BranchDashboardPage, BranchKpisPage, BranchShipmentsPage, BranchTimingsPage,
-  CashSheetsPage, DeletedFinOpsPage, ExcelUploadPage, ExportFinPage, ExportShipmentsPage,
+  AddBranchPage, BranchDashboardPage, BranchKpisPage, BranchShipmentsPage,
+  CashSheetsPage, DeletedFinOpsPage, ExportFinPage, ExportShipmentsPage,
   InventoryLogPage, NoAreaShipmentsPage, NoDataPage, NotesPage, OperatingShipmentsPage,
   OverdueOperatingPage, ShipperAccountsPage, ShipperShipmentsPage, StoreOperatingPage,
 } from "./ShippingWorkingScreens";
+import {
+  AddSheetPage, AiNeededPage, AllShipmentsPage, BranchTimingsPage, CheckPage, CourierShipmentsPage,
+  DelayedPage, DetailPage, ExcelUploadPage, HomePage, InventoryPage, NewShipmentPage, PickupPage,
+  ReturnsPage, ScanPage, SellerAppPage, SheetsPage, TermsPage,
+} from "./ShippingRound3Pages";
 
 const WaybillPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.WaybillPrintPage })));
 const DispatchPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.DispatchPrintPage })));
@@ -83,6 +88,7 @@ type Shipment = {
   postpone_date: string | null;
   created_at: string;
   branch_id: string | null;
+  sender_name?: string | null;
 };
 
 function useShipments(status?: number | number[], page = 0, pageSize = 50, search = "") {
@@ -208,7 +214,7 @@ function ShipmentBulkBar({ rows }: { rows: Shipment[] }) {
   );
 }
 
-function ListPage({ status, title, printTo }: { status?: number | number[]; title: string; printTo?: string }) {
+function OldListPage({ status, title, printTo }: { status?: number | number[]; title: string; printTo?: string }) {
   const { roles } = useAuth();
   const [page, setPage] = useState(0);
   const search = new URLSearchParams(useLocation().search).get("q") || "";
@@ -234,7 +240,7 @@ function ListPage({ status, title, printTo }: { status?: number | number[]; titl
   );
 }
 
-function NewShipmentPage() {
+function OldNewShipmentPage() {
   const nav = useNavigate();
   const [form, setForm] = useState({
     waybill: "", sender_name: "نعام العاصمة", sender_phone: "", sender_address: "",
@@ -344,7 +350,7 @@ function NewShipmentPage() {
   );
 }
 
-function DetailPage() {
+function OldDetailPage() {
   const { waybill = "" } = useParams();
   const { roles } = useAuth();
   const [row, setRow] = useState<Shipment | null>(null);
@@ -491,7 +497,7 @@ function DetailPage() {
   );
 }
 
-function ScanPage() {
+function OldScanPage() {
   const [text, setText] = useState("");
   const [result, setResult] = useState<string>("");
   const receive = async () => {
@@ -553,7 +559,7 @@ function SimpleTablePage({ table, title, cols }: { table: string; title: string;
   );
 }
 
-function SheetsPage() {
+function OldSheetsPage() {
   const [rows, setRows] = useState<any[]>([]);
   const [page, setPage] = useState(1);
   useEffect(() => {
@@ -587,7 +593,7 @@ function SheetsPage() {
   );
 }
 
-function AddSheetPage() {
+function OldAddSheetPage() {
   const [waybills, setWaybills] = useState("");
   const [rows, setRows] = useState<any[]>([]);
   const [msg, setMsg] = useState("");
@@ -632,7 +638,7 @@ function AddSheetPage() {
   );
 }
 
-function InventoryPage() {
+function OldInventoryPage() {
   const [text, setText] = useState("");
   const [msg, setMsg] = useState("");
   const run = async () => {
@@ -723,7 +729,7 @@ function ImportPage() {
   );
 }
 
-function HomePage() {
+function OldHomePage() {
   return (
     <div>
       <div className="zx-home-split">
@@ -757,7 +763,7 @@ function MissingPage() {
   );
 }
 
-function CheckPage() {
+function OldCheckPage() {
   const [waybill, setWaybill] = useState("");
   const [rows, setRows] = useState<Shipment[]>([]);
   const [searched, setSearched] = useState(false);
@@ -808,7 +814,7 @@ function CheckPage() {
   );
 }
 
-function CourierShipmentsPage() {
+function OldCourierShipmentsPage() {
   const [courier, setCourier] = useState("");
   const [rows, setRows] = useState<any[]>([]);
   const [couriers, setCouriers] = useState<any[]>([]);
@@ -860,7 +866,7 @@ function DeletedShipmentsPage() {
   );
 }
 
-function PickupPage() {
+function OldPickupPage() {
   const [rows, setRows] = useState<any[]>([]);
   useEffect(() => {
     void (supabase as any).from("shipping_shipments").select("id, waybill, sender_name, address, recipient_name").in("status_code", [1, 2, 32]).limit(50).then(({ data }: any) => setRows(data || []));
@@ -907,7 +913,7 @@ function PickupPage() {
   );
 }
 
-function ReturnsPage() {
+function OldReturnsPage() {
   const [rows, setRows] = useState<any[]>([]);
   useEffect(() => {
     void (supabase as any).from("shipping_shipments").select("id, waybill, sender_name, recipient_name, status_code, updated_at, address").in("status_code", [7, 14, 19, 20, 21, 22, 24, 25, 27, 28, 31]).order("updated_at", { ascending: false }).limit(50).then(({ data }: any) => setRows(data || []));
@@ -937,7 +943,7 @@ function ReturnsPage() {
   );
 }
 
-function DelayedPage() {
+function OldDelayedPage() {
   const [rows, setRows] = useState<any[]>([]);
   useEffect(() => {
     void (supabase as any).from("shipping_shipments").select("postpone_date, waybill").in("status_code", [6, 800]).limit(500).then(({ data }: any) => setRows(data || []));
@@ -1010,7 +1016,7 @@ export default function ShippingModule() {
           <Route path="print/scan" element={<ScanPrintPage />} />
           <Route path="print/receive" element={<ReceivePrintPage />} />
           <Route path="print/inventory" element={<InventoryPrintPage />} />
-          <Route index element={courierOnly ? <Navigate to="/shipping/courier" replace /> : <ListPage title="كافة الشحنات" />} />
+          <Route index element={courierOnly ? <Navigate to="/shipping/courier" replace /> : <AllShipmentsPage title="كافة الشحنات" />} />
           <Route path="new" element={<NewShipmentPage />} />
           <Route path="pickup" element={<PickupPage />} />
           <Route path="scan" element={<ScanPage />} />
@@ -1018,6 +1024,8 @@ export default function ShippingModule() {
           <Route path="deleted" element={<DeletedShipmentsPage />} />
           <Route path="sheets/new" element={<AddSheetPage />} />
           <Route path="courier-shipments" element={<CourierShipmentsPage />} />
+          <Route path="add-ai" element={<AiNeededPage title="اضافة شحنة بالذكاء الاصطناعي" />} />
+          <Route path="no-area-ai" element={<AiNeededPage title="شحنات بدون مناطق بالذكاء الاصطناعي" />} />
           <Route path="missing/:slug" element={<MissingPage />} />
           <Route path="shipper-shipments" element={<ShipperShipmentsPage />} />
           <Route path="operating" element={<OperatingShipmentsPage />} />
@@ -1037,10 +1045,10 @@ export default function ShippingModule() {
           <Route path="branch-dashboard" element={<BranchDashboardPage />} />
           <Route path="branch-shipments" element={<BranchShipmentsPage />} />
           <Route path="branch-timings" element={<BranchTimingsPage />} />
-          <Route path="seller-app" element={<NoDataPage title="تطبيق البائع" reason="لا يوجد تطبيق بائع مربوط في COC، ولا مصدر بيانات له." />} />
-          <Route path="terms" element={<NoDataPage title="الشروط والأحكام" reason="لا يوجد نص شروط وأحكام محفوظ في بيانات الشحن." />} />
+          <Route path="seller-app" element={<SellerAppPage />} />
+          <Route path="terms" element={<TermsPage />} />
           <Route path="postponed" element={<DelayedPage />} />
-          <Route path="failed" element={<ListPage title="فشل التسليم" status={13} />} />
+          <Route path="failed" element={<AllShipmentsPage title="فشل التسليم" status={13} />} />
           <Route path="returns" element={<ReturnsPage />} />
           <Route path="sheets" element={<SheetsPage />} />
           <Route path="inventory" element={<InventoryPage />} />

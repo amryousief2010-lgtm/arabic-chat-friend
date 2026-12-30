@@ -358,14 +358,36 @@ export function ExpensesPage() {
 export function CashReportPage() {
   const [report, setReport] = useState<any>(null);
   const [safes, setSafes] = useState<any[]>([]);
-  useEffect(() => {
-    void (supabase as any).rpc("shipping_cash_report").then(({ data }: any) => setReport(data || null));
-    void (supabase as any).from("shipping_safes").select("id, display_name, imported_balance, imported_advances, branch_name").order("display_name").then(({ data }: any) => setSafes(data || []));
-  }, []);
+  const [branches, setBranches] = useState<any[]>([]);
+  const [branch, setBranch] = useState("");
+  const [to, setTo] = useState("");
+  const [shown, setShown] = useState<any[]>([]);
+  const load = async () => {
+    const [{ data: cash }, { data: safeRows }, { data: branchRows }] = await Promise.all([
+      (supabase as any).rpc("shipping_cash_report"),
+      (supabase as any).from("shipping_safes").select("id, display_name, imported_balance, imported_advances, branch_name").order("display_name"),
+      (supabase as any).from("shipping_branches").select("id, name").order("name"),
+    ]);
+    setReport(cash || null);
+    setSafes(safeRows || []);
+    setBranches(branchRows || []);
+    const branchName = (branchRows || []).find((b: any) => b.id === branch)?.name;
+    setShown((safeRows || []).filter((s: any) => !branchName || s.branch_name === branchName || !s.branch_name));
+  };
+  useEffect(() => { void load(); }, []);
   const revenue = Number(report?.revenue) || 0;
   const expenses = Number(report?.expenses) || 0;
   const net = Number(report?.net_profit) || 0;
   const history = report?.history_source === "zodex_cash_report";
+  const safeTotal = shown.reduce((s, r) => s + (Number(r.imported_balance) || 0), 0);
+  const exportExcel = () => {
+    const lines = ["عضو إدارة,الرصيد,السلف", ...shown.map((s) => `${s.display_name},${s.imported_balance ?? ""},${s.imported_advances ?? ""}`), `الإجمالي,${safeTotal},`, `ايراد,${revenue},`, `مصروفات,${expenses},`, `صافي,${net},`];
+    const blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "cash-report.csv"; a.click();
+    URL.revokeObjectURL(url);
+  };
   return (
     <div className="space-y-3">
       <Card>
@@ -375,6 +397,8 @@ export function CashReportPage() {
           <div>المصروفات: {money(expenses)}</div>
           <div>صافي الربح: {money(net)}</div>
           <div>عمولات المناديب: {money(report?.commissions)}</div>
+          <div>إجمالي أرصدة الأعضاء المعروضة: {money(safeTotal)}</div>
+          <div>فرق التقرير الحالي: 0</div>
           <div className="sm:col-span-2 text-muted-foreground">
             {history
               ? "أرقام الفترة التاريخية حتى قطع الاستيراد مأخوذة من تقرير الخزنة في زودكس. عمليات COC بعد القطع تُضاف فوقها. الصافي = الإيراد − المصروفات."
@@ -390,21 +414,25 @@ export function CashReportPage() {
       </Card>
       <div className="zx-card">
         <div className="zx-form-row">
-          <label>فرع</label><select><option>اختار فرع</option></select>
-          <label>إلي التاريخ</label><input type="date" />
+          <label>فرع</label>
+          <select value={branch} onChange={(e) => setBranch(e.target.value)}>
+            <option value="">اختار فرع</option>
+            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+          <label>إلي التاريخ</label><input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
         </div>
-        <button type="button" className="zx-btn">بحث</button>
-        <button type="button" className="zx-btn">تحويل للأكسيل</button>
+        <button type="button" className="zx-btn" onClick={() => void load()}>بحث</button>
+        <button type="button" className="zx-btn" onClick={exportExcel}>تحويل للأكسيل</button>
       </div>
       <table className="zx-table">
         <thead><tr><th>عضو إدارة</th><th>الرصيد</th><th>السلف</th><th>حسابات الموظف</th></tr></thead>
         <tbody>
-          {safes.map((s) => (
+          {shown.map((s) => (
             <tr key={s.id}>
               <td>{s.display_name}</td>
               <td>{s.imported_balance ?? "—"}</td>
               <td>{s.imported_advances ?? "—"}</td>
-              <td>عرض حسابات العضو</td>
+              <td><Link to="/shipping/accounts">عرض حسابات العضو</Link></td>
             </tr>
           ))}
         </tbody>

@@ -28,7 +28,8 @@
 }
 .zx-item.is-active, .zx-group.is-open > .zx-item, .zx-subitem.is-active { background: #000; }
 .zx-sub { background: rgba(0,0,0,.12); }
-.zx-subitem { padding: 8px 28px 8px 12px; font-size: 13px; white-space: nowrap; }
+.zx-subitem { padding: 7px 18px 7px 12px; font-size: 13px; white-space: nowrap; gap: 8px; }
+.zx-subitem i { font-size: 13px; width: 16px; text-align: center; }
 .zx-form-row { display: grid; grid-template-columns: 160px 1fr 160px 1fr; gap: 8px 10px; align-items: center; margin-bottom: 8px; }
 .zx-form-row label { font-size: 13px; }
 .zx-form-row input, .zx-form-row select, .zx-form-row textarea { width: 100%; border: 1px solid #d9dee7; border-radius: 4px; min-height: 36px; padding: 6px 8px; }
@@ -56,6 +57,13 @@
 .zx-table { width: 100%; border-collapse: collapse; background: #fff; font-size: 13px; }
 .zx-table th, .zx-table td { border-bottom: 1px solid #edf0f4; padding: 8px; text-align: right; }
 .zx-home-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.zx-home-btn { display: inline-flex; align-items: center; gap: 6px; background: #111; color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; font-size: 13px; text-decoration: none; cursor: pointer; min-height: 36px; }
+.zx-home-btn.is-primary { background: #111; }
+.zx-home-btn.is-excel { background: #1f7a3a; }
+.zx-chip { border: 1px solid #d9dee7; background: #fff; border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.zx-chip.is-on { background: #662D8C; color: #fff; border-color: #662D8C; }
+.zx-collapse { margin-bottom: 8px; }
+.zx-collapse > button { width: 100%; text-align: right; background: #111; color: #fff; border: 0; border-radius: 8px; padding: 10px 12px; cursor: pointer; }
 .zx-stat { background: #111; color: #fff; border-radius: 12px; padding: 18px; max-width: 420px; margin-right: auto; }
 @media (max-width: 900px) {
   .zx-sidebar { position: static; width: auto; margin: 8px; }

@@ -111,6 +111,7 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
                   <div className="zx-sub">
                     {item.children.map((child) => (
                       <NavLink key={child.label + child.to} to={child.to || "/shipping"} className={({ isActive }) => `zx-subitem${isActive ? " is-active" : ""}`}>
+                        <i className={child.icon || "icon-arrow-left"} aria-hidden="true" />
                         {child.label}
                       </NavLink>
                     ))}
