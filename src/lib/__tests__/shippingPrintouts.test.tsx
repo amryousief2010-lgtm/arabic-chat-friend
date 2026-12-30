@@ -126,6 +126,10 @@ describe("shipping printouts", () => {
   it("builds a totals row from the printed report numbers only", () => {
     expect(totalRow([{ الفرع: "المهندسين", التحصيل: 100 }, { الفرع: "أسيوط", التحصيل: 50 }], ["التحصيل"]))
       .toMatchObject({ الفرع: "الإجمالي", التحصيل: 150 });
+    expect(totalRow(
+      [{ المندوب: "أ", مسند: 2, مسلّم: 1, الدوران: 50 }, { المندوب: "ب", مسند: 1, مسلّم: 1, الدوران: 100 }],
+      ["مسند", "مسلّم", "الدوران"],
+    )).toMatchObject({ المندوب: "الإجمالي", مسند: 3, مسلّم: 2, الدوران: "" });
     expect(parseWaybillList("zx1\nzx2, ZX1")).toEqual(["ZX1", "ZX2"]);
     expect(cairoPrintStamp(new Date("2026-12-30T08:00:00Z"))).toMatch(/2026/);
   });
@@ -168,6 +172,7 @@ describe("shipping printouts", () => {
     const reports = readFileSync(resolve(process.cwd(), "src/pages/shipping/ShippingReports.tsx"), "utf8");
     const layout = readFileSync(resolve(process.cwd(), "src/components/shipping/ShippingPrintLayout.tsx"), "utf8");
     const dash = readFileSync(resolve(process.cwd(), "src/components/layout/DashboardLayout.tsx"), "utf8");
+    const badge = readFileSync(resolve(process.cwd(), "src/components/VersionBadge.tsx"), "utf8");
     expect(module).toContain("/shipping/print/label/");
     expect(module).toContain("print/pickup");
     expect(module).toContain("print/scan");
@@ -180,6 +185,26 @@ describe("shipping printouts", () => {
     expect(layout).toContain("شركة نعام العاصمة");
     expect(layout).toContain("@media print");
     expect(layout).toContain("Cairo");
+    expect(layout).toContain(".shipping-print-sign > div");
+    expect(layout).not.toContain("counter(page)");
+    expect(layout).toContain("width: 100%");
+    expect(layout).toContain("box-sizing: border-box");
+    expect(layout).toContain("min-height: auto");
+    expect(layout).toContain("3.5mm");
     expect(dash).toContain("data-print-chrome");
+    expect(badge).toContain('className="no-print print:hidden"');
+    expect(badge).toContain("data-print-chrome");
+  });
+
+  it("does not render a page counter in the print footer", () => {
+    render(
+      <MemoryRouter>
+        <ShippingPrintLayout title="ليبل بوليصة" page="label">
+          <div className="shipping-label">ZX900001</div>
+        </ShippingPrintLayout>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText(/صفحة/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("shipping-print-root").className).toContain("is-label");
   });
 });

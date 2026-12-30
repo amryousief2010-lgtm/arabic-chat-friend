@@ -36,7 +36,7 @@ export function ShippingPrintLayout({
   }, [autoPrint]);
 
   return (
-    <div className="shipping-print-root" dir="rtl" lang="ar" data-testid="shipping-print-root">
+    <div className={`shipping-print-root${page === "label" ? " is-label" : ""}`} dir="rtl" lang="ar" data-testid="shipping-print-root">
       <style>{`
         ${pageCss}
         .shipping-print-root {
@@ -65,28 +65,39 @@ export function ShippingPrintLayout({
         .shipping-print-sign {
           display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 18px;
         }
-        .shipping-print-sign div {
+        .shipping-print-sign > div {
           border: 1px dashed ${SHIPPING_PRINT_COLORS.orange}; min-height: 72px; padding: 8px;
         }
         .shipping-print-footer {
           margin-top: 14px; padding-top: 6px; border-top: 2px solid ${SHIPPING_PRINT_COLORS.orange};
           font-size: 11px; color: #444; display: flex; justify-content: space-between; gap: 8px;
         }
-        .shipping-print-page::after { content: " " counter(page); }
         .shipping-label {
-          width: ${labelSize === "a4" ? "100%" : "92mm"};
-          min-height: ${labelSize === "a4" ? "auto" : "140mm"};
+          width: 100%;
+          box-sizing: border-box;
+          min-height: auto;
           border: 2px solid ${SHIPPING_PRINT_COLORS.violet};
-          padding: 6mm;
+          padding: ${labelSize === "a4" ? "6mm" : "3.5mm"};
+        }
+        .shipping-print-root.is-label .shipping-print-header {
+          gap: 6px; padding-bottom: 4px; margin-bottom: 6px; border-bottom-width: 2px;
+        }
+        .shipping-print-root.is-label .shipping-print-header img { height: 28px; width: 28px; }
+        .shipping-print-root.is-label .shipping-print-header h1 { font-size: 13px; }
+        .shipping-print-root.is-label .shipping-print-header .sub,
+        .shipping-print-root.is-label .shipping-print-meta { font-size: 9px; }
+        .shipping-print-root.is-label .shipping-print-footer {
+          margin-top: 6px; padding-top: 3px; font-size: 9px;
         }
         @media print {
-          .shipping-print-toolbar, .no-print { display: none !important; }
+          .shipping-print-toolbar, .no-print, .print\\:hidden { display: none !important; }
           body.shipping-print-mode [data-print-chrome],
           body.shipping-print-mode aside,
           body.shipping-print-mode nav,
           body.shipping-print-mode .print-hide-chrome { display: none !important; }
           body.shipping-print-mode main { margin: 0 !important; padding: 0 !important; }
-          .shipping-print-footer { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; }
+          .shipping-print-footer { position: static; }
+          .shipping-print-root.is-label .shipping-print-footer { position: static; }
         }
       `}</style>
       <div className="shipping-print-toolbar no-print">
@@ -111,7 +122,6 @@ export function ShippingPrintLayout({
       <footer className="shipping-print-footer">
         <span>{SHIPPING_COMPANY_AR}</span>
         <span>{stamp}</span>
-        <span className="shipping-print-page">صفحة</span>
       </footer>
     </div>
   );

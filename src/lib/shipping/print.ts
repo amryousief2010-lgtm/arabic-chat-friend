@@ -44,6 +44,13 @@ export function sumCod(rows: { cod?: number | null }[]): number {
   return rows.reduce((sum, row) => sum + (Number(row.cod) || 0), 0);
 }
 
+const RATE_COLUMN = /دوران|نسبة|متوسط|معدل|%|rate|percent/i;
+
+export function isRateColumn(key: string, rows: Record<string, string | number>[]): boolean {
+  if (RATE_COLUMN.test(key)) return true;
+  return rows.some((row) => String(row[key] ?? "").includes("%"));
+}
+
 export function totalRow(rows: Record<string, string | number>[], numericKeys: string[]): Record<string, string | number> | null {
   if (!rows.length) return null;
   const keys = Object.keys(rows[0]);
@@ -51,6 +58,10 @@ export function totalRow(rows: Record<string, string | number>[], numericKeys: s
   keys.forEach((key, index) => {
     if (index === 0) {
       out[key] = "الإجمالي";
+      return;
+    }
+    if (isRateColumn(key, rows)) {
+      out[key] = "";
       return;
     }
     if (numericKeys.includes(key) || rows.every((r) => r[key] === "" || r[key] == null || !Number.isNaN(Number(r[key])))) {

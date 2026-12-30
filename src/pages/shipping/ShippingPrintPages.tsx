@@ -117,9 +117,9 @@ export function WaybillPrintPage() {
             <div>الفرع: {dash(names.branch)}</div>
             <div>المودريتور: {dash(row.moderator)}</div>
           </div>
-          <ShippingBarcode value={row.waybill} height={56} />
+          <ShippingBarcode value={row.waybill} height={size === "a4" ? 56 : 40} />
         </div>
-        <div style={{ fontSize: 22, fontWeight: 800, margin: "8px 0" }}>{row.waybill}</div>
+        <div style={{ fontSize: size === "a4" ? 22 : 16, fontWeight: 800, margin: size === "a4" ? "8px 0" : "4px 0" }}>{row.waybill}</div>
         <div>المستلم: {dash(row.recipient_name)}</div>
         <div>موبايل: <span dir="ltr">{dash(row.phone1)}</span>{row.phone2 ? <> / <span dir="ltr">{row.phone2}</span></> : null}</div>
         <div>العنوان: {dash(row.address)}</div>

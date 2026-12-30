@@ -27,6 +27,8 @@ const VersionBadge = () => {
   return (
     <div
       dir="rtl"
+      className="no-print print:hidden"
+      data-print-chrome=""
       style={{
         position: "fixed",
         bottom: 8,
