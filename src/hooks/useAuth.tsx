@@ -199,7 +199,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
     );
 
-    // THEN check for existing session
+    // THEN check for existing session. A hung getSession() used to leave /auth spinning.
+    const timeout = window.setTimeout(() => setLoading(false), 8000);
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
       setUser(session?.user ?? null);
@@ -217,10 +218,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             if (currentUserId !== uid) return;
             setProfile(p);
           }),
-        ]).finally(() => setLoading(false));
+        ]).finally(() => {
+          window.clearTimeout(timeout);
+          setLoading(false);
+        });
       } else {
+        window.clearTimeout(timeout);
         setLoading(false);
       }
+    }).catch(() => {
+      window.clearTimeout(timeout);
+      setLoading(false);
     });
 
     return () => subscription.unsubscribe();

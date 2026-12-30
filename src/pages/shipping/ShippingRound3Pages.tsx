@@ -19,6 +19,7 @@ import { cairoDay, cairoStamp, prepaidOf, productTextFromItems } from "@/lib/shi
 import { useShippingLookups } from "@/lib/shipping/lookups";
 import { downloadZodexExcelTemplate, mapExcelRows, type ExcelShipmentRow } from "@/lib/shipping/excelImport";
 import { COC_TERMS_SECTIONS, COC_TERMS_TITLE } from "./cocTerms";
+import { IconTile, Pager, Portlet } from "@/components/shipping/zodexUi";
 import * as XLSX from "xlsx";
 
 type Shipment = {
@@ -51,21 +52,43 @@ type Filters = {
   waybill: string; order: string; sender: string; courier: string; status: string;
   phone: string; consignee: string; product: string; from: string; to: string;
   gov: string; area: string; service: string; branch: string;
+  statusFrom: string; statusTo: string; reason: string; branchMembers: string; branchAreas: string;
+  clientCode: string; flyer: string; sheet: string; pickupArea: string; sales: string; agent: string;
+  directed: string; delivery: string; size: string; senderArea: string;
 };
 
 const EMPTY_FILTERS: Filters = {
   waybill: "", order: "", sender: "", courier: "", status: "", phone: "", consignee: "",
   product: "", from: "", to: "", gov: "", area: "", service: "", branch: "",
+  statusFrom: "", statusTo: "", reason: "", branchMembers: "", branchAreas: "",
+  clientCode: "", flyer: "", sheet: "", pickupArea: "", sales: "", agent: "",
+  directed: "", delivery: "", size: "", senderArea: "",
 };
 
 const ALL_COLUMNS = [
-  "رقم البوليصة", "التاريخ", "الراسل", "المرسل اليه", "المنطقة", "مبلغ التحصيل",
-  "موبايل 1", "حالة الشحنة", "عهدة العضو", "اسم المنتج", "الملاحظات",
+  "رقم البوليصة", "التاريخ", "الراسل", "المرسل اليه", "عدد القطع", "المنطقة", "مبلغ التحصيل",
+  "موبايل 1", "حالة الشحنة", "عهدة العضو", "اخر تغيير بالحالة", "WhatsApp",
 ] as const;
 
+const EXTRA_COLUMNS = [
+  "منطقة الراسل الفرعى", "العنوان", "اسم المنتج", "كود العميل", "رقم الطلب", "الملاحظات",
+  "فرع", "المحافظة", "نوع الخدمة", "موعد التأجيل", "موبايل 2",
+] as const;
+
+function waybillClause(term: string) {
+  const value = term.trim();
+  if (!value) return null;
+  if (/^ZX[0-9]+[PR]?$/i.test(value)) return { exact: value.toUpperCase() };
+  if (/^ZX/i.test(value) || /^[0-9]{4,}$/.test(value)) return { prefix: `${value}%` };
+  return { contains: `%${value}%` };
+}
+
 function applyFilters(q: any, filters: Filters, search: string) {
-  if (filters.waybill.trim()) q = q.ilike("waybill", `%${filters.waybill.trim()}%`);
-  if (filters.phone.trim()) q = q.ilike("phone1", `%${filters.phone.trim()}%`);
+  const waybill = waybillClause(filters.waybill);
+  if (waybill?.exact) q = q.eq("waybill", waybill.exact);
+  else if (waybill?.prefix) q = q.ilike("waybill", waybill.prefix);
+  else if (waybill?.contains) q = q.ilike("waybill", waybill.contains);
+  if (filters.phone.trim()) q = q.ilike("phone1", `${filters.phone.trim()}%`);
   if (filters.consignee.trim()) q = q.ilike("recipient_name", `%${filters.consignee.trim()}%`);
   if (filters.product.trim()) q = q.ilike("product_text", `%${filters.product.trim()}%`);
   if (filters.sender) q = q.eq("sender_name", filters.sender);
@@ -75,10 +98,21 @@ function applyFilters(q: any, filters: Filters, search: string) {
   if (filters.area) q = q.eq("area_id", filters.area);
   if (filters.service) q = q.eq("service_type_id", Number(filters.service));
   if (filters.branch) q = q.eq("branch_id", filters.branch);
+  if (filters.branchMembers) q = q.eq("branch_id", filters.branchMembers);
+  if (filters.branchAreas) q = q.eq("branch_id", filters.branchAreas);
+  if (filters.reason) q = q.eq("failure_reason_id", Number(filters.reason));
+  if (filters.clientCode.trim()) q = q.ilike("recipient_name", `%${filters.clientCode.trim()}%`);
   if (filters.from) q = q.gte("created_at", `${filters.from}T00:00:00`);
   if (filters.to) q = q.lte("created_at", `${filters.to}T23:59:59`);
+  if (filters.statusFrom) q = q.gte("updated_at", `${filters.statusFrom}T00:00:00`);
+  if (filters.statusTo) q = q.lte("updated_at", `${filters.statusTo}T23:59:59`);
   const term = search.trim();
-  if (term) q = q.or(`waybill.ilike.%${term}%,phone1.ilike.%${term}%,recipient_name.ilike.%${term}%`);
+  if (term) {
+    const clause = waybillClause(term);
+    if (clause?.exact) q = q.eq("waybill", clause.exact);
+    else if (/^[0-9]{8,}$/.test(term)) q = q.or(`phone1.eq.${term},waybill.ilike.${term}%`);
+    else q = q.or(`waybill.ilike.${term}%,phone1.ilike.${term}%,recipient_name.ilike.%${term}%`);
+  }
   return q;
 }
 
@@ -87,11 +121,12 @@ function FilterBar({ filters, setFilters, onSearch, onReset }: {
 }) {
   const lookups = useShippingLookups();
   const set = (key: keyof Filters, value: string) => setFilters({ ...filters, [key]: value });
+  const branchOptions = lookups.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>);
   return (
-    <div className="zx-filter-bar">
+    <Portlet title="أدوات البحث">
       <div className="zx-filter-grid">
-        <label>رقم البوليصة<input value={filters.waybill} onChange={(e) => set("waybill", e.target.value)} /></label>
-        <label>رقم الطلب<input value={filters.order} onChange={(e) => set("order", e.target.value)} /></label>
+        <label>رقم البوليصة<input value={filters.waybill} onChange={(e) => set("waybill", e.target.value)} placeholder="رقم البوليصة" /></label>
+        <label>رقم الطلب<input value={filters.order} onChange={(e) => set("order", e.target.value)} placeholder="رقم الطلب" /></label>
         <label>الراسل
           <select value={filters.sender} onChange={(e) => set("sender", e.target.value)}>
             <option value="">اختار</option>
@@ -110,9 +145,8 @@ function FilterBar({ filters, setFilters, onSearch, onReset }: {
             {SHIPPING_STATUSES.filter((s) => s.code !== 0).map((s) => <option key={s.code} value={s.code}>{s.nameAr}</option>)}
           </select>
         </label>
-        <label>هاتف المرسل اليه<input value={filters.phone} onChange={(e) => set("phone", e.target.value)} /></label>
-        <label>اسم المرسل اليه<input value={filters.consignee} onChange={(e) => set("consignee", e.target.value)} /></label>
-        <label>اسم المنتج<input value={filters.product} onChange={(e) => set("product", e.target.value)} /></label>
+        <label>الحالة من<input type="date" value={filters.statusFrom} onChange={(e) => set("statusFrom", e.target.value)} /></label>
+        <label>الحالة الى<input type="date" value={filters.statusTo} onChange={(e) => set("statusTo", e.target.value)} /></label>
         <label>المدينة
           <select value={filters.gov} onChange={(e) => set("gov", e.target.value)}>
             <option value="">اختار المدينة</option>
@@ -120,31 +154,93 @@ function FilterBar({ filters, setFilters, onSearch, onReset }: {
           </select>
         </label>
         <label>المنطقة
-          <select value={filters.area} onChange={(e) => set("area", e.target.value)}>
-            <option value="">اختار المنطقة</option>
+          <select value={filters.area} onChange={(e) => set("area", e.target.value)} disabled={!filters.gov}>
+            <option value="">{filters.gov ? "اختار المنطقة" : "يرجى اختيار المدينة اولا"}</option>
             {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </label>
         <label>نوع الخدمة
           <select value={filters.service} onChange={(e) => set("service", e.target.value)}>
-            <option value="">اختار نوع الخدمة</option>
+            <option value="">اختار</option>
             {(lookups.services.length ? lookups.services : SERVICE_TYPES).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </label>
-        <label>الفرع
+        <label>اسباب فشل التسليم
+          <select value={filters.reason} onChange={(e) => set("reason", e.target.value)}>
+            <option value="">اختار</option>
+            {FAILURE_REASONS.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </select>
+        </label>
+        <label>الفرع (اعضاء)
+          <select value={filters.branchMembers} onChange={(e) => set("branchMembers", e.target.value)}>
+            <option value="">اختار الفرع</option>
+            {branchOptions}
+          </select>
+        </label>
+        <label>الفرع (مناطق)
+          <select value={filters.branchAreas} onChange={(e) => set("branchAreas", e.target.value)}>
+            <option value="">اختار الفرع</option>
+            {branchOptions}
+          </select>
+        </label>
+        <label>الفرع (حالات)
           <select value={filters.branch} onChange={(e) => set("branch", e.target.value)}>
             <option value="">اختار الفرع</option>
-            {lookups.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            {branchOptions}
+          </select>
+        </label>
+        <label>هاتف المرسل اليه<input value={filters.phone} onChange={(e) => set("phone", e.target.value)} placeholder="هاتف المرسل اليه" /></label>
+        <label>اسم المرسل اليه<input value={filters.consignee} onChange={(e) => set("consignee", e.target.value)} placeholder="اسم المرسل اليه" /></label>
+        <label>كود المرسل اليه<input value={filters.clientCode} onChange={(e) => set("clientCode", e.target.value)} placeholder="كود المرسل اليه" /></label>
+        <label>اسم المنتج<input value={filters.product} onChange={(e) => set("product", e.target.value)} placeholder="اسم المنتج" /></label>
+        <label>رقم الفلاير<input value={filters.flyer} onChange={(e) => set("flyer", e.target.value)} placeholder="رقم الفلاير" /></label>
+        <label>رقم شيت<input value={filters.sheet} onChange={(e) => set("sheet", e.target.value)} placeholder="رقم شيت" /></label>
+        <label>منطقة البيك أب
+          <select value={filters.pickupArea} onChange={(e) => set("pickupArea", e.target.value)}>
+            <option value="">اختار</option>
+            {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </label>
         <label>تاريخ انشاء الشحنة (من)<input type="date" value={filters.from} onChange={(e) => set("from", e.target.value)} /></label>
         <label>تاريخ انشاء الشحنة (الى)<input type="date" value={filters.to} onChange={(e) => set("to", e.target.value)} /></label>
+        <label>موظف المبيعات
+          <select value={filters.sales} onChange={(e) => set("sales", e.target.value)}>
+            <option value="">اختار</option>
+            {lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        <label>موظف خدمة العملاء
+          <select value={filters.agent} onChange={(e) => set("agent", e.target.value)}>
+            <option value="">اختار</option>
+            {lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        <label>موجهة الى
+          <select value={filters.directed} onChange={(e) => set("directed", e.target.value)}>
+            <option value="">اختار</option>
+            {lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        <label>زمن التوصيل
+          <select value={filters.delivery} onChange={(e) => set("delivery", e.target.value)}>
+            <option value="">الكل</option>
+            <option value="in24Hour">خلال 24 ساعة</option>
+            <option value="later24Hour">شحنات متأخرة</option>
+          </select>
+        </label>
+        <label>الحجم<input value={filters.size} onChange={(e) => set("size", e.target.value)} placeholder="الحجم" /></label>
+        <label>منطقة الراسل الفرعى
+          <select value={filters.senderArea} onChange={(e) => set("senderArea", e.target.value)}>
+            <option value="">اختار منطقة الراسل الفرعى</option>
+            {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </label>
       </div>
-      <div className="zx-actions">
+      <div className="zx-filter-actions">
+        <button type="button" className="zx-btn light" onClick={onReset}>إزالة الفلاتر</button>
         <button type="button" className="zx-btn" onClick={onSearch}>بحث</button>
-        <button type="button" className="zx-btn" onClick={onReset}>إزالة الفلاتر</button>
       </div>
-    </div>
+    </Portlet>
   );
 }
 
@@ -154,6 +250,7 @@ function useShipmentQuery(status?: number | number[]) {
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(50);
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [applied, setApplied] = useState<Filters>(EMPTY_FILTERS);
   const search = new URLSearchParams(useLocation().search).get("q") || "";
@@ -161,10 +258,10 @@ function useShipmentQuery(status?: number | number[]) {
 
   const load = useCallback(async () => {
     const id = ++seq.current;
-    const from = page * 50;
+    const from = page * pageSize;
     let q = (supabase as any).from("shipping_shipments")
-      .select("id, waybill, recipient_name, phone1, phone2, address, status_code, cod, shipping_fee, product_text, notes, created_at, updated_at, branch_id, courier_id, sender_name, order_id, area_id, governorate_id, service_type_id, postpone_date, pieces", { count: "planned" })
-      .order("created_at", { ascending: false }).order("id", { ascending: false }).range(from, from + 49);
+      .select("id, waybill, recipient_name, phone1, phone2, address, status_code, cod, shipping_fee, product_text, notes, created_at, updated_at, branch_id, courier_id, sender_name, order_id, area_id, governorate_id, service_type_id, postpone_date, pieces, failure_reason_id", { count: "exact" })
+      .order("created_at", { ascending: false }).order("id", { ascending: false }).range(from, from + pageSize - 1);
     if (typeof status === "number") q = q.eq("status_code", status);
     if (Array.isArray(status)) q = q.in("status_code", status);
     q = applyFilters(q, applied, search);
@@ -172,9 +269,14 @@ function useShipmentQuery(status?: number | number[]) {
       const { data: order } = await (supabase as any).from("orders").select("id").eq("order_number", applied.order.trim()).maybeSingle();
       q = q.eq("order_id", order?.id || "00000000-0000-0000-0000-000000000000");
     }
+    if (applied.sheet.trim()) {
+      const sheet = await (supabase as any).from("shipping_sheets").select("id").eq("sheet_no", Number(applied.sheet.trim())).maybeSingle();
+      const items = sheet.data?.id ? await (supabase as any).from("shipping_sheet_items").select("shipment_id").eq("sheet_id", sheet.data.id) : { data: [] };
+      const ids = (items.data || []).map((r: any) => r.shipment_id);
+      q = q.in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]);
+    }
     const { data, error: err, count } = await q;
     if (id !== seq.current) return;
-    setTotal(count ?? 0);
     if (err) setError(err.message); else setError(null);
     let scopeBranch: string | null = null;
     if (user?.id) {
@@ -182,17 +284,18 @@ function useShipmentQuery(status?: number | number[]) {
       scopeBranch = scope.data?.branch_id ?? null;
     }
     if (id !== seq.current) return;
-    setRows(((data || []) as Shipment[]).filter((r) => visibleForShippingScope(r.branch_id, scopeBranch)));
-  }, [status, user?.id, page, applied, search]);
+    const scoped = ((data || []) as Shipment[]).filter((r) => visibleForShippingScope(r.branch_id, scopeBranch));
+    setRows(scoped);
+    setTotal(scopeBranch ? scoped.length : (count ?? scoped.length));
+  }, [status, user?.id, page, pageSize, applied, search]);
   useEffect(() => { void load(); }, [load]);
-  return { rows, total, error, page, setPage, filters, setFilters, applied, setApplied, load };
+  return { rows, total, error, page, setPage, pageSize, setPageSize, filters, setFilters, applied, setApplied, load };
 }
 
 function BulkBar({ rows, onDone }: { rows: Shipment[]; onDone: () => void }) {
   const { roles } = useAuth();
   const [selected, setSelected] = useState<string[]>([]);
   const [next, setNext] = useState("");
-  const [colsOpen, setColsOpen] = useState(false);
   const cod = rows.reduce((s, r) => s + (Number(r.cod) || 0), 0);
   const exportRows = () => {
     const chosen = rows.filter((r) => selected.includes(r.id));
@@ -217,26 +320,28 @@ function BulkBar({ rows, onDone }: { rows: Shipment[]; onDone: () => void }) {
     onDone();
   };
   return (
-    <div className="zx-actions">
-      <span>عدد {rows.length}</span>
-      <span>مبلغ التحصيل {cod}</span>
-      <button type="button" className="zx-btn" onClick={() => setSelected(rows.map((r) => r.id))}>تحديد الصفحة</button>
-      <Link className="zx-btn" to="/shipping/dispatch">توجيه البيك أب للمناديب</Link>
-      <Link className="zx-btn" to="/shipping/scan">Scan</Link>
-      <Link className="zx-btn" to="/shipping/print/sheets">طباعة</Link>
-      <button type="button" className="zx-btn" onClick={exportRows}>تصدير شيت</button>
-      <Link className="zx-btn" to={selected[0] ? `/shipping/print/label/${rows.find((r) => r.id === selected[0])?.waybill}` : "/shipping"}>طباعة ملصق</Link>
-      <Link className="zx-btn" to="/shipping/whatsapp">WhatsApp</Link>
-      <button type="button" className="zx-btn" onClick={() => setColsOpen((v) => !v)}>أعمدة إضافية</button>
-      {colsOpen && <span className="text-sm">الأعمدة الظاهرة: {ALL_COLUMNS.join("، ")}</span>}
+    <div>
+      <div className="zx-actions">
+        <span>عدد {rows.length}</span>
+        <span>مبلغ التحصيل {cod}</span>
+      </div>
+      <div className="zx-tiles">
+        <IconTile icon="fa-solid fa-check-double" label="تحديد الصفحة" onClick={() => setSelected(rows.map((r) => r.id))} />
+        <IconTile icon="fa-solid fa-motorcycle" label="توجيه البيك أب للمناديب" to="/shipping/dispatch" />
+        <IconTile icon="fa-solid fa-barcode" label="Scan" to="/shipping/scan" />
+        <IconTile icon="fa-solid fa-print" label="طباعة" to="/shipping/print/sheets" />
+        <IconTile icon="fa-solid fa-file-export" label="تصدير شيت" onClick={exportRows} />
+        <IconTile icon="fa-solid fa-tag" label="طباعة ملصق" to={selected[0] ? `/shipping/print/label/${rows.find((r) => r.id === selected[0])?.waybill}` : "/shipping"} />
+        <IconTile icon="fa-brands fa-whatsapp" label="WhatsApp" to="/shipping/whatsapp" />
+      </div>
       {shippingCan(roles, "change_status") && (
-        <>
+        <div className="zx-actions">
           <select value={next} onChange={(e) => setNext(e.target.value)}>
             <option value="">تعديل حالة الشحنات</option>
             {SHIPPING_STATUSES.map((s) => <option key={s.code} value={s.code}>{s.nameAr}</option>)}
           </select>
           <button type="button" className="zx-btn" onClick={() => void applyStatus()}>تنفيذ</button>
-        </>
+        </div>
       )}
     </div>
   );
@@ -247,12 +352,35 @@ export function AllShipmentsPage({ status, title }: { status?: number | number[]
   const q = useShipmentQuery(status);
   const [visible, setVisible] = useState<string[]>([...ALL_COLUMNS]);
   const [colQuery, setColQuery] = useState("");
+  const [colsOpen, setColsOpen] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
   const fullPhone = shippingCan(roles, "view_shipment");
   const lookups = useShippingLookups();
   const areaName = (id?: string | null) => lookups.areas.find((a) => a.id === id)?.name;
+  const columns = [...ALL_COLUMNS, ...EXTRA_COLUMNS];
+  const cell = (r: Shipment, col: string) => {
+    if (col === "رقم البوليصة") return <Link to={`/shipping/${r.waybill}`}>{r.waybill}</Link>;
+    if (col === "التاريخ") return cairoDay(r.created_at);
+    if (col === "الراسل") return r.sender_name || "نعام العاصمة";
+    if (col === "المرسل اليه") return r.recipient_name || "—";
+    if (col === "عدد القطع") return r.pieces ?? "—";
+    if (col === "المنطقة") return areaName(r.area_id) || r.address || "—";
+    if (col === "مبلغ التحصيل") return r.cod ?? "—";
+    if (col === "موبايل 1") return <span dir="ltr">{maskShippingPhone(r.phone1, fullPhone)}</span>;
+    if (col === "موبايل 2") return <span dir="ltr">{maskShippingPhone(r.phone2, fullPhone)}</span>;
+    if (col === "حالة الشحنة") return <span className="zx-status" style={{ background: SHIPPING_STATUSES.find((s) => s.code === r.status_code)?.color }}>{statusLabel(r.status_code)}</span>;
+    if (col === "عهدة العضو") return lookups.couriers.find((c) => c.id === r.courier_id)?.name || "—";
+    if (col === "اخر تغيير بالحالة") return r.updated_at ? cairoStamp(r.updated_at) : "—";
+    if (col === "WhatsApp") return r.phone1 ? <a href={`https://wa.me/2${r.phone1}`}>WhatsApp</a> : "—";
+    if (col === "العنوان") return r.address || "—";
+    if (col === "اسم المنتج") return r.product_text || "—";
+    if (col === "الملاحظات") return r.notes || "—";
+    if (col === "موعد التأجيل") return r.postpone_date || "—";
+    if (col === "نوع الخدمة") return SERVICE_TYPES.find((s) => s.id === r.service_type_id)?.name || "—";
+    return "—";
+  };
   return (
     <div>
-      <h2>{title}</h2>
       <FilterBar
         filters={q.filters}
         setFilters={q.setFilters}
@@ -260,46 +388,46 @@ export function AllShipmentsPage({ status, title }: { status?: number | number[]
         onReset={() => { q.setFilters(EMPTY_FILTERS); q.setApplied(EMPTY_FILTERS); q.setPage(0); }}
       />
       <BulkBar rows={q.rows} onDone={() => void q.load()} />
-      <div className="zx-card">
-        <div className="zx-actions">
-          <button type="button" className="zx-btn" onClick={() => setVisible([...ALL_COLUMNS])}>اظهار الكل</button>
-          <button type="button" className="zx-btn" onClick={() => setVisible(["رقم البوليصة"])}>إخفاء الكل</button>
-          <button type="button" className="zx-btn" onClick={() => setVisible([...ALL_COLUMNS])}>الافتراضي</button>
-          <input placeholder="بحث عن عمود..." value={colQuery} onChange={(e) => setColQuery(e.target.value)} />
-        </div>
-        {ALL_COLUMNS.filter((c) => !colQuery || c.includes(colQuery)).map((col) => (
-          <label key={col} className="text-sm" style={{ marginInlineEnd: 8 }}>
-            <input type="checkbox" checked={visible.includes(col)} onChange={(e) => setVisible((prev) => e.target.checked ? [...prev, col] : prev.filter((c) => c !== col))} /> {col}
-          </label>
-        ))}
+      <div className="zx-colvis">
+        <button type="button" className="zx-btn light" onClick={() => setColsOpen((v) => !v)}>أعمدة إضافية : {visible.length}</button>
+        {colsOpen && (
+          <div className="zx-colvis-panel">
+            <div className="zx-actions">
+              <button type="button" className="zx-btn light" onClick={() => setVisible([...columns])}>اظهار الكل</button>
+              <button type="button" className="zx-btn light" onClick={() => setVisible(["رقم البوليصة"])}>إخفاء الكل</button>
+              <button type="button" className="zx-btn light" onClick={() => setVisible([...ALL_COLUMNS])}>الافتراضي</button>
+            </div>
+            <input placeholder="بحث عن عمود..." value={colQuery} onChange={(e) => setColQuery(e.target.value)} />
+            {columns.filter((c) => !colQuery || c.includes(colQuery)).map((col) => (
+              <label key={col}>
+                <input type="checkbox" checked={visible.includes(col)} onChange={(e) => setVisible((prev) => e.target.checked ? [...prev, col] : prev.filter((c) => c !== col))} /> {col}
+              </label>
+            ))}
+          </div>
+        )}
       </div>
       {q.error && <div className="text-destructive text-sm mb-2">{q.error}</div>}
-      <div className="text-sm mb-2">العدد الكلي: {q.total} — الصفحة {q.page + 1} من {Math.max(1, Math.ceil(q.total / 50))}</div>
-      <table className="zx-table">
-        <thead><tr>{visible.map((h) => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>
-          {q.rows.map((r) => (
-            <tr key={r.id}>
-              {visible.includes("رقم البوليصة") && <td><Link to={`/shipping/${r.waybill}`}>{r.waybill}</Link></td>}
-              {visible.includes("التاريخ") && <td>{cairoDay(r.created_at)}</td>}
-              {visible.includes("الراسل") && <td>{r.sender_name || "نعام العاصمة"}</td>}
-              {visible.includes("المرسل اليه") && <td>{r.recipient_name || "—"}</td>}
-              {visible.includes("المنطقة") && <td>{areaName(r.area_id) || r.address || "—"}</td>}
-              {visible.includes("مبلغ التحصيل") && <td>{r.cod ?? "—"}</td>}
-              {visible.includes("موبايل 1") && <td dir="ltr">{maskShippingPhone(r.phone1, fullPhone)}</td>}
-              {visible.includes("حالة الشحنة") && <td><Badge style={{ background: SHIPPING_STATUSES.find((s) => s.code === r.status_code)?.color, color: "#fff" }}>{statusLabel(r.status_code)}</Badge></td>}
-              {visible.includes("عهدة العضو") && <td>{lookups.couriers.find((c) => c.id === r.courier_id)?.name || "—"}</td>}
-              {visible.includes("اسم المنتج") && <td>{r.product_text || "—"}</td>}
-              {visible.includes("الملاحظات") && <td>{r.notes || "—"}</td>}
+      <div className="zx-table-wrap">
+        <table className="zx-table">
+          <thead>
+            <tr>
+              <th><input type="checkbox" checked={q.rows.length > 0 && selected.length === q.rows.length} onChange={(e) => setSelected(e.target.checked ? q.rows.map((r) => r.id) : [])} /></th>
+              {visible.map((h) => <th key={h}>{h}</th>)}
             </tr>
-          ))}
-        </tbody>
-      </table>
-      {!q.rows.length && <div className="p-6 text-center">لا توجد شحنات</div>}
-      <div className="zx-actions">
-        <button type="button" className="zx-btn" disabled={q.page === 0} onClick={() => q.setPage((p) => Math.max(0, p - 1))}>السابق</button>
-        <button type="button" className="zx-btn" disabled={(q.page + 1) * 50 >= q.total} onClick={() => q.setPage((p) => p + 1)}>التالي</button>
+          </thead>
+          <tbody>
+            {q.rows.map((r) => (
+              <tr key={r.id}>
+                <td><input type="checkbox" checked={selected.includes(r.id)} onChange={(e) => setSelected((prev) => e.target.checked ? [...prev, r.id] : prev.filter((id) => id !== r.id))} /></td>
+                {visible.map((col) => <td key={col}>{cell(r, col)}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
+      {!q.rows.length && <div className="p-6 text-center">لا توجد شحنات</div>}
+      <Pager page={q.page} pageSize={q.pageSize} total={q.total} onPage={q.setPage} onPageSize={(size) => { q.setPageSize(size); q.setPage(0); }} />
+      <span className="sr-only">{title}</span>
     </div>
   );
 }
@@ -532,75 +660,81 @@ export function DetailPage() {
   const section = (key: string, title: string, body: ReactNode) => (
     <div className="zx-collapse">
       <button type="button" onClick={() => setOpen((prev) => ({ ...prev, [key]: !prev[key] }))}>{title}</button>
-      {open[key] && <div className="zx-card">{body}</div>}
+      {open[key] && <div className="zx-portlet-body">{body}</div>}
     </div>
   );
+  const saveField = async (patch: Record<string, unknown>) => {
+    if (!row) return;
+    await (supabase as any).from("shipping_shipments").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", row.id);
+    void load();
+  };
   return (
     <div className="space-y-3">
-      <div className="zx-actions" style={{ background: "#111", padding: 8, borderRadius: 8 }}>
-        {row.phone1 && <a className="zx-btn" href={`tel:${row.phone1}`}>اتصال بالمرسل اليه</a>}
-        <Link className="zx-btn" to="/shipping/members">اتصال بالتاجر</Link>
-        <Link className="zx-btn" to="/shipping/scan">عدد مرات الفحص</Link>
-        <Link className="zx-btn" to="/shipping/inventory">عدد مرات الجرد</Link>
-        <Link className="zx-btn" to="/shipping/whatsapp">ارسال رسالة</Link>
-        <Link className="zx-btn" to={`/shipping/print/label/${row.waybill}?size=landscape`}>طباعة</Link>
-        <Link className="zx-btn" to={`/shipping/print/label/${row.waybill}`}>طباعة ملصق</Link>
-        <span className="zx-btn">تكاليف الشحن: {row.shipping_fee ?? "—"}</span>
-        <Link className="zx-btn" to="/shipping/tasks">اضافة تاسك</Link>
-        <Link className="zx-btn" to="/shipping/whatsapp">ارسال واتسأب للتاجر</Link>
+      <div className="zx-tiles">
+        {row.phone1 && <IconTile icon="fa-solid fa-phone" label="اتصال بالمرسل اليه" to={`tel:${row.phone1}`} />}
+        <IconTile icon="fa-solid fa-phone" label="اتصال بالتاجر" to="/shipping/members" />
+        <IconTile icon="fa-solid fa-barcode" label="عدد مرات الفحص" to="/shipping/scan" />
+        <IconTile icon="fa-solid fa-clipboard-list" label="عدد مرات الجرد" to="/shipping/inventory" />
+        <IconTile icon="fa-solid fa-comment" label="ارسال رسالة" to="/shipping/whatsapp" />
+        <IconTile icon="fa-solid fa-pen-to-square" label="تعديل حالة الشحنات" onClick={() => setOpen((prev) => ({ ...prev, status: true }))} />
+        <IconTile icon="fa-brands fa-whatsapp" label="اختر احد النماذج" to="/shipping/whatsapp" />
+        <IconTile icon="fa-solid fa-print" label="طباعة" to={`/shipping/print/label/${row.waybill}?size=landscape`} />
+        <IconTile icon="fa-solid fa-tag" label="طباعة ملصق" to={`/shipping/print/label/${row.waybill}`} />
+        <IconTile icon="fa-solid fa-wallet" label="تكاليف الشحن" onClick={() => setMsg(`تكاليف الشحن: ${row.shipping_fee ?? "—"}`)} />
+        <IconTile icon="fa-solid fa-clipboard-list" label="اضافة تاسك" to="/shipping/tasks" />
+        <IconTile icon="fa-brands fa-whatsapp" label="ارسال واتسأب للتاجر" to="/shipping/whatsapp" />
       </div>
-      <Card>
-        <CardHeader><CardTitle className="font-mono">{row.waybill}</CardTitle></CardHeader>
-        <CardContent className="grid sm:grid-cols-2 gap-2 text-sm">
-          <div>المنطقة: {lookups.areas.find((a) => a.id === row.area_id)?.name || "—"}</div>
-          <div>تكلفة الشحن: {row.shipping_fee ?? "—"}</div>
-          <div>مبلغ التحصيل: {row.cod}</div>
-          <div>الحالة: {statusLabel(row.status_code)}</div>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader><CardTitle>بيانات المرسل اليه</CardTitle></CardHeader>
-        <CardContent className="grid sm:grid-cols-2 gap-2 text-sm">
-          <div>المرسل اليه: {row.recipient_name}</div>
-          <div>موبايل 1: <span dir="ltr">{maskShippingPhone(row.phone1, true)}</span></div>
-          <div>موبايل 2: {row.phone2 || "—"}</div>
-          <div>العنوان: {row.address}</div>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader><CardTitle>بيانات الشحنة</CardTitle></CardHeader>
-        <CardContent className="grid sm:grid-cols-2 gap-2 text-sm">
-          <div>اسم المنتج: {row.product_text}</div>
-          <div>الملاحظات: {row.notes || "—"}</div>
-          <div>العدد: {row.pieces ?? "—"}</div>
-          <div>نوع الخدمة: {SERVICE_TYPES.find((s) => s.id === row.service_type_id)?.name || "—"}</div>
-          <div>التاريخ: {cairoStamp(row.created_at)}</div>
-          <div>تكلفة المرتجع: {returnCostAllowed(row.status_code) ? (row.return_fee ?? "—") : "تُسجل بعد تقفيل المرتجع"}</div>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader><CardTitle>بيانات الراسل الفرعى</CardTitle></CardHeader>
-        <CardContent className="text-sm">الراسل: {row.sender_name || "نعام العاصمة"}</CardContent>
-      </Card>
-      <Card>
-        <CardHeader><CardTitle>تعديل الحالة</CardTitle></CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          <select className="border rounded h-10 px-2" value={to} onChange={(e) => setTo(e.target.value)}>
+      <Portlet title="بيانات الشحنة">
+        <div className="zx-form-grid">
+          <label className="zx-field">رقم البوليصة<input value={row.waybill} readOnly /></label>
+          <label className="zx-field">المنطقة
+            <select value={row.area_id || ""} onChange={(e) => void saveField({ area_id: e.target.value || null })}>
+              <option value="">اختار المنطقة</option>
+              {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </label>
+          <label className="zx-field">تكلفة الشحن<input defaultValue={row.shipping_fee ?? ""} onBlur={(e) => void saveField({ shipping_fee: e.target.value ? Number(e.target.value) : null })} /></label>
+          <label className="zx-field">مبلغ التحصيل<input defaultValue={row.cod ?? ""} onBlur={(e) => void saveField({ cod: e.target.value ? Number(e.target.value) : null })} /></label>
+          <label className="zx-field">حالة الشحنة<input value={statusLabel(row.status_code)} readOnly /></label>
+          <label className="zx-field">المرسل اليه<input defaultValue={row.recipient_name || ""} onBlur={(e) => void saveField({ recipient_name: e.target.value })} /></label>
+          <label className="zx-field">موبايل 1<input defaultValue={row.phone1 || ""} onBlur={(e) => void saveField({ phone1: e.target.value })} /></label>
+          <label className="zx-field">موبايل 2<input defaultValue={row.phone2 || ""} onBlur={(e) => void saveField({ phone2: e.target.value || null })} /></label>
+          <label className="zx-field">العنوان<input defaultValue={row.address || ""} onBlur={(e) => void saveField({ address: e.target.value })} /></label>
+          <label className="zx-field">اسم المنتج<textarea defaultValue={row.product_text || ""} onBlur={(e) => void saveField({ product_text: e.target.value })} /></label>
+          <label className="zx-field">الملاحظات<textarea defaultValue={row.notes || ""} onBlur={(e) => void saveField({ notes: e.target.value })} /></label>
+          <label className="zx-field">العدد<input defaultValue={row.pieces ?? ""} onBlur={(e) => void saveField({ pieces: e.target.value ? Number(e.target.value) : null })} /></label>
+          <label className="zx-field">نوع الخدمة
+            <select value={row.service_type_id || ""} onChange={(e) => void saveField({ service_type_id: e.target.value ? Number(e.target.value) : null })}>
+              <option value="">اختار نوع الخدمة</option>
+              {(lookups.services.length ? lookups.services : SERVICE_TYPES).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </label>
+          <label className="zx-field">الراسل<input value={row.sender_name || "نعام العاصمة"} readOnly /></label>
+        </div>
+      </Portlet>
+      <Portlet title="تعديل الحالة">
+        <div className="zx-actions">
+          <select value={to} onChange={(e) => setTo(e.target.value)}>
             <option value="">الحالة التالية</option>
             {nexts.map((c) => <option key={c} value={c}>{statusLabel(c)}</option>)}
           </select>
           {Number(to) === 13 && (
-            <select className="border rounded h-10 px-2" value={reason} onChange={(e) => setReason(e.target.value)}>
+            <select value={reason} onChange={(e) => setReason(e.target.value)}>
               <option value="">سبب الفشل</option>
               {FAILURE_REASONS.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
           )}
-          {(Number(to) === 6 || Number(to) === 800) && <Input type="date" value={postpone} onChange={(e) => setPostpone(e.target.value)} />}
-          <Button onClick={() => { if (window.confirm("تأكيد تعديل حالة الشحنة؟")) void changeStatus(); }}>حفظ الحالة</Button>
+          {(Number(to) === 6 || Number(to) === 800) && <input type="date" value={postpone} onChange={(e) => setPostpone(e.target.value)} />}
+          <button type="button" className="zx-btn" onClick={() => { if (window.confirm("تأكيد تعديل حالة الشحنة؟")) void changeStatus(); }}>حفظ الحالة</button>
           {msg && <div className="text-destructive text-sm w-full">{msg}</div>}
-        </CardContent>
-      </Card>
-      {section("history", `حالات الشحن ${history.length}`, history.map((h) => <div key={h.id}>{cairoStamp(h.created_at)} — {h.from_code == null ? "—" : statusLabel(h.from_code)} ← {h.note || statusLabel(h.to_code)}</div>))}
+        </div>
+      </Portlet>
+      {section("history", `حالات الشحن ${history.length}`, (
+        <table className="zx-table">
+          <thead><tr>{["رقم", "تاريخ الحالة", "حالة الشحنة", "الملاحظات"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+          <tbody>{history.map((h, i) => <tr key={h.id}><td>{i + 1}</td><td>{cairoStamp(h.created_at)}</td><td>{h.note || statusLabel(h.to_code)}</td><td>{h.note || "—"}</td></tr>)}</tbody>
+        </table>
+      ))}
       {section("notes", `الملاحظات على الشحنة ${notes.length}`, (
         <>
           <div className="flex gap-2">
@@ -720,7 +854,7 @@ export function PickupPage() {
     const { data } = await q;
     setRows(data || []);
   };
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); }, [branch, gov, area, from, to]);
   const groups = new Map<string, any[]>();
   for (const row of rows) {
     const key = row.sender_name || "نعام العاصمة";
@@ -728,22 +862,22 @@ export function PickupPage() {
   }
   return (
     <div>
-      <div className="zx-filter-bar">
-        <div className="zx-filter-grid">
+      <Portlet title="أدوات البحث">
+        <div className="zx-filter-grid cols-4">
           <label>الفرع<select value={branch} onChange={(e) => setBranch(e.target.value)}><option value="">اختار الفرع</option>{lookups.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
           <label>المدينة<select value={gov} onChange={(e) => setGov(e.target.value)}><option value="">اختار المدينة</option>{lookups.governorates.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
           <label>المنطقة<select value={area} onChange={(e) => setArea(e.target.value)}><option value="">اختار المنطقة</option>{lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
           <label>من<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
           <label>إلي<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
         </div>
-        <button type="button" className="zx-btn mt-2" onClick={() => void load()}>بحث</button>
-      </div>
-      <div className="zx-actions">
-        <Link className="zx-btn" to="/shipping/check">فحص الشحنات</Link>
-        <Link className="zx-btn" to="/shipping/sheets/new">اضف شيت</Link>
-        <Link className="zx-btn" to="/shipping/print/pickup">طباعة</Link>
-        <Link className="zx-btn" to="/shipping/print/sheets">طباعة ملصق</Link>
-        <Link className="zx-btn" to="/shipping/dispatch">توجيه البيك أب للمناديب</Link>
+        <div className="zx-filter-actions"><button type="button" className="zx-btn" onClick={() => void load()}>بحث</button></div>
+      </Portlet>
+      <div className="zx-tiles">
+        <IconTile icon="fa-solid fa-barcode" label="فحص الشحنات" to="/shipping/check" />
+        <IconTile icon="fa-solid fa-plus" label="اضف شيت" to="/shipping/sheets/new" />
+        <IconTile icon="fa-solid fa-print" label="طباعة" to="/shipping/print/pickup" />
+        <IconTile icon="fa-solid fa-tag" label="طباعة ملصق" to="/shipping/print/sheets" />
+        <IconTile icon="fa-solid fa-motorcycle" label="توجيه البيك أب للمناديب" to="/shipping/dispatch" />
       </div>
       <table className="zx-table">
         <thead><tr>{["", "الراسل", "المنطقة", "العنوان", "عدد الشحنات", "الربط بطلبات العملاء"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
@@ -773,15 +907,24 @@ export function ReturnsPage() {
   const [branch, setBranch] = useState("");
   const [gov, setGov] = useState("");
   const [courier, setCourier] = useState("");
+  const [attempt, setAttempt] = useState("");
   const [msg, setMsg] = useState("");
   const load = async () => {
-    let q = (supabase as any).from("shipping_shipments").select("id, waybill, sender_name, recipient_name, status_code, updated_at, address, branch_id, courier_id, governorate_id").in("status_code", [7, 14, 19, 20, 21, 22, 24, 25, 27, 28, 31]).order("updated_at", { ascending: false }).limit(50);
+    let q = (supabase as any).from("shipping_shipments").select("id, waybill, sender_name, recipient_name, status_code, updated_at, address, branch_id, courier_id, governorate_id, notes, failure_reason_id, area_id").in("status_code", [7, 14, 19, 20, 21, 22, 24, 25, 27, 28, 31]).order("updated_at", { ascending: false }).limit(50);
     if (sender) q = q.eq("sender_name", sender);
     if (branch) q = q.eq("branch_id", branch);
     if (gov) q = q.eq("governorate_id", gov);
     if (courier) q = q.eq("courier_id", courier);
     const { data } = await q;
-    setRows(data || []);
+    let list = data || [];
+    if (attempt) {
+      const ids = list.map((r: any) => r.id);
+      const hist = ids.length ? await (supabase as any).from("shipping_status_history").select("shipment_id").in("shipment_id", ids) : { data: [] };
+      const counts = new Map<string, number>();
+      for (const row of hist.data || []) counts.set(row.shipment_id, (counts.get(row.shipment_id) || 0) + 1);
+      list = list.filter((r: any) => attempt === "4" ? (counts.get(r.id) || 0) >= 4 : String(counts.get(r.id) || 0) === attempt);
+    }
+    setRows(list);
   };
   useEffect(() => { void load(); }, []);
   const bulk = async (to: number, label: string) => {
@@ -801,16 +944,25 @@ export function ReturnsPage() {
   };
   return (
     <div>
-      <div className="zx-filter-bar">
-        <div className="zx-filter-grid">
-          <label>الراسل<select value={sender} onChange={(e) => setSender(e.target.value)}><option value="">اختار الراسل</option>{lookups.senders.map((s) => <option key={s}>{s}</option>)}</select></label>
+      <Portlet title="أدوات البحث">
+        <div className="zx-filter-grid cols-4">
+          <label>الراسل<select value={sender} onChange={(e) => setSender(e.target.value)}><option value="">اختار الراسل</option>{lookups.senders.map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
           <label>فرع<select value={branch} onChange={(e) => setBranch(e.target.value)}><option value="">اختار الفرع</option>{lookups.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-          <label>المحاولة<select><option>كل المحاولات</option></select></label>
+          <label>المحاولة
+            <select value={attempt} onChange={(e) => setAttempt(e.target.value)}>
+              <option value="">كل المحاولات</option>
+              <option value="0">0</option>
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4+</option>
+            </select>
+          </label>
           <label>المحافظة<select value={gov} onChange={(e) => setGov(e.target.value)}><option value="">اختار المحافظة</option>{lookups.governorates.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
           <label>المندوب<select value={courier} onChange={(e) => setCourier(e.target.value)}><option value="">اختار المندوب</option>{lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         </div>
-        <button type="button" className="zx-btn mt-2" onClick={() => void load()}>بحث</button>
-      </div>
+        <div className="zx-filter-actions"><button type="button" className="zx-btn" onClick={() => void load()}>بحث</button></div>
+      </Portlet>
       <div className="zx-actions">
         <button type="button" className="zx-btn" onClick={() => { void navigator.clipboard.writeText(rows.filter((r) => selected.includes(r.id)).map((r) => r.waybill).join("\n")); setMsg("تم نسخ الشحنات"); }}>نسخ الشحنات</button>
         <button type="button" className="zx-btn" onClick={() => void bulk(20, "رفض الاستلام و تم دفع الشحن")}>رفض الاستلام و تم دفع الشحن</button>
@@ -818,16 +970,23 @@ export function ReturnsPage() {
       </div>
       {msg && <p>{msg}</p>}
       <table className="zx-table">
-        <thead><tr>{["", "رقم البوليصة", "الراسل", "المنطقة", "العميل", "حالة الشحنة الحالية", "اخر تغيير بالحالة"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+        <thead><tr>{["", "رقم البوليصة", "الراسل", "المنطقة", "العميل", "محاولة الاتصال", "سبب الحالة", "حالة الشحنة الحالية", "اخر تغيير بالحالة", "عدد المحاولات", "الحالة النهائية", "موظف المتابعة", "اخر ملاحظة", "تعديل"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={r.id}>
             <td><input type="checkbox" checked={selected.includes(r.id)} onChange={(e) => setSelected((prev) => e.target.checked ? [...prev, r.id] : prev.filter((id) => id !== r.id))} /></td>
             <td><Link to={`/shipping/${r.waybill}`}>{r.waybill}</Link></td>
             <td>{r.sender_name || "نعام العاصمة"}</td>
-            <td>{r.address}</td>
+            <td>{lookups.areas.find((a) => a.id === r.area_id)?.name || r.address}</td>
             <td>{r.recipient_name}</td>
+            <td>—</td>
+            <td>{FAILURE_REASONS.find((f) => f.id === r.failure_reason_id)?.name || "—"}</td>
             <td>{statusLabel(r.status_code)}</td>
             <td>{cairoStamp(r.updated_at)}</td>
+            <td>—</td>
+            <td>{statusLabel(r.status_code)}</td>
+            <td>{lookups.couriers.find((c) => c.id === r.courier_id)?.name || "—"}</td>
+            <td>{r.notes || "—"}</td>
+            <td><Link to={`/shipping/${r.waybill}`}>تعديل</Link></td>
           </tr>
         ))}</tbody>
       </table>
@@ -888,7 +1047,11 @@ export function CourierShipmentsPage() {
   const [rows, setRows] = useState<any[]>([]);
   const [shown, setShown] = useState(false);
   useEffect(() => {
-    void (supabase as any).from("shipping_sheets").select("id, sheet_no").eq("sheet_type", "courier").order("sheet_no", { ascending: false }).limit(50).then(({ data }: any) => setSheets(data || []));
+    void (supabase as any).from("shipping_sheets").select("id, sheet_no, sheet_type").order("sheet_no", { ascending: false }).limit(80).then(({ data }: any) => {
+      const rows = data || [];
+      const courierSheets = rows.filter((s: any) => !s.sheet_type || s.sheet_type === "courier" || s.sheet_type === "مندوب");
+      setSheets(courierSheets.length ? courierSheets : rows);
+    });
   }, []);
   const show = async () => {
     let q = (supabase as any).from("shipping_shipments").select("id, waybill, recipient_name, status_code, cod, created_at, courier_id, sender_name").eq("status_code", 4).order("created_at", { ascending: false }).limit(50);
@@ -908,6 +1071,7 @@ export function CourierShipmentsPage() {
   return (
     <div className="zx-card">
       <h2>شحنات المناديب</h2>
+      <Portlet title="أدوات البحث">
       <div className="zx-form-row">
         <label>المندوب</label>
         <select value={courier} onChange={(e) => setCourier(e.target.value)}>
@@ -928,6 +1092,7 @@ export function CourierShipmentsPage() {
         </select>
       </div>
       <button type="button" className="zx-btn" onClick={() => void show()}>بحث</button>
+      </Portlet>
       {shown && (
         <table className="zx-table">
           <thead><tr>{["البوليصة", "المستلم", "الحالة", "التحصيل", "التاريخ"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
@@ -942,7 +1107,7 @@ export function SheetsPage() {
   const lookups = useShippingLookups();
   const type = new URLSearchParams(useLocation().search).get("type") || "pickup";
   const [rows, setRows] = useState<any[]>([]);
-  const [page, setPage] = useState(1);
+  const [day, setDay] = useState<number | null>(null);
   const [waybill, setWaybill] = useState("");
   const [sender, setSender] = useState("");
   const [courier, setCourier] = useState("");
@@ -971,10 +1136,12 @@ export function SheetsPage() {
   return (
     <div>
       <h2>شيتات {type}</h2>
-      <div className="zx-actions">{Array.from({ length: Math.max(1, Math.ceil(rows.length / 20) || 1) }, (_, i) => i + 1).map((n) => (
-        <button key={n} type="button" className={n === page ? "zx-btn orange" : "zx-btn"} onClick={() => setPage(n)}>{n}</button>
-      ))}</div>
-      <div className="zx-filter-bar">
+      <div className="zx-days">
+        {Array.from({ length: 31 }, (_, i) => i + 1).map((n) => (
+          <button key={n} type="button" className={n === day ? "is-on" : n === new Date().getDate() ? "is-today" : ""} onClick={() => setDay((prev) => prev === n ? null : n)}>{n}</button>
+        ))}
+      </div>
+      <Portlet title="أدوات البحث">
         <div className="zx-filter-grid">
           <label>رقم البوليصة<input value={waybill} onChange={(e) => setWaybill(e.target.value)} /></label>
           <label>الراسل<select value={sender} onChange={(e) => setSender(e.target.value)}><option value="">اختار</option>{lookups.senders.map((s) => <option key={s}>{s}</option>)}</select></label>
@@ -983,16 +1150,16 @@ export function SheetsPage() {
           <label>إلي<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
           <label>رقم الشيت<input value={sheetNo} onChange={(e) => setSheetNo(e.target.value)} /></label>
         </div>
-        <button type="button" className="zx-btn mt-2" onClick={() => void load()}>بحث</button>
-      </div>
+        <button type="button" className="zx-btn" onClick={() => void load()}>بحث</button>
+      </Portlet>
       <div className="zx-actions">
         <Link className="zx-btn" to="/shipping/sheets/new">اضافة شيت</Link>
         <Link className="zx-btn" to="/shipping/print/sheets">تصدير</Link>
       </div>
-      {rows.slice((page - 1) * 20, page * 20).map((r) => (
+      {rows.filter((r) => !day || new Date(r.created_at).getDate() === day).map((r) => (
         <div key={r.id} className="zx-card">شيت رقم {r.sheet_no} — {r.sender_name || "—"} — {r.status} <Link to={`/shipping/print/dispatch/${r.id}`}>طباعة الشيت</Link></div>
       ))}
-      {!rows.length && <p>لا توجد شيتات مطابقة.</p>}
+      {!rows.filter((r) => !day || new Date(r.created_at).getDate() === day).length && <p>لا توجد شيتات مطابقة.</p>}
     </div>
   );
 }
@@ -1090,7 +1257,7 @@ export function InventoryPage() {
         <button type="button" onClick={() => setOpenScan((v) => !v)}>سكان ارقام البوالص الموجودة فعلياً في الفرع</button>
         {openScan && (
           <div className="zx-card">
-            <textarea className="w-full min-h-[140px] border rounded p-2 font-mono" value={text} onChange={(e) => setText(e.target.value)} placeholder="ضع المؤشر هنا وقم بمسح البوالص بالباركود مباشرة (كل بوليصة في سطر)..." />
+            <textarea className="zx-scan-box" value={text} onChange={(e) => setText(e.target.value)} placeholder="ضع المؤشر هنا وقم بمسح البوالص بالباركود مباشرة (كل بوليصة في سطر)..." />
             <div>سكان ارقام البوالص الموجودة فعلياً في الفرع: {parseWaybillList(text).length} بوليصة مدخلة</div>
             <Link to="/shipping/print/inventory">طباعة تقرير الجرد</Link>
             {msg && <div>{msg}</div>}
@@ -1120,10 +1287,10 @@ export function HomePage() {
           <Link className="zx-home-btn" to="/shipping/terms">الشروط والأحكام</Link>
         </div>
       </div>
-      <div className="zx-stat mt-4">
-        <div>الإحصائيات</div>
-        <Link to="/shipping/dashboard" className="text-white underline">الذهاب للإحصائيات</Link>
-      </div>
+      <Link to="/shipping/dashboard" className="zx-stat mt-4">
+        <strong>الإحصائيات</strong>
+        <span>الذهاب للإحصائيات</span>
+      </Link>
     </div>
   );
 }

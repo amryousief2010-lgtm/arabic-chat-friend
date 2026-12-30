@@ -424,6 +424,10 @@ export function CashReportPage() {
         <button type="button" className="zx-btn" onClick={() => void load()}>بحث</button>
         <button type="button" className="zx-btn" onClick={exportExcel}>تحويل للأكسيل</button>
       </div>
+      <div className="zx-cash-banner">
+        <span>اجمالي الارصدة مع اعضاء الادارة:</span>
+        <b>{money(safeTotal)} EGP</b>
+      </div>
       <table className="zx-table">
         <thead><tr><th>عضو إدارة</th><th>الرصيد</th><th>السلف</th><th>حسابات الموظف</th></tr></thead>
         <tbody>
