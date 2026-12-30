@@ -73,6 +73,11 @@
 .zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(12) { width: 114px !important; }
 .zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(13) { width: 59px !important; }
 .zx-shell .tools { display: flex; flex-wrap: wrap; align-items: flex-start; }
+.zx-shell .mega-home-btn.is-excel { margin: 0; }
+.zx-shell .mega-stat-hero { margin-top: 0; }
+.zx-shell #add_shipment_form .row { margin-top: 10px; }
+.zx-shell #add_shipment_form .section > .row { margin-top: 0; }
+.zx-shell #add_shipment_form .section > .row > .row { margin-top: 10px; }
 .zx-shell .page-sidebar-menu > li.open > .sub-menu { display: block !important; }
 .zx-shell .page-sidebar-menu .sub-menu > li > a { display: flex; align-items: center; height: 28.4px; min-height: 28.4px; padding: 4px 12px; line-height: 20px; box-sizing: border-box; }
 .zx-shell .filter-search { display: block; min-height: 62px; margin-bottom: 8px; }

@@ -540,7 +540,7 @@ export function NewShipmentPage() {
               </div>
             </div>
           </div>
-          <div className="row">
+          <div className="row" style={{ marginTop: 10 }}>
             <div className="col-lg-6">
               <label className="col-md-3">اسم الراسل الفرعى</label>
               <div className="col-md-9"><input className="form-control" value={form.sender_name} onChange={(e) => set("sender_name", e.target.value)} /></div>
@@ -550,7 +550,7 @@ export function NewShipmentPage() {
               <div className="col-md-9"><input className="form-control fixNumbers" value={form.sender_phone} onChange={(e) => set("sender_phone", e.target.value)} /></div>
             </div>
           </div>
-          <div className="row">
+          <div className="row" style={{ marginTop: 10 }}>
             <div className="col-lg-6">
               <label className="col-md-3">عنوان الراسل الفرعى</label>
               <div className="col-md-9"><textarea className="form-control" value={form.sender_address} onChange={(e) => set("sender_address", e.target.value)} /></div>
@@ -569,7 +569,7 @@ export function NewShipmentPage() {
       </div>
       <div className="section">
         <div className="row"><h3>بيانات المستلم (المرسل اليه)</h3></div>
-        <div className="row">
+        <div className="row" style={{ marginTop: 10 }}>
           <div className="col-lg-6 col-xs-12">
             <label className="col-md-3">موبايل 1 <span className="text-danger">*</span></label>
             <div className="col-md-9" style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
@@ -584,7 +584,7 @@ export function NewShipmentPage() {
             <div className="col-md-10"><input className="form-control dashed-border-green" value={form.recipient_name} onChange={(e) => set("recipient_name", e.target.value)} /></div>
           </div>
         </div>
-        <div className="row">
+        <div className="row" style={{ marginTop: 10 }}>
           <div className="col-lg-6 col-xs-12">
             <label className="col-md-3">موبايل 2</label>
             <div className="col-md-9"><input className="form-control fixNumbers" value={form.phone2} onChange={(e) => set("phone2", e.target.value)} /></div>
@@ -594,7 +594,7 @@ export function NewShipmentPage() {
             <div className="col-md-10"><input className="form-control" value={form.client_code} onChange={(e) => set("client_code", e.target.value)} /></div>
           </div>
         </div>
-        <div className="row">
+        <div className="row" style={{ marginTop: 10 }}>
           <div className="col-lg-6 col-xs-12">
             <label className="col-md-3">العنوان <span className="text-danger">*</span></label>
             <div className="col-md-9"><textarea className="form-control dashed-border-green" value={form.address} onChange={(e) => set("address", e.target.value)} /></div>
@@ -613,7 +613,7 @@ export function NewShipmentPage() {
             <div className="col-md-8"><input className="form-control" value={form.shipping_fee} onChange={(e) => set("shipping_fee", e.target.value)} /></div>
           </div>
         </div>
-        <div className="row">
+        <div className="row" style={{ marginTop: 10 }}>
           <div className="col-lg-6 col-xs-12">
             <label className="col-md-3">رابط الموقع كاملاً</label>
             <div className="col-md-8"><input className="form-control fixNumbers" value={form.location} onChange={(e) => set("location", e.target.value)} /></div>
@@ -622,7 +622,7 @@ export function NewShipmentPage() {
       </div>
       <div className="section">
         <div className="row"><h3>بيانات الشحنة</h3></div>
-        <div className="row">
+        <div className="row" style={{ marginTop: 10 }}>
           <div className="col-lg-6 col-xs-12">
             <label className="col-md-3 col-xs-2">اسم المنتج</label>
             <div className="col-md-9 col-xs-10"><textarea className="form-control" value={form.product_text} onChange={(e) => set("product_text", e.target.value)} /></div>
@@ -641,7 +641,7 @@ export function NewShipmentPage() {
             </div>
           </div>
         </div>
-        <div className="row">
+        <div className="row" style={{ marginTop: 10 }}>
           <div className="col-lg-6 col-xs-12">
             <label className="col-lg-3">الوصف</label>
             <div className="col-lg-6"><textarea className="form-control" value={form.description} onChange={(e) => set("description", e.target.value)} /></div>
@@ -657,7 +657,7 @@ export function NewShipmentPage() {
             </div>
           </div>
         </div>
-        <div className="row">
+        <div className="row" style={{ marginTop: 10 }}>
           <div className="col-lg-6 col-xs-12">
             <label className="col-md-3">الملاحظات</label>
             <div className="col-md-9"><textarea className="form-control" value={form.notes} onChange={(e) => set("notes", e.target.value)} /></div>
@@ -668,7 +668,7 @@ export function NewShipmentPage() {
             <div className="col-md-4"><label className="col-md-4">العدد</label><div className="col-md-8"><input className="form-control" value={form.quantity} onChange={(e) => set("quantity", e.target.value)} /></div></div>
           </div>
         </div>
-        <div className="row">
+        <div className="row" style={{ marginTop: 10 }}>
           <div className="col-lg-6 col-xs-12">
             <label className="col-md-3">فرع</label>
             <div className="col-md-9">
@@ -1999,7 +1999,7 @@ export function HomePage() {
             <div className="index_btns-group">
               <Link className="mega-home-btn" to="/shipping/courier"><i className="fa-solid fa-motorcycle" /><span>تطبيق المندوب</span></Link>
               <Link className="mega-home-btn" to="/shipping/seller-app"><i className="fa-solid fa-store" /><span>تطبيق البائع</span></Link>
-              <button type="button" className="mega-home-btn is-excel" onClick={() => downloadZodexExcelTemplate()}><i className="fa-solid fa-file-excel" /><span>تنزيل فورم الاكسيل</span></button>
+              <a className="mega-home-btn is-excel" href="#/" onClick={(e) => { e.preventDefault(); downloadZodexExcelTemplate(); }}><i className="fa-solid fa-file-excel" /><span>تنزيل فورم الاكسيل</span></a>
             </div>
             <div className="index_btns-group">
               <Link className="mega-home-btn is-primary" to="/shipping/new"><i className="fa-solid fa-plus" /><span>اضف طلب</span></Link>
