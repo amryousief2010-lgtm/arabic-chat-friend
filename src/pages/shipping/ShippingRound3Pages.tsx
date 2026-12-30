@@ -2011,23 +2011,23 @@ export function AddSheetPage() {
         <div className="row">
           <div className="col-md-4" style={{ marginTop: 20 }}>
             <div className="col-md-12" style={{ padding: 0 }}>
-              <div className="col-md-3" style={{ marginTop: 10, fontSize: 16, width: "31%" }}>
+              <label className="col-md-3" style={{ marginTop: 10, fontSize: 16, width: "31%" }}>
                 رقم البوليصة
                 <input id="waybills" type="checkbox" checked={mode === "waybill"} onChange={() => setMode("waybill")} />
-              </div>
-              <div className="col-md-3" style={{ marginTop: 10, fontSize: 16, width: "31%" }}>
+              </label>
+              <label className="col-md-3" style={{ marginTop: 10, fontSize: 16, width: "31%" }}>
                 رقم الطلب
                 <input id="orders" type="checkbox" checked={mode === "order"} onChange={() => setMode("order")} />
-              </div>
-              <div className="col-md-3" style={{ marginTop: 10, fontSize: 16, width: "31%" }}>
+              </label>
+              <label className="col-md-3" style={{ marginTop: 10, fontSize: 16, width: "31%" }}>
                 كود العميل
                 <input id="clients" type="checkbox" checked={mode === "client"} onChange={() => setMode("client")} />
-              </div>
+              </label>
               <textarea className="col-md-12" id="shipments" style={{ height: 150 }} value={waybills} onChange={(e) => setWaybills(e.target.value)} onBlur={() => void find()} />
-              <div className="col-md-6" style={{ marginTop: 10, fontSize: 16 }}>
+              <label className="col-md-6" style={{ marginTop: 10, fontSize: 16 }}>
                 رقم الهاتف
                 <input id="search_field" type="checkbox" checked={mode === "phone"} onChange={() => setMode("phone")} />
-              </div>
+              </label>
             </div>
           </div>
           <div className="col-md-8" style={{ marginTop: 25 }}>
