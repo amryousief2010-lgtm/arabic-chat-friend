@@ -10,9 +10,8 @@
   color: #333; background: #fff; min-height: 34px;
 }
 .zx-shell select { min-width: 140px; }
-.zx-header {
+.zx-shell .zx-header {
   position: fixed; top: 0; right: 0; left: 0; z-index: 90; height: 46px; min-height: 46px; background: #fff;
-  display: grid !important;
   display: grid; grid-template-columns: 235px minmax(280px, 1fr) auto auto; align-items: center; gap: 8px;
   padding: 0; box-shadow: none; border-bottom: 1px solid #eee;
 }
@@ -192,5 +191,5 @@
   .zx-sidebar { position: static; width: auto; margin: 8px; }
   .zx-main { margin-right: 0; padding-top: 12px; }
   .zx-grid, .zx-form-grid, .zx-filter-grid { grid-template-columns: 1fr; }
-  .zx-header { grid-template-columns: 1fr; height: auto; padding: 8px; }
+  .zx-shell .zx-header { grid-template-columns: 1fr; height: auto; padding: 8px; }
 }
