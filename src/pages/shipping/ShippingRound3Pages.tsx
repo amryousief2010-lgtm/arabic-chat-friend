@@ -417,7 +417,7 @@ export function AllShipmentsPage({ status, title }: { status?: number | number[]
         <div className="dataTables_wrapper no-footer" id="example_wrapper">
           <div className="row"><div className="col-md-6 col-sm-12" /><div className="col-md-6 col-sm-12" /></div>
           <div className="table-scrollable">
-            <table id="example" className="table table-striped table-bordered table-condensed dataTable table-vertical-center checkboxs js-table-sortable" style={{ background: "#fff", width: 1619 }}>
+            <table id="example" className="table table-striped table-bordered table-condensed dataTable table-vertical-center checkboxs js-table-sortable zx-all-shipments" style={{ background: "#fff", width: 1619 }}>
               <thead className="not-fixedHead">
                 <tr>
                   <th className="uniformjs sorting_asc" style={{ width: ALL_HEAD_WIDTHS[""] }}><input type="checkbox" checked={q.rows.length > 0 && selected.length === q.rows.length} onChange={(e) => setSelected(e.target.checked ? q.rows.map((r) => r.id) : [])} /></th>
@@ -1019,39 +1019,109 @@ export function PickupPage() {
     groups.set(key, [...(groups.get(key) || []), row]);
   }
   return (
-    <div>
-      <Portlet title="أدوات البحث">
-        <div className="zx-filter-grid cols-4">
-          <label>الفرع<select value={branch} onChange={(e) => setBranch(e.target.value)}><option value="">اختار الفرع</option>{lookups.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-          <label>المدينة<select value={gov} onChange={(e) => setGov(e.target.value)}><option value="">اختار المدينة</option>{lookups.governorates.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
-          <label>المنطقة<select value={area} onChange={(e) => setArea(e.target.value)}><option value="">اختار المنطقة</option>{lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-          <label>من<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-          <label>إلي<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+    <div className="innerLR clearfix">
+      <div className="accordion panel-group" id="accordion_1" style={{ marginTop: 30 }}>
+        <div className="panel panel-default system-accordion-panel">
+          <div className="panel-heading system-accordion-heading" style={{ position: "relative", opacity: 0.9, backgroundColor: "#a4b4ca" }}>
+            <h4 className="panel-title system-accordion-title" style={{ fontWeight: "bold", paddingTop: 5, zIndex: 99 }}>
+              <a className="accordion-toggle accordion-toggle-styled system-accordion-toggle" href="#collapse_3_1">أدوات البحث</a>
+            </h4>
+          </div>
+          <div className="panel-collapse in" id="collapse_3_1">
+            <div className="panel-body hidden-print">
+              <div className="form-group clearfix">
+                <div className="col-md-3 filter-search" style={{ padding: "2px 15px" }}>
+                  <label className="col-md-4" style={{ padding: 0 }}>الفرع</label>
+                  <div className="col-md-8" style={{ padding: 0 }}>
+                    <select className="inputs form-control input-circle" id="stores1" value={branch} onChange={(e) => setBranch(e.target.value)}>
+                      <option value="">اختار الفرع</option>
+                      {lookups.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div className="col-md-3 filter-search" style={{ padding: "2px 15px" }}>
+                  <label className="col-md-4" style={{ padding: 0 }}>المدينة</label>
+                  <div className="col-md-8" id="place_0" style={{ padding: 0 }}>
+                    <select className="form-control input-circle inputs" id="placeID" value={gov} onChange={(e) => setGov(e.target.value)}>
+                      <option value="">اختار المدينة</option>
+                      {lookups.governorates.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div className="col-md-3 filter-search" style={{ padding: "2px 15px" }}>
+                  <label className="col-md-4" style={{ padding: 0 }}>المنطقة</label>
+                  <div className="col-md-8" id="secTorID" style={{ padding: 0 }}>
+                    <select className="inputs form-control input-circle" id="sectors" value={area} onChange={(e) => setArea(e.target.value)}>
+                      <option value="">اختار المنطقة</option>
+                      {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div className="col-md-3 filter-search" style={{ padding: "2px 15px" }}>
+                  <label className="col-md-4" style={{ padding: 0 }}>من</label>
+                  <div className="col-md-8 input-group date form_advance_datetime" style={{ padding: 0 }}>
+                    <input className="inputs form-control input-circle" id="date_from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+                  </div>
+                </div>
+                <div className="col-md-3 filter-search" style={{ padding: "2px 15px" }}>
+                  <label className="col-md-4" style={{ padding: 0 }}>إلي</label>
+                  <div className="col-md-8 input-group date form_advance_datetime" style={{ padding: 0 }}>
+                    <input className="inputs form-control input-circle" id="date_to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+                  </div>
+                </div>
+                <div className="col-md-12" style={{ padding: "2px 15px", marginTop: -10 }}>
+                  <button type="button" className="btn blue btn-delete-ok pull-right mgt-10" onClick={() => void load()}>بحث</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-        <div className="zx-filter-actions"><button type="button" className="zx-btn" onClick={() => void load()}>بحث</button></div>
-      </Portlet>
-      <div className="zx-tiles">
-        <IconTile icon="fa-solid fa-barcode" label="فحص الشحنات" to="/shipping/check" />
-        <IconTile icon="fa-solid fa-plus" label="اضف شيت" to="/shipping/sheets/new" />
-        <IconTile icon="fa-solid fa-print" label="طباعة" to="/shipping/print/pickup" />
-        <IconTile icon="fa-solid fa-tag" label="طباعة ملصق" to="/shipping/print/sheets" />
-        <IconTile icon="fa-solid fa-motorcycle" label="توجيه البيك أب للمناديب" to="/shipping/dispatch" />
       </div>
-      <table className="table table-striped table-bordered table-condensed">
-        <thead><tr>{["", "الراسل", "المنطقة", "العنوان", "عدد الشحنات", "الربط بطلبات العملاء"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>
-          {[...groups.entries()].map(([sender, list]) => (
-            <tr key={sender}>
-              <td><input type="checkbox" /></td>
-              <td>{sender}</td>
-              <td>{lookups.areas.find((a) => a.id === list[0]?.area_id)?.name || "—"}</td>
-              <td>{list[0]?.address || "—"}</td>
-              <td><Link to={`/shipping?q=${encodeURIComponent(sender)}`}>{list.length}</Link></td>
-              <td><Link to="/shipping/requests">الربط بطلبات العملاء</Link></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <form id="makeActions" onSubmit={(e) => e.preventDefault()}>
+        <span id="msg-notSelect" style={{ color: "red" }} />
+        <div className="tools">
+          <input className="counter-select" type="hidden" />
+          <Link className="icons-actions hidden-print check-shipments" to="/shipping/check" title="فحص الشحنات"><span className="shipping-action__label">فحص الشحنات</span></Link>
+          <Link className="icons-actions hidden-print" to="/shipping/sheets/new" title="اضف شيت"><span className="shipping-action__label">اضف شيت</span></Link>
+          <Link className="icons-actions hidden-print print" to="/shipping/print/pickup" title="طباعة"><span className="shipping-action__label">طباعة</span></Link>
+          <Link className="icons-actions hidden-print print-label" to="/shipping/print/sheets" title="طباعة ملصق"><span className="shipping-action__label">طباعة ملصق</span></Link>
+          <Link className="icons-actions hidden-print change-target" to="/shipping/dispatch" title="توجيه البيك أب للمناديب"><span className="shipping-action__label">توجيه البيك أب للمناديب</span></Link>
+        </div>
+        <div className="table-scroll">
+          <table className="table table-bordered table-condensed dataTable table-vertical-center checkboxs js-table-sortable" id="example" style={{ background: "#fff" }}>
+            <thead>
+              <tr>
+                <th className="uniformjs" style={{ width: "1%" }}><input className="all-checks" type="checkbox" /></th>
+                <th>الراسل</th>
+                <th>المنطقة</th>
+                <th>العنوان</th>
+                <th>عدد الشحنات</th>
+                <th>الربط بطلبات العملاء</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...groups.entries()].map(([sender, list]) => (
+                <tr key={sender} className="selectable shipments">
+                  <td className="center uniformjs"><input className="check-ids hidden-print" type="checkbox" /></td>
+                  <td><Link className="hidden-print" to={`/shipping?q=${encodeURIComponent(sender)}`}>{sender}</Link></td>
+                  <td>{lookups.areas.find((a) => a.id === list[0]?.area_id)?.name || "—"}</td>
+                  <td>{list[0]?.address || "—"}</td>
+                  <td><Link to={`/shipping?q=${encodeURIComponent(sender)}`}>{list.length}</Link></td>
+                  <td><Link to="/shipping/requests">الربط بطلبات العملاء</Link></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="row" style={{ marginBottom: 35 }}>
+          <div className="col-md-3 pull-left">
+            <select className="form-control input-circle inputs" defaultValue="20">
+              <option value="20">20 عنصر</option>
+            </select>
+          </div>
+        </div>
+        <div className="col-md-4 hidden-print" style={{ width: "auto", float: "left" }}><span>الكل  {groups.size}</span></div>
+      </form>
     </div>
   );
 }
