@@ -51,7 +51,7 @@ async function fetchPaged<T>(table: string, columns: string): Promise<T[]> {
 }
 
 function money(value: number) {
-  return value.toLocaleString("ar-EG", { maximumFractionDigits: 0 });
+  return value.toLocaleString("en-US", { maximumFractionDigits: 0 });
 }
 
 function Gauge({ hours, orders, label }: { hours: number; orders: number; label: string }) {
@@ -80,11 +80,11 @@ function Kpi({ title, value, orders, tone }: { title: string; value: string; ord
   );
 }
 
-export function ShippingPerformanceDashboard() {
+export function ShippingPerformanceDashboard({ lockedBranchId }: { lockedBranchId?: string | null }) {
   const [period, setPeriod] = useState<PeriodKey>("month");
   const [compare, setCompare] = useState(false);
-  const [scope, setScope] = useState<DashboardScope>("company");
-  const [scopeId, setScopeId] = useState("");
+  const [scope, setScope] = useState<DashboardScope>(lockedBranchId ? "branch" : "company");
+  const [scopeId, setScopeId] = useState(lockedBranchId || "");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [ships, setShips] = useState<DashboardShipment[]>([]);
@@ -94,8 +94,8 @@ export function ShippingPerformanceDashboard() {
   const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
   const [collections, setCollections] = useState<{ id: string; total_cod: number; created_at: string; courier_id: string | null }[]>([]);
   const [supplies, setSupplies] = useState<{ id: string; row_net: number; header_amount: number; created_at: string; sender_name: string | null }[]>([]);
-  const [collectionItems, setCollectionItems] = useState<{ waybill: string; cod: number }[]>([]);
-  const [supplyItems, setSupplyItems] = useState<{ waybill: string }[]>([]);
+  const [collectionItems, setCollectionItems] = useState<{ waybill: string; cod: number; report_id: string }[]>([]);
+  const [supplyItems, setSupplyItems] = useState<{ waybill: string; net: number; report_id: string }[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -109,8 +109,8 @@ export function ShippingPerformanceDashboard() {
         const branchRows = await fetchAll<{ id: string; name: string }>("shipping_branches", "id, name");
         const collectionRows = await fetchAll<{ id: string; total_cod: number; created_at: string; courier_id: string | null }>("shipping_collection_reports", "id, total_cod, created_at, courier_id");
         const supplyRows = await fetchAll<{ id: string; row_net: number; header_amount: number; created_at: string; sender_name: string | null }>("shipping_supply_reports", "id, row_net, header_amount, created_at, sender_name");
-        const collectionItemRows = await fetchPaged<{ waybill: string; cod: number }>("shipping_collection_items", "waybill, cod");
-        const supplyItemRows = await fetchPaged<{ waybill: string }>("shipping_supply_items", "waybill");
+        const collectionItemRows = await fetchPaged<{ waybill: string; cod: number; report_id: string }>("shipping_collection_items", "waybill, cod, report_id");
+        const supplyItemRows = await fetchPaged<{ waybill: string; net: number; report_id: string }>("shipping_supply_items", "waybill, net, report_id");
         if (cancelled) return;
         const idMap = new Map(shipmentRows.map((row) => [row.waybill, row.id]));
         setShips(shipmentRows);
@@ -134,8 +134,11 @@ export function ShippingPerformanceDashboard() {
   const range = periodRange(period, new Date(), customFrom, customTo);
   const scoped = useMemo(() => {
     const inPeriod = ships.filter((row) => inCairoRange(row.created_at, range));
+    if (lockedBranchId) {
+      return inPeriod.filter((row) => !row.branch_id || row.branch_id === lockedBranchId);
+    }
     return scopeShipments(inPeriod, scope, scopeId);
-  }, [ships, range, scope, scopeId]);
+  }, [ships, range, scope, scopeId, lockedBranchId]);
   const metrics = useMemo(
     () => applyHistoryTiming(computePerformance(scoped), scoped, history, ids),
     [scoped, history, ids],
@@ -145,23 +148,32 @@ export function ShippingPerformanceDashboard() {
     const periodSupplies = supplies.filter((row) => inCairoRange(row.created_at, range) && (scope !== "client" || !scopeId || row.sender_name === scopeId));
     const collectedWaybills = new Set(collectionItems.map((row) => row.waybill));
     const suppliedWaybills = new Set(supplyItems.map((row) => row.waybill));
-    const collected = periodCollections.reduce((sum, row) => sum + (Number(row.total_cod) || 0), 0);
-    const remitted = periodSupplies.reduce((sum, row) => sum + (Number(row.row_net) || Number(row.header_amount) || 0), 0);
+    const scopedWaybills = new Set(scoped.map((row) => row.waybill));
+    const periodCollectionIds = new Set(periodCollections.map((row) => row.id));
+    const periodSupplyIds = new Set(periodSupplies.map((row) => row.id));
+    const collected = lockedBranchId
+      ? collectionItems.filter((row) => periodCollectionIds.has(row.report_id) && scopedWaybills.has(row.waybill)).reduce((sum, row) => sum + (Number(row.cod) || 0), 0)
+      : periodCollections.reduce((sum, row) => sum + (Number(row.total_cod) || 0), 0);
+    const remitted = lockedBranchId
+      ? supplyItems.filter((row) => periodSupplyIds.has(row.report_id) && scopedWaybills.has(row.waybill)).reduce((sum, row) => sum + (Number(row.net) || 0), 0)
+      : periodSupplies.reduce((sum, row) => sum + (Number(row.row_net) || Number(row.header_amount) || 0), 0);
     const awaitingCollect = scoped
       .filter((row) => row.status_code === 5 && !collectedWaybills.has(row.waybill))
       .reduce((sum, row) => sum + (Number(row.cod) || 0), 0);
-    const scopedWaybills = new Set(scoped.map((row) => row.waybill));
     const awaitingRemit = collectionItems
       .filter((row) => scopedWaybills.has(row.waybill) && !suppliedWaybills.has(row.waybill))
       .reduce((sum, row) => sum + (Number(row.cod) || 0), 0);
     return { collected, remitted, awaitingCollect, awaitingRemit };
-  }, [collections, supplies, collectionItems, supplyItems, range, scope, scopeId, scoped]);
+  }, [collections, supplies, collectionItems, supplyItems, range, scope, scopeId, scoped, lockedBranchId]);
   const previous = useMemo(() => {
     if (!compare) return null;
     const prev = previousRange(range);
-    const rows = scopeShipments(ships.filter((row) => inCairoRange(row.created_at, prev)), scope, scopeId);
+    const inPrev = ships.filter((row) => inCairoRange(row.created_at, prev));
+    const rows = lockedBranchId
+      ? inPrev.filter((row) => !row.branch_id || row.branch_id === lockedBranchId)
+      : scopeShipments(inPrev, scope, scopeId);
     return computePerformance(rows);
-  }, [compare, range, ships, scope, scopeId]);
+  }, [compare, range, ships, scope, scopeId, lockedBranchId]);
 
   const clients = useMemo(() => [...new Set(ships.map((row) => row.sender_name).filter(Boolean))] as string[], [ships]);
   const scopeOptions = scope === "client"
@@ -193,6 +205,9 @@ export function ShippingPerformanceDashboard() {
           <input type="date" value={customTo} onChange={(event) => setCustomTo(event.target.value)} />
         </div>
       )}
+      {lockedBranchId ? (
+        <p className="spd-muted">نطاق الفرع: {branches.find((row) => row.id === lockedBranchId)?.name || "فرعك"}، مع الشحنات غير المسندة لفرع.</p>
+      ) : (
       <div className="spd-scopes">
         {([["client", "العميل"], ["courier", "المندوب"], ["branch", "الفرع"], ["company", "الشركة"]] as const).map(([key, label]) => (
           <button key={key} type="button" className={scope === key ? "is-on" : ""} onClick={() => { setScope(key); setScopeId(""); }}>{label}</button>
@@ -204,6 +219,7 @@ export function ShippingPerformanceDashboard() {
           </select>
         )}
       </div>
+      )}
       {loading && <p>جاري التحميل…</p>}
       {error && <p className="spd-error">{error}</p>}
       <div className="spd-top">

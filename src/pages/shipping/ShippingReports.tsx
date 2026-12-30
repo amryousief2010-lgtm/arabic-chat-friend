@@ -200,9 +200,23 @@ export function ReportPage() {
 }
 
 export function SummaryDashboardPage() {
-  const { roles } = useAuth();
+  const { roles, user } = useAuth();
   const adminDashboard = (roles || []).some((role) => role === "general_manager" || role === "executive_manager");
+  const clerkDashboard = (roles || []).includes("shipping_clerk") && !adminDashboard;
+  const [branchId, setBranchId] = useState<string | null | undefined>(clerkDashboard ? undefined : null);
+  useEffect(() => {
+    if (!clerkDashboard || !user?.id) return;
+    let cancelled = false;
+    void (supabase as any).from("shipping_user_scopes").select("branch_id").eq("user_id", user.id).maybeSingle().then(({ data }: { data: { branch_id: string | null } | null }) => {
+      if (!cancelled) setBranchId(data?.branch_id || null);
+    });
+    return () => { cancelled = true; };
+  }, [clerkDashboard, user?.id]);
   if (adminDashboard) return <ShippingPerformanceDashboard />;
+  if (clerkDashboard) {
+    if (branchId === undefined) return <div className="p-6">جاري تحميل لوحة الملخص…</div>;
+    return <ShippingPerformanceDashboard lockedBranchId={branchId} />;
+  }
   return <ClerkSummaryDashboard />;
 }
 
@@ -215,24 +229,28 @@ function ClerkSummaryDashboard() {
     let cancelled = false;
     void (async () => {
       try {
-        const ships = await fetchAllRows<{ id: string; status_code: number; cod: number | null }>("shipping_shipments", "id, status_code, cod");
+        const ships = await fetchAllRows<{ id: string; waybill: string; status_code: number; cod: number | null }>("shipping_shipments", "id, waybill, status_code, cod");
         const collections = await fetchAllRows<{ id: string; total_cod: number | null }>("shipping_collection_reports", "id, total_cod");
         const supply = await fetchAllRows<{ id: string; row_net: number | null; header_amount: number | null }>("shipping_supply_reports", "id, row_net, header_amount");
+        const collectedItems = await fetchAllRows<{ id?: string; waybill: string }>("shipping_collection_items", "waybill");
         if (cancelled) return;
         const total = ships.length;
         const delivered = ships.filter((row) => row.status_code === 5).length;
         const returned = ships.filter((row) => [7, 8, 14].includes(row.status_code)).length;
-        const deliveredCod = ships.filter((row) => row.status_code === 5).reduce((sum, row) => sum + (Number(row.cod) || 0), 0);
+        const collectedWaybills = new Set(collectedItems.map((row) => row.waybill));
+        const awaiting = ships
+          .filter((row) => row.status_code === 5 && !collectedWaybills.has(row.waybill))
+          .reduce((sum, row) => sum + (Number(row.cod) || 0), 0);
         const collected = collections.reduce((n, r) => n + (Number(r.total_cod) || 0), 0);
         const remitted = supply.reduce((n, r) => n + (Number(r.row_net) || Number(r.header_amount) || 0), 0);
         setRows([
           { البند: "سرعة الوصول / SLA 3 أيام", القيمة: "هدف 3 أيام" },
           { البند: "إجمالي الشحنات", القيمة: total },
-          { البند: "نسبة التسليم", القيمة: rate(delivered, total) },
-          { البند: "نسبة المرتجع", القيمة: rate(returned, total) },
+          { البند: "نسبة التسليم", القيمة: `${rate(delivered, total)}%` },
+          { البند: "نسبة المرتجع", القيمة: `${rate(returned, total)}%` },
           { البند: "محصّل من المناديب", القيمة: collected },
           { البند: "مورّد للراسل", القيمة: remitted },
-          { البند: "بانتظار التحصيل", القيمة: deliveredCod - collected },
+          { البند: "بانتظار التحصيل", القيمة: awaiting },
           { البند: "سرعة التوريد", القيمة: "هدف 3 أيام" },
           { البند: "سرعة التحصيل", القيمة: "هدف يومان" },
         ]);
