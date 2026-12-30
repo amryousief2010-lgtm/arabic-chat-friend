@@ -1,0 +1,13 @@
+DROP TRIGGER IF EXISTS trg_shipping_mirror_order_waybill ON public.orders;
+DROP FUNCTION IF EXISTS public.shipping_mirror_order_waybill();
+DROP FUNCTION IF EXISTS public.shipping_backfill_live(timestamptz);
+DROP FUNCTION IF EXISTS public.shipping_upsert_from_zodex(jsonb);
+DROP FUNCTION IF EXISTS public.shipping_upsert_from_order(uuid, text, text, uuid, text, integer);
+DROP FUNCTION IF EXISTS public.shipping_apply_zodex_status(text, integer, timestamptz, text, numeric);
+DROP FUNCTION IF EXISTS public.shipping_record_sync_state(boolean, integer, integer, text, boolean);
+DROP FUNCTION IF EXISTS public.shipping_order_product_text(uuid);
+DROP FUNCTION IF EXISTS public.shipping_order_prepaid(public.orders);
+DROP FUNCTION IF EXISTS public.shipping_agouza_branch_id();
+DROP FUNCTION IF EXISTS public.shipping_normalize_waybill(text);
+DROP TABLE IF EXISTS public.shipping_sync_state;
+ALTER TABLE public.shipping_shipments DROP COLUMN IF EXISTS moderator;

@@ -17,6 +17,20 @@ const CONFIRM_CODES = new Set([5, 18, 21]);
 export async function persistWaybillStatus(sb: any, row: Record<string, unknown>): Promise<any> {
   const { data, error } = await sb.rpc("zodex_upsert_waybill_status", { p_row: row });
   if (error) throw new Error("zodex_upsert_waybill_status: " + error.message);
+  // Additive: keep shipping_shipments status in lockstep. Never throws into the Zodex path.
+  try {
+    const bill = String(row.bill_no ?? "").trim().toUpperCase();
+    const status = row.status_id == null || row.status_id === "" ? null : Number(row.status_id);
+    if (bill) {
+      await sb.rpc("shipping_apply_zodex_status", {
+        p_bill: bill,
+        p_status: Number.isFinite(status as number) ? status : null,
+        p_event_at: row.event_at ?? new Date().toISOString(),
+        p_source: String(row.source ?? "zodex_sync"),
+        p_cod: row.actual_cod == null || row.actual_cod === "" ? null : Number(row.actual_cod),
+      });
+    }
+  } catch { /* shipping mirror must not break Zodex status persist */ }
   return data;
 }
 

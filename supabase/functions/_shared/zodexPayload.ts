@@ -247,7 +247,7 @@ function productNames(items: OrderItemSnap[]): string {
   return joinWithin(cardItemLines(items), PRODUCT_NAME_MAX);
 }
 /** product_desc: offer/box name (if any) + every coceg-card item line, e.g. "بوكس العاصمة 1420: نص لحم قطع، ك كفتة، …". */
-function productDesc(o: Pick<OrderSnap, "items" | "offer_instances">): string {
+export function productDesc(o: Pick<OrderSnap, "items" | "offer_instances">): string {
   const lines = cardItemLines(o.items || []);
   const offers = cardOfferLabels(o);
   const body = lines.join("، ");

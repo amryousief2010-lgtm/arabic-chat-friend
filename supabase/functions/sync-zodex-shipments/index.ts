@@ -71,6 +71,7 @@ import {
 } from "../_shared/zodexShipperFilter.ts";
 import { persistWaybillStatus, recordSyncHealth } from "../_shared/zodexStatusApply.ts";
 import { mapStatusCode } from "../_shared/zodexApiStatus.ts";
+import { SHIPPING_BACKFILL_FROM, backfillWindowNeeded } from "../_shared/shippingLiveSync.ts";
 
 const ITEMS_PER_PAGE = 50;
 // Hard safety ceiling on pages; the real stop condition is the time window.
@@ -372,6 +373,11 @@ Deno.serve(async (req) => {
     fullDays,
     scheduledQuick: triggerSource === "schedule" && requestedMode === "quick",
   });
+  const { data: shippingState } = await supabase
+    .from("shipping_sync_state")
+    .select("backfill_completed_at, backfill_from")
+    .eq("id", true)
+    .maybeSingle();
   // dry_run: log in, read and DECIDE, but write nothing (no run row, no link, no audit, no state).
   const dryRun = body.dry_run === true;
 
@@ -478,7 +484,65 @@ Deno.serve(async (req) => {
 
     stats.total_rows = allRows.length;
 
+    // Shipping pull uses the same fetched rows. Linking window stays unchanged.
+    // One-time backfill from 2026-12-30 00:00 Riyadh may page further without linking those extra rows.
+    const shippingFetched: ShipRow[] = [...allRows];
+    const backfillFrom = String((shippingState as any)?.backfill_from || SHIPPING_BACKFILL_FROM);
+    const needBackfillPages = !dryRun && backfillWindowNeeded({
+      backfillCompletedAt: (shippingState as any)?.backfill_completed_at || null,
+      scrapeFrom: win.from,
+    });
+    if (needBackfillPages) {
+      const backfillWin: SyncWindow = { mode: "full", from: backfillFrom, to: win.to, first_run: false };
+      let extraGrace = 2;
+      for (let page = pagesFetched + 1; page <= MAX_PAGES_CEILING; page++) {
+        const html = await withRetry(`shipping-backfill page ${page}`, () =>
+          client.get("/shippings.php", { items: ITEMS_PER_PAGE, page, ...ZODEX_SHIPPER_215_QUERY })
+        );
+        const parsed = parseShippingRows(html);
+        const filtered = filterShipper215Rows(parsed, { requireHint: false });
+        const rows = filtered.kept.filter((r) => belongsToShipper215(r, { requireHint: false }));
+        pagesFetched++;
+        if (!rows.length) break;
+        shippingFetched.push(...rows.filter((r) => rowInWindow(r, backfillWin)));
+        const s = shouldStopPaging(rows, backfillWin, extraGrace);
+        extraGrace = s.gracePagesLeft;
+        if (s.stop) break;
+      }
+    } else if (!dryRun && !(shippingState as any)?.backfill_completed_at) {
+      shippingFetched.push(...fetched.filter((r) => {
+        const d = r.created_at || r.updated_at;
+        return !d || new Date(d).getTime() >= new Date(backfillFrom).getTime();
+      }));
+    }
+    const shippingRows: ShipRow[] = dedupeByBill(shippingFetched).filter((r) => belongsToShipper215(r));
+
     if (!dryRun) {
+      let pulled = 0;
+      let mirrored = 0;
+      let shippingError: string | null = null;
+      for (const r of shippingRows) {
+        const code = mapStatusCode(r.snap?.status_text || r.status);
+        try {
+          const { data: up, error: upErr } = await supabase.rpc("shipping_upsert_from_zodex", {
+            p_row: {
+              waybill: r.bill_no,
+              recipient_name: r.receiver || null,
+              phone1: r.phones?.[0] || null,
+              phone2: r.phones?.[1] || null,
+              status_code: code,
+              cod: r.snap?.cod ?? r.cod,
+              product_text: r.snap?.product_text || null,
+              moderator: r.moderator_text || null,
+              created_at: r.created_at,
+            },
+          });
+          if (upErr) shippingError = upErr.message;
+          else if ((up as any)?.created) pulled++;
+        } catch (e) {
+          shippingError = e instanceof Error ? e.message : String(e);
+        }
+      }
       for (const r of allRows) {
         try {
           const code = mapStatusCode(r.snap?.status_text || r.status);
@@ -489,6 +553,29 @@ Deno.serve(async (req) => {
           });
         } catch { /* status persist is additive; linking continues */ }
       }
+      if (!(shippingState as any)?.backfill_completed_at) {
+        try {
+          const { data: bf, error: bfErr } = await supabase.rpc("shipping_backfill_live", { p_from: backfillFrom });
+          if (bfErr) shippingError = bfErr.message;
+          else {
+            mirrored += Number((bf as any)?.mirrored || 0);
+            pulled += Number((bf as any)?.pulled || 0);
+          }
+        } catch (e) {
+          shippingError = e instanceof Error ? e.message : String(e);
+        }
+      }
+      stats.shipping_pulled = pulled;
+      stats.shipping_mirrored = mirrored;
+      try {
+        await supabase.rpc("shipping_record_sync_state", {
+          p_ok: !shippingError,
+          p_mirrored: mirrored,
+          p_pulled: pulled,
+          p_error: shippingError,
+          p_backfill_done: !(shippingState as any)?.backfill_completed_at && !shippingError,
+        });
+      } catch { /* indicator must not break the scrape */ }
     }
 
     // Delivery-confirmation snapshot (2026-12-14): store COD / product text / service type per waybill. Read-only for

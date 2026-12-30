@@ -13,6 +13,7 @@ import {
 import { isShippingCourierOnly, maskShippingPhone, shippingCan } from "@/lib/shipping/permissions";
 import { visibleForShippingScope } from "@/lib/shipping/employeeRoles";
 import { normalizeImportPhone } from "@/lib/shipping/importNormalize";
+import { formatSyncIndicator } from "@/lib/shipping/liveSync";
 
 const MembersPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.MembersPage })));
 const MemberFormPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.MemberFormPage })));
@@ -506,6 +507,34 @@ function ImportPage() {
   );
 }
 
+function ShippingSyncIndicator() {
+  const [state, setState] = useState<{
+    last_sync_at?: string | null;
+    last_success_at?: string | null;
+    mirrored_count?: number | null;
+    pulled_count?: number | null;
+    last_error?: string | null;
+  } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const { data } = await (supabase as any).from("shipping_sync_state").select("last_sync_at, last_success_at, mirrored_count, pulled_count, last_error").eq("id", true).maybeSingle();
+      if (!cancelled) setState(data ?? null);
+    })();
+    return () => { cancelled = true; };
+  }, []);
+  const view = formatSyncIndicator(state);
+  const when = view.lastSync === "لم تتم بعد" ? view.lastSync : new Date(view.lastSync).toLocaleString("ar-EG", { timeZone: "Africa/Cairo" });
+  return (
+    <div className="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-1" data-testid="shipping-sync-indicator">
+      <span>آخر مزامنة: {when}</span>
+      <span>مرآة الطلبات: {view.mirrored}</span>
+      <span>مسحوب من زودكس: {view.pulled}</span>
+      {view.error && <span className="text-destructive">آخر خطأ: {view.error}</span>}
+    </div>
+  );
+}
+
 export default function ShippingModule() {
   const { roles } = useAuth();
   const courierOnly = isShippingCourierOnly(roles);
@@ -516,6 +545,7 @@ export default function ShippingModule() {
         <h1 className="text-xl font-bold" style={{ color: "#5b2d8e" }}>الشحن — CAPITAL Express</h1>
         <span className="text-xs text-muted-foreground">الراسل: نعام العاصمة</span>
       </div>
+      {!courierOnly && <ShippingSyncIndicator />}
       <div className="flex gap-2 overflow-x-auto pb-1">
         {items.map(([to, label]) => (
           <NavLink key={to} to={to} end={to === "/shipping" || to === "/shipping/courier"} className={({ isActive }) => `whitespace-nowrap rounded-full px-3 py-1 text-sm border ${isActive ? "bg-[#5b2d8e] text-white" : "bg-white"}`}>
