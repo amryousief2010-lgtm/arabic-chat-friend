@@ -16,11 +16,13 @@
 .zx-shell .zx-btn.blue { background: #1f1f1f; border-color: #1f1f1f; color: #fff; }
 .zx-shell .status-pill {
   display: inline-block;
-  background: #c2185b;
+  background: #c800ff;
   color: #fff;
   border-radius: 999px;
-  padding: 2px 10px;
+  padding: 4px 14px;
   font-size: 12px;
+  min-width: 92px;
+  text-align: center;
 }
 .zx-shell .wa-icon { color: #25d366; font-size: 18px; }
 .zx-shell .zx-add-row {
@@ -561,7 +563,7 @@
 }
 .zx-shell .report-total-badge { background: #10b981 !important; color: #fff !important; }
 .zx-shell .cash-report-wrapper .btn-modern-primary,
-.zx-shell .cash-report-wrapper .btnSubmit { background: #111 !important; color: #fff !important; }
+.zx-shell .cash-report-wrapper .btnSubmit { background: #2563eb !important; color: #fff !important; }
 .zx-shell .cash-report-wrapper .btn-modern-export { background: #16a34a !important; color: #fff !important; }
 .zx-shell .cash-report-wrapper .filter-actions-group { top: 0 !important; }
 .zx-shell #compare_form .btn.compare {

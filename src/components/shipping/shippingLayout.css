@@ -448,11 +448,13 @@
 .zx-shell .scan-grid { display: flex; flex-wrap: wrap; gap: 12px; }
 .zx-shell .status-pill {
   display: inline-block;
-  background: #c2185b;
+  background: #c800ff;
   color: #fff;
   border-radius: 999px;
-  padding: 2px 10px;
+  padding: 4px 14px;
   font-size: 12px;
+  min-width: 92px;
+  text-align: center;
 }
 
 .zx-shell .form-horizontal .control-label,
@@ -513,6 +515,26 @@
   border: 1px solid #e2e8f0;
   border-radius: 10px;
   background: #fff;
+}
+.zx-shell .scan-stat-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: #183b70;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+.zx-shell .scan-stat-pill.is-scanned .scan-stat-value { background: #2563eb; }
+.zx-shell .icons-actions svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: 1.8;
+  color: #334155;
 }
 .zx-shell .scan-grid {
   display: grid;
@@ -640,7 +662,7 @@
   padding: 0 14px;
   border: 0;
   border-radius: 8px;
-  background: #111;
+  background: #2563eb;
   color: #fff;
 }
 .zx-shell .cash-report-wrapper .btn-modern-export {

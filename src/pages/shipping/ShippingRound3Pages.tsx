@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  ArrowLeft, ClipboardList, Forward, MessageCircle, MessageCircleMore, Package, Phone,
+  Printer, ScanBarcode, SquarePen, Truck, Wallet,
+} from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -8,7 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
   canTransition, childWaybill, FAILURE_REASONS, returnCostAllowed,
-  SERVICE_TYPES, SHIPPING_STATUSES, statusLabel,
+  SERVICE_TYPES, SHIPPING_STATUSES, STATUS_BY_CODE, statusLabel,
 } from "@/lib/shipping/statusModel";
 import { maskShippingPhone, shippingCan } from "@/lib/shipping/permissions";
 import { visibleForShippingScope } from "@/lib/shipping/employeeRoles";
@@ -18,6 +22,41 @@ import { parseWaybillList } from "@/lib/shipping/print";
 import { cairoDay, cairoStamp, prepaidOf, productTextFromItems } from "@/lib/shipping/display";
 import { useShippingLookups, type LookupOption } from "@/lib/shipping/lookups";
 import { downloadZodexExcelTemplate, mapExcelRows, type ExcelShipmentRow } from "@/lib/shipping/excelImport";
+
+const ACTION_ICON = { size: 24, strokeWidth: 1.8, "aria-hidden": true } as const;
+
+function ThermalPrinterIcon() {
+  return (
+    <svg aria-hidden="true" className="shipping-action-icon" fill="none" height="24" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="24">
+      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+      <path d="M6 9V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4" />
+      <rect height="9" rx="1" width="12" x="6" y="13" />
+      <line x1="9" x2="9" y1="16" y2="19" />
+      <line x1="11" x2="11" y1="16" y2="19" />
+      <line x1="13" x2="13" y1="16" y2="19" />
+      <line x1="15" x2="15" y1="16" y2="19" />
+      <circle cx="18" cy="11.5" fill="currentColor" r=".75" />
+    </svg>
+  );
+}
+
+function NetworkIcon() {
+  return (
+    <svg aria-hidden="true" className="shipping-action-icon" fill="none" height="24" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="24">
+      <rect height="6" rx="1" width="6" x="16" y="16" />
+      <rect height="6" rx="1" width="6" x="2" y="16" />
+      <rect height="6" rx="1" width="6" x="9" y="2" />
+      <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" />
+      <path d="M12 12V8" />
+    </svg>
+  );
+}
+
+function statusPill(code: number | null | undefined) {
+  const color = STATUS_BY_CODE.get(code ?? 0)?.color || "#6b7280";
+  const darkText = color === "#e1ff00" || color === "#01dad7" || color === "#999100";
+  return <span className="status-pill" style={{ background: color, color: darkText ? "#111" : "#fff" }}>{statusLabel(code)}</span>;
+}
 import { COC_TERMS_SECTIONS, COC_TERMS_TITLE } from "./cocTerms";
 import { IconTile, Pager, Portlet } from "@/components/shipping/zodexUi";
 import * as XLSX from "xlsx";
@@ -327,47 +366,47 @@ function BulkBar({ rows, onDone }: { rows: Shipment[]; onDone: () => void }) {
       <div className="tools shipping-actions">
         <input className="counter-select" type="hidden" />
         <div className="icons-actions no-pointer">
-          <i className="fa fa-cube" aria-hidden="true" />
+          <Package {...ACTION_ICON} />
           <span className="shipping-action__label">عدد<span className="shipping-action__value" id="shippingsCounter">{rows.length}</span></span>
         </div>
         <div className="icons-actions no-pointer">
-          <i className="fa fa-wallet" aria-hidden="true" />
+          <Wallet {...ACTION_ICON} />
           <span className="shipping-action__label">مبلغ التحصيل<span className="shipping-action__value" id="shippingsPriceCount">{cod}</span></span>
         </div>
         <Link className="icons-actions hidden-print change-target" to="/shipping/dispatch" title="توجيه البيك أب للمناديب">
-          <i className="fa fa-share" aria-hidden="true" />
+          <Forward {...ACTION_ICON} />
           <span className="shipping-action__label">توجيه البيك أب للمناديب</span>
         </Link>
-        <Link className="icons-actions hidden-print" to="/shipping/sheets?type=travel" title="التوجيه لرحلة جديدة">
-          <i className="fa fa-truck" aria-hidden="true" />
-          <span className="shipping-action__label">التوجيه لرحلة جديدة</span>
+        <Link className="icons-actions hidden-print" to="/shipping/sheets?type=travel" title="التوجيه لوكلاء ميجا">
+          <Truck {...ACTION_ICON} />
+          <span className="shipping-action__label">التوجيه لوكلاء ميجا</span>
         </Link>
         <Link className="icons-actions hidden-print" to="/shipping/members" title="توجيه الشحنات إلى شبكة الوكلاء">
-          <i className="fa fa-share-nodes" aria-hidden="true" />
+          <NetworkIcon />
           <span className="shipping-action__label">توجيه الشحنات إلى شبكة الوكلاء</span>
         </Link>
         <div className="icons-actions hidden-print change-target getstatus" title="تعديل حالة الشحنات" onClick={() => setSelected(rows.map((r) => r.id))}>
-          <i className="fa fa-pen-to-square" aria-hidden="true" />
+          <SquarePen {...ACTION_ICON} />
           <span className="shipping-action__label">تعديل حالة الشحنات</span>
         </div>
         <Link className="icons-actions hidden-print" to="/shipping/scan" title="Scan">
-          <i className="fa fa-barcode" aria-hidden="true" />
+          <ScanBarcode {...ACTION_ICON} />
           <span className="shipping-action__label">Scan</span>
         </Link>
         <Link className="icons-actions hidden-print" to="/shipping/print/sheets" title="طباعة">
-          <i className="fa fa-print" aria-hidden="true" />
+          <Printer {...ACTION_ICON} />
           <span className="btn-print"><span className="shipping-action__label">طباعة</span></span>
         </Link>
         <button type="button" className="icons-actions hidden-print" title="تصدير شيت" onClick={exportRows}>
-          <i className="fa fa-clipboard" aria-hidden="true" />
+          <ClipboardList {...ACTION_ICON} />
           <span className="shipping-action__label">تصدير شيت</span>
         </button>
         <Link className="icons-actions hidden-print" to={selected[0] ? `/shipping/print/label/${rows.find((r) => r.id === selected[0])?.waybill}` : "/shipping"} title="طباعة ملصق">
-          <i className="fa fa-tags" aria-hidden="true" />
+          <ThermalPrinterIcon />
           <span className="btn-print"><span className="shipping-action__label">طباعة ملصق</span></span>
         </Link>
         <Link className="icons-actions hidden-print" to="/shipping/whatsapp" title="WhatsApp">
-          <i className="fa-brands fa-whatsapp" aria-hidden="true" />
+          <MessageCircle {...ACTION_ICON} />
           <span className="btn-print"><span className="shipping-action__label">WhatsApp</span></span>
         </Link>
       </div>
@@ -409,7 +448,7 @@ export function AllShipmentsPage({ status, title }: { status?: number | number[]
     if (col === "مبلغ التحصيل") return r.cod ?? "—";
     if (col === "موبايل 1") return <span dir="ltr">{maskShippingPhone(r.phone1, fullPhone)}</span>;
     if (col === "موبايل 2") return <span dir="ltr">{maskShippingPhone(r.phone2, fullPhone)}</span>;
-    if (col === "حالة الشحنة") return <span className="status-pill">{statusLabel(r.status_code)}</span>;
+    if (col === "حالة الشحنة") return statusPill(r.status_code);
     if (col === "عهدة العضو") return lookups.couriers.find((c) => c.id === r.courier_id)?.name || "—";
     if (col === "اخر تغيير بالحالة") return r.updated_at ? cairoStamp(r.updated_at) : "—";
     if (col === "WhatsApp") return r.phone1 ? <a className="wa-icon" href={`https://wa.me/2${r.phone1}`} aria-label="WhatsApp"><i className="fa-brands fa-whatsapp" /></a> : "";
@@ -977,18 +1016,18 @@ export function DetailPage() {
         </div>
       </form>
       <div className="tools shipping-actions">
-        <div className="icons-actions hidden-print" id="call_api" title="اتصال بالمرسل اليه"><i className="fa fa-phone" aria-hidden="true" />{row.phone1 ? <a href={`tel:${row.phone1}`}><span className="shipping-action__label">اتصال بالمرسل اليه</span></a> : <span className="shipping-action__label">اتصال بالمرسل اليه</span>}</div>
-        <div className="icons-actions hidden-print call_api" title="اتصال بالتاجر"><i className="fa fa-phone" aria-hidden="true" /><Link to="/shipping/members"><span className="shipping-action__label">اتصال بالتاجر</span></Link></div>
-        <Link className="icons-actions hidden-print" id="check_shippings_btn" to="/shipping/scan" title="عدد مرات الفحص"><i className="fa fa-barcode" aria-hidden="true" /><span className="shipping-action__label">عدد مرات الفحص</span></Link>
-        <Link className="icons-actions hidden-print" id="inventory_btn" to="/shipping/inventory" title="عدد مرات الجرد"><i className="fa fa-clipboard" aria-hidden="true" /><span className="shipping-action__label">عدد مرات الجرد</span></Link>
-        <Link className="icons-actions hidden-print" to="/shipping/whatsapp" title="ارسال رسالة"><i className="fa fa-comment" aria-hidden="true" /><span className="shipping-action__label">ارسال رسالة</span></Link>
-        <button type="button" className="icons-actions hidden-print change-target getstatus" title="تعديل حالة الشحنات" onClick={() => setOpen((prev) => ({ ...prev, status: true }))}><i className="fa fa-pen-to-square" aria-hidden="true" /><span className="shipping-action__label">تعديل حالة الشحنات</span></button>
-        <Link className="icons-actions hidden-print" to="/shipping/whatsapp" title="اختر احد النماذج "><i className="fa fa-comment-dots" aria-hidden="true" /><span className="shipping-action__label">اختر احد النماذج </span></Link>
-        <Link className="icons-actions hidden-print" to={`/shipping/print/label/${row.waybill}?size=landscape`} title="طباعة"><i className="fa fa-print" aria-hidden="true" /><span className="btn-print"><span className="shipping-action__label">طباعة</span></span></Link>
-        <Link className="icons-actions hidden-print" to={`/shipping/print/label/${row.waybill}`} title="طباعة ملصق"><i className="fa fa-tags" aria-hidden="true" /><span className="btn-print"><span className="shipping-action__label">طباعة ملصق</span></span></Link>
-        <button type="button" className="icons-actions hidden-print" title="تكاليف الشحن" onClick={() => setMsg(`تكاليف الشحن: ${row.shipping_fee ?? "—"}`)}><i className="fa fa-dollar-sign" aria-hidden="true" /><span className="btn-print"><span className="shipping-action__label">تكاليف الشحن</span></span></button>
-        <Link className="icons-actions hidden-print" to="/shipping/tasks" title="اضافة تاسك"><i className="fa fa-plus" aria-hidden="true" /><span className="btn-print"><span className="shipping-action__label">اضافة تاسك</span></span></Link>
-        <div className="icons-actions hidden-print" title="ارسال واتسأب للتاجر"><i className="fa-brands fa-whatsapp" aria-hidden="true" /><a href={row.phone1 ? `https://wa.me/2${row.phone1}` : "/shipping/whatsapp"} target="_blank" rel="noreferrer"><span className="shipping-action__label">ارسال واتسأب للتاجر</span></a></div>
+        <div className="icons-actions hidden-print" id="call_api" title="اتصال بالمرسل اليه"><Phone {...ACTION_ICON} />{row.phone1 ? <a href={`tel:${row.phone1}`}><span className="shipping-action__label">اتصال بالمرسل اليه</span></a> : <span className="shipping-action__label">اتصال بالمرسل اليه</span>}</div>
+        <div className="icons-actions hidden-print call_api" title="اتصال بالتاجر"><Phone {...ACTION_ICON} /><Link to="/shipping/members"><span className="shipping-action__label">اتصال بالتاجر</span></Link></div>
+        <Link className="icons-actions hidden-print" id="check_shippings_btn" to="/shipping/scan" title="عدد مرات الفحص"><ScanBarcode {...ACTION_ICON} /><span className="shipping-action__label">عدد مرات الفحص</span></Link>
+        <Link className="icons-actions hidden-print" id="inventory_btn" to="/shipping/inventory" title="عدد مرات الجرد"><ClipboardList {...ACTION_ICON} /><span className="shipping-action__label">عدد مرات الجرد</span></Link>
+        <Link className="icons-actions hidden-print" to="/shipping/whatsapp" title="ارسال رسالة"><MessageCircleMore {...ACTION_ICON} /><span className="shipping-action__label">ارسال رسالة</span></Link>
+        <button type="button" className="icons-actions hidden-print change-target getstatus" title="تعديل حالة الشحنات" onClick={() => setOpen((prev) => ({ ...prev, status: true }))}><SquarePen {...ACTION_ICON} /><span className="shipping-action__label">تعديل حالة الشحنات</span></button>
+        <Link className="icons-actions hidden-print" to="/shipping/whatsapp" title="اختر احد النماذج "><MessageCircle {...ACTION_ICON} /><span className="shipping-action__label">اختر احد النماذج </span></Link>
+        <Link className="icons-actions hidden-print" to={`/shipping/print/label/${row.waybill}?size=landscape`} title="طباعة"><Printer {...ACTION_ICON} /><span className="btn-print"><span className="shipping-action__label">طباعة</span></span></Link>
+        <Link className="icons-actions hidden-print" to={`/shipping/print/label/${row.waybill}`} title="طباعة ملصق"><ThermalPrinterIcon /><span className="btn-print"><span className="shipping-action__label">طباعة ملصق</span></span></Link>
+        <button type="button" className="icons-actions hidden-print" title="تكاليف الشحن" onClick={() => setMsg(`تكاليف الشحن: ${row.shipping_fee ?? "—"}`)}><Wallet {...ACTION_ICON} /><span className="btn-print"><span className="shipping-action__label">تكاليف الشحن</span></span></button>
+        <Link className="icons-actions hidden-print" to="/shipping/tasks" title="اضافة تاسك"><ClipboardList {...ACTION_ICON} /><span className="btn-print"><span className="shipping-action__label">اضافة تاسك</span></span></Link>
+        <div className="icons-actions hidden-print" title="ارسال واتسأب للتاجر"><MessageCircle {...ACTION_ICON} /><a href={row.phone1 ? `https://wa.me/2${row.phone1}` : "/shipping/whatsapp"} target="_blank" rel="noreferrer"><span className="shipping-action__label">ارسال واتسأب للتاجر</span></a></div>
       </div>
       {open.status && (
         <div className="section">
@@ -1245,7 +1284,7 @@ export function CheckPage() {
                 <td>{lookups.areas.find((a) => a.id === r.area_id)?.name || ""}</td>
                 <td>{r.cod}</td>
                 <td dir="ltr">{r.phone1}</td>
-                <td><span className="status-pill">{statusLabel(r.status_code)}</span></td>
+                <td>{statusPill(r.status_code)}</td>
                 <td>{lookups.couriers.find((c) => c.id === r.courier_id)?.name || ""}</td>
                 <td className="date-td">{r.updated_at ? cairoStamp(r.updated_at) : ""}</td>
                 <td className="text-center">{r.phone1 ? <a className="wa-icon" href={`https://wa.me/2${r.phone1}`} aria-label="WhatsApp"><i className="fa-brands fa-whatsapp" /></a> : ""}</td>
@@ -1357,11 +1396,11 @@ export function PickupPage() {
         <span id="msg-notSelect" style={{ color: "red" }}>{msg}</span>
         <div className="tools shipping-actions pickup-actions">
           <input className="counter-select" type="hidden" value={selected.length} />
-          <button type="button" className="icons-actions hidden-print check-shipments" title="فحص الشحنات" onClick={() => navigate("/shipping/check")}><i className="fa fa-barcode" /><span className="shipping-action__label">فحص الشحنات</span></button>
-          <button type="button" className="icons-actions hidden-print" title="اضف شيت" onClick={() => navigate("/shipping/sheets/new")}><i className="fa fa-plus-square" /><span className="shipping-action__label">اضف شيت</span></button>
-          <button type="button" className="icons-actions hidden-print print" title="طباعة" onClick={() => { if (requireSelection()) window.print(); }}><i className="fa fa-print" /><span className="shipping-action__label">طباعة</span></button>
-          <button type="button" className="icons-actions hidden-print print-label" title="طباعة ملصق" onClick={() => { if (!requireSelection()) return; const waybill = chosenRows[0]?.waybill; navigate(waybill ? `/shipping/print/label/${waybill}` : "/shipping/print/sheets"); }}><i className="fa fa-tags" /><span className="shipping-action__label">طباعة ملصق</span></button>
-          <button type="button" className="icons-actions hidden-print change-target" title="توجيه البيك أب للمناديب" onClick={() => { if (requireSelection()) navigate("/shipping/dispatch"); }}><i className="fa fa-share" /><span className="shipping-action__label">توجيه البيك أب للمناديب</span></button>
+          <button type="button" className="icons-actions hidden-print check-shipments" title="فحص الشحنات" onClick={() => navigate("/shipping/check")}><ScanBarcode {...ACTION_ICON} /><span className="shipping-action__label">فحص الشحنات</span></button>
+          <button type="button" className="icons-actions hidden-print" title="اضف شيت" onClick={() => navigate("/shipping/sheets/new")}><Package {...ACTION_ICON} /><span className="shipping-action__label">اضف شيت</span></button>
+          <button type="button" className="icons-actions hidden-print print" title="طباعة" onClick={() => { if (requireSelection()) window.print(); }}><Printer {...ACTION_ICON} /><span className="shipping-action__label">طباعة</span></button>
+          <button type="button" className="icons-actions hidden-print print-label" title="طباعة ملصق" onClick={() => { if (!requireSelection()) return; const waybill = chosenRows[0]?.waybill; navigate(waybill ? `/shipping/print/label/${waybill}` : "/shipping/print/sheets"); }}><ThermalPrinterIcon /><span className="shipping-action__label">طباعة ملصق</span></button>
+          <button type="button" className="icons-actions hidden-print change-target" title="توجيه البيك أب للمناديب" onClick={() => { if (requireSelection()) navigate("/shipping/dispatch"); }}><Forward {...ACTION_ICON} /><span className="shipping-action__label">توجيه البيك أب للمناديب</span></button>
         </div>
         <div className="table-scroll">
           <table className="table table-bordered table-condensed dataTable table-vertical-center checkboxs js-table-sortable" id="example" style={{ background: "#fff" }}>
@@ -1531,7 +1570,7 @@ export function ReturnsPage() {
           </div>
         </form>
         <div className="buttons" style={{ marginTop: 10, height: "fit-content" }}>
-          <button type="button" className="copy_shipments" style={{ marginRight: 10, marginLeft: 10 }} onClick={() => { void navigator.clipboard.writeText(rows.filter((r) => selected.includes(r.id)).map((r) => r.waybill).join("\n")); setMsg("تم نسخ الشحنات"); }}>نسخ الشحنات</button>
+          <button type="button" className="copy_shipments" title="نسخ الشحنات" aria-label="نسخ الشحنات" style={{ marginRight: 10, marginLeft: 10, border: 0, background: "transparent", padding: 0 }} onClick={() => { void navigator.clipboard.writeText(rows.filter((r) => selected.includes(r.id)).map((r) => r.waybill).join("\n")); setMsg("تم نسخ الشحنات"); }}><ScanBarcode {...ACTION_ICON} /></button>
           <div className="btn blue status_count" style={{ display: "grid", borderRadius: 12 }}>فشل التسليم<span>{countStatus(13) || rows.filter((r) => r.status_code === 7).length}</span></div>
           <button type="button" className="btn blue status_count" style={{ display: "grid", borderRadius: 12 }} onClick={() => void bulk(20, "رفض الاستلام و تم دفع الشحن")}>رفض الاستلام و تم دفع الشحن<span>{countStatus(20)}</span></button>
           <button type="button" className="btn blue status_count" style={{ display: "grid", borderRadius: 12 }} onClick={() => void bulk(25, "رفض الاستلام و رفض الدفع")}>رفض الاستلام و رفض والدفع<span>{countStatus(25)}</span></button>
@@ -1988,7 +2027,6 @@ export function AddSheetPage() {
                 رقم الهاتف
                 <input id="search_field" type="checkbox" checked={mode === "phone"} onChange={() => setMode("phone")} />
               </div>
-              <button type="button" className="btn blue" onClick={() => void find()}>بحث</button>
             </div>
           </div>
           <div className="col-md-8" style={{ marginTop: 25 }}>
@@ -2128,7 +2166,7 @@ export function HomePage() {
             </div>
             <div className="ship-stat-hero-foot">
               <span>الذهاب للإحصائيات</span>
-              <i className="fa-solid fa-arrow-right ship-stat-hero-arrow" />
+              <ArrowLeft {...ACTION_ICON} className="ship-stat-hero-arrow" />
             </div>
           </Link>
         </div>
