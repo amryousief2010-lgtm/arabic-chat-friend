@@ -1035,27 +1035,66 @@ export function ScanPage() {
 
 export function CheckPage() {
   const q = useShipmentQuery();
+  const lookups = useShippingLookups();
+  const headers = ["رقم البوليصة", "التاريخ", "الراسل", "المرسل اليه", "منطقة الراسل الفرعى", "العنوان", "عدد مرات الاتصال", "رسائل المندوب", "رسائل الإدارة", "رسائل المشاركة", "اسم المنتج", "عدد القطع", "كود العميل", "رقم الطلب", "الملاحظات", "تعليمات الشحنة", "فرع", "تقارير التوريد النقدي", "تقرير التحصيل", "نوع التاسك", "حالة التاسك", "المحافظة", "المنطقة", "مبلغ التحصيل", "موبايل 1", "حالة الشحنة", "عهدة العضو", "نوع الخدمة", "اخر تغيير بالحالة", "موعد التأجيل", "موجهة الى", "WhatsApp"];
   return (
-    <div>
+    <div className="innerLR clearfix">
+      <div className="row">
+        <div className="col-md-12">
+          <button type="button" className="pull-right btn blue" onClick={() => { q.setFilters(EMPTY_FILTERS); q.setApplied(EMPTY_FILTERS); }}>ازالة شحنات الفحص</button>
+        </div>
+      </div>
       <FilterBar filters={q.filters} setFilters={q.setFilters} onSearch={() => { q.setPage(0); q.setApplied(q.filters); }} onReset={() => { q.setFilters(EMPTY_FILTERS); q.setApplied(EMPTY_FILTERS); }} />
       <BulkBar rows={q.rows} onDone={() => void q.load()} />
-      <table className="table table-striped table-bordered table-condensed">
-        <thead><tr>{["رقم البوليصة", "التاريخ", "الراسل", "المرسل اليه", "المنطقة", "مبلغ التحصيل", "موبايل 1", "حالة الشحنة"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>
-          {q.rows.map((r) => (
-            <tr key={r.id}>
-              <td><Link to={`/shipping/${r.waybill}`}>{r.waybill}</Link></td>
-              <td>{cairoDay(r.created_at)}</td>
-              <td>{r.sender_name || "نعام العاصمة"}</td>
-              <td>{r.recipient_name}</td>
-              <td>{r.address}</td>
-              <td>{r.cod}</td>
-              <td dir="ltr">{r.phone1}</td>
-              <td>{statusLabel(r.status_code)}</td>
+      <div className="table-scroll">
+        <table className="table table-striped table-bordered table-condensed dataTable table-vertical-center checkboxs" id="example" style={{ background: "#fff" }}>
+          <thead className="not-fixedHead">
+            <tr>
+              <th className="uniformjs" style={{ width: "1%" }}><input className="all-checks hidden-print" type="checkbox" /></th>
+              {headers.map((h) => <th key={h} className={["التاريخ", "عدد مرات الاتصال", "رسائل المندوب", "رسائل الإدارة", "رسائل المشاركة", "عدد القطع", "كود العميل", "الملاحظات", "تعليمات الشحنة", "فرع", "تقارير التوريد النقدي", "تقرير التحصيل", "نوع التاسك", "حالة التاسك", "حالة الشحنة", "عهدة العضو", "نوع الخدمة", "اخر تغيير بالحالة", "موعد التأجيل", "موجهة الى", "WhatsApp"].includes(h) ? "hidden-print" : undefined}>{h}</th>)}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {q.rows.map((r) => (
+              <tr key={r.id} className="selectable shipments">
+                <td className="center uniformjs"><input className="check-ids hidden-print" type="checkbox" /></td>
+                <td style={{ direction: "ltr" }}><Link className="hidden-print" to={`/shipping/${r.waybill}`}>{r.waybill}</Link></td>
+                <td className="date-td hidden-print">{cairoDay(r.created_at)}</td>
+                <td>{r.sender_name || "نعام العاصمة"}</td>
+                <td>{r.recipient_name}</td>
+                <td />
+                <td>{r.address}</td>
+                <td className="hidden-print" />
+                <td className="hidden-print" />
+                <td className="hidden-print" />
+                <td className="hidden-print" />
+                <td>{r.product_text}</td>
+                <td className="hidden-print">{r.pieces ?? ""}</td>
+                <td className="hidden-print" />
+                <td>{r.order_id || ""}</td>
+                <td className="hidden-print">{r.notes}</td>
+                <td className="hidden-print" />
+                <td className="hidden-print" />
+                <td className="hidden-print" />
+                <td className="hidden-print" />
+                <td className="hidden-print" />
+                <td className="hidden-print" />
+                <td>{lookups.governorates.find((g) => g.id === r.governorate_id)?.name || ""}</td>
+                <td className="hidden-print">{lookups.areas.find((a) => a.id === r.area_id)?.name || r.address}</td>
+                <td>{r.cod}</td>
+                <td dir="ltr">{r.phone1}</td>
+                <td className="hidden-print">{statusLabel(r.status_code)}</td>
+                <td className="hidden-print">{lookups.couriers.find((c) => c.id === r.courier_id)?.name || ""}</td>
+                <td className="hidden-print">{SERVICE_TYPES.find((s) => s.id === r.service_type_id)?.name || ""}</td>
+                <td className="date-td hidden-print">{r.updated_at ? cairoStamp(r.updated_at) : ""}</td>
+                <td className="date-td hidden-print">{r.postpone_date || ""}</td>
+                <td className="hidden-print" />
+                <td className="hidden-print text-center wa-modal-trigger">{r.phone1 ? <a href={`https://wa.me/2${r.phone1}`}>WhatsApp</a> : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {!q.rows.length && <p>لا يوجد نتائج</p>}
     </div>
   );
