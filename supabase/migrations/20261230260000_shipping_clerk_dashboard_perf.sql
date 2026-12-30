@@ -8,6 +8,12 @@ CREATE INDEX IF NOT EXISTS shipping_shipments_branch_id_idx
 CREATE INDEX IF NOT EXISTS shipping_fin_ops_created_at_idx
   ON public.shipping_fin_ops (created_at DESC);
 
+CREATE INDEX IF NOT EXISTS shipping_collection_items_waybill_idx
+  ON public.shipping_collection_items (waybill);
+
+CREATE INDEX IF NOT EXISTS shipping_supply_items_waybill_idx
+  ON public.shipping_supply_items (waybill);
+
 DROP POLICY IF EXISTS shipping_access ON public.shipping_shipments;
 CREATE POLICY shipping_access ON public.shipping_shipments
   FOR ALL TO authenticated

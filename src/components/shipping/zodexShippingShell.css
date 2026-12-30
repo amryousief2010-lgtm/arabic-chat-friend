@@ -84,7 +84,8 @@
 .zx-shell .tools .icons-actions { width: 85px; min-height: 109px; margin: 6px 0 10px 10px; box-sizing: border-box; }
 .zx-shell .index_btns .ship-home-btn.is-excel { margin-left: -12.3px !important; }
 .zx-shell #makeActions #example { margin-top: 0 !important; }
-.zx-shell .innerLR #example.zx-all-shipments { margin-top: 0 !important; }
+.zx-shell .innerLR #example.zx-all-shipments,
+.zx-shell #example.zx-all-shipments { margin-top: 0 !important; }
 .zx-shell #compare_form label { display: block; width: 100%; }
 .zx-shell #returned_data .filter-search > label { width: 33.333%; float: right; }
 .zx-shell #returned_data { margin-top: -20px; }
@@ -349,7 +350,7 @@
 .zx-shell #add_shipment_form .mt-3 { position: relative; left: -19px; }
 .zx-shell .shipping-actions:not(.pickup-actions) { margin-top: 0; }
 .zx-shell .zx-check-page .shipping-actions { margin-top: 0; }
-.zx-shell .colvis-wrapper { position: relative; top: 0; margin: 8px 0 10px; }
+.zx-shell .colvis-wrapper { position: relative; top: 0; margin: 8px 0 16px; clear: both; }
 .zx-shell .zx-check-page .colvis-wrapper { top: 0; }
 .zx-shell #search_form { margin-top: 0; }
 .zx-shell .delayed-card { left: 0; }

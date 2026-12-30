@@ -13,3 +13,5 @@ CREATE POLICY shipping_accounts_read ON public.shipping_fin_ops
 
 DROP INDEX IF EXISTS public.shipping_shipments_branch_id_idx;
 DROP INDEX IF EXISTS public.shipping_fin_ops_created_at_idx;
+DROP INDEX IF EXISTS public.shipping_collection_items_waybill_idx;
+DROP INDEX IF EXISTS public.shipping_supply_items_waybill_idx;
