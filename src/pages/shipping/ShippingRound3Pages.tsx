@@ -1372,8 +1372,10 @@ export function PickupPage() {
         </div>
         <div className="row" style={{ marginBottom: 35 }}>
           <div className="col-md-3 pull-left">
-            <select className="form-control input-circle inputs" defaultValue="20">
+            <select className="form-control input-circle inputs" defaultValue="50">
               <option value="20">20 عنصر</option>
+              <option value="50">50 عنصر</option>
+              <option value="250">250 عنصر</option>
             </select>
           </div>
         </div>

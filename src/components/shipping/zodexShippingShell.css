@@ -208,8 +208,22 @@
 .zx-shell #add-shipment .section:nth-of-type(4) { margin-top: 5px; }
 .zx-shell #add_shipment_form .section > .row { position: relative; left: 7.5px; }
 .zx-shell #add_shipment_form h3 { display: block; padding-left: 0; padding-right: 0; position: relative; left: -10px; width: 1635px; max-width: none; }
-.zx-shell .pickup-actions .icons-actions { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #222; text-decoration: none; background: transparent; border: 0; }
-.zx-shell .pickup-actions .icons-actions i { font-size: 28px; line-height: 1; }
+.zx-shell .pickup-actions .icons-actions { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: #222; text-decoration: none; background: transparent; border: 0; min-height: 68px !important; height: 68px !important; }
+.zx-shell .pickup-actions .icons-actions i { font-size: 22px; line-height: 1; }
+.zx-shell #makeActions #example { table-layout: fixed; width: 1635px; }
+.zx-shell .innerLR #makeActions #example { margin-top: -14px !important; }
+.zx-shell #makeActions #example > thead > tr > th:nth-child(1),
+.zx-shell #makeActions #example > tbody > tr > td:nth-child(1) { width: 61px !important; }
+.zx-shell #makeActions #example > thead > tr > th:nth-child(2),
+.zx-shell #makeActions #example > tbody > tr > td:nth-child(2) { width: 244.5px !important; }
+.zx-shell #makeActions #example > thead > tr > th:nth-child(3),
+.zx-shell #makeActions #example > tbody > tr > td:nth-child(3) { width: 264.3px !important; }
+.zx-shell #makeActions #example > thead > tr > th:nth-child(4),
+.zx-shell #makeActions #example > tbody > tr > td:nth-child(4) { width: 242.8px !important; }
+.zx-shell #makeActions #example > thead > tr > th:nth-child(5),
+.zx-shell #makeActions #example > tbody > tr > td:nth-child(5) { width: 343.8px !important; }
+.zx-shell #makeActions #example > thead > tr > th:nth-child(6),
+.zx-shell #makeActions #example > tbody > tr > td:nth-child(6) { width: 479.6px !important; }
 .zx-shell #search_form .search-btn { width: 227px !important; height: 36px; margin: 8px 15px 0 0; background: #000 !important; border-color: #000 !important; border-radius: 33px !important; color: #fff !important; position: relative; left: 14px; }
 .zx-shell #search_form { margin-top: -9px; }
 .zx-shell #search_form select { height: 36px; }
