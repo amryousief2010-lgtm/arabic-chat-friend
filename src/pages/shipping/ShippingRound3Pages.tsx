@@ -165,7 +165,10 @@ function applyFilters(q: any, filters: Filters, search: string) {
   if (filters.product.trim()) q = q.ilike("product_text", `%${filters.product.trim()}%`);
   if (filters.sender) q = q.eq("sender_name", filters.sender);
   if (filters.courier) q = q.eq("courier_id", filters.courier);
-  if (filters.status) q = q.eq("status_code", Number(filters.status));
+  if (filters.status) {
+    const codes = filters.status.split(",").map((code) => Number(code)).filter((code) => Number.isFinite(code));
+    q = codes.length > 1 ? q.in("status_code", codes) : q.eq("status_code", codes[0]);
+  }
   if (filters.gov) q = q.eq("governorate_id", filters.gov);
   if (filters.area) q = q.eq("area_id", filters.area);
   if (filters.service) q = q.eq("service_type_id", Number(filters.service));
@@ -217,7 +220,7 @@ function FilterBar({ filters, setFilters, onSearch, onReset }: {
                   {field("رقم الطلب", <input className="inputs form-control input-circle" value={filters.order} onChange={(e) => set("order", e.target.value)} placeholder="رقم الطلب" />)}
                   {field("الراسل", <select className="inputs form-control" value={filters.sender} onChange={(e) => set("sender", e.target.value)}><option value="">اختار</option>{lookups.senders.map((s) => <option key={s} value={s}>{s}</option>)}</select>)}
                   {field("عهدة العضو", <select className="inputs form-control" value={filters.courier} onChange={(e) => set("courier", e.target.value)}><option value="">اختار</option>{lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>)}
-                  {field("حالة الشحنة", <select className="filter-multi form-control inputs" id="status" value={filters.status} onChange={(e) => set("status", e.target.value)}><option value="">اختار</option>{SHIPPING_STATUSES.filter((s) => s.code !== 0).map((s) => <option key={s.code} value={s.code}>{s.nameAr}</option>)}</select>)}
+                  {field("حالة الشحنة", <select className="filter-multi form-control inputs" id="status" value={filters.status} onChange={(e) => set("status", e.target.value)}><option value="">اختار</option>{SHIPPING_STATUSES.filter((s) => s.code !== 0).filter((s, index, all) => all.findIndex((other) => other.nameAr === s.nameAr) === index).map((s) => <option key={s.nameAr} value={SHIPPING_STATUSES.filter((other) => other.nameAr === s.nameAr).map((other) => other.code).join(",")}>{s.nameAr}</option>)}</select>)}
                   {field("الحالة من", <ZodexDateInput className="inputs form-control input-circle" id="date_from_status" value={filters.statusFrom} onChange={(value) => set("statusFrom", value)} placeholder="تاريخ الحالة" title="تاريخ الحالة" />)}
                   {field("الحالة الى", <ZodexDateInput className="inputs form-control input-circle" id="date_to_status" value={filters.statusTo} onChange={(value) => set("statusTo", value)} placeholder="تاريخ الحالة" title="تاريخ الحالة" />)}
                 </div>

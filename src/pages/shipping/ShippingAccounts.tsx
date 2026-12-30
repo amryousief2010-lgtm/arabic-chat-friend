@@ -36,9 +36,13 @@ export function FinOpsPage() {
   const [rows, setRows] = useState<any[]>([]);
   const [form, setForm] = useState({ op_type: "كاش", amount: "", from_name: "", to_name: "", waybill: "", notes: "" });
   const [msg, setMsg] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const load = useCallback(async () => {
-    const { data } = await (supabase as any).from("shipping_fin_ops").select("*").order("created_at", { ascending: false }).limit(300);
+    setLoading(true);
+    const { data, error } = await (supabase as any).from("shipping_fin_ops").select("id, op_type, amount, from_name, to_name, waybill, notes, confirmed, created_at, payment_method, reverse_of, blank_source").order("created_at", { ascending: false }).limit(300);
+    if (error) setMsg(error.message);
     setRows(data || []);
+    setLoading(false);
   }, []);
   useEffect(() => { void load(); }, [load]);
   const save = async () => {
@@ -78,7 +82,8 @@ export function FinOpsPage() {
       <Card>
         <CardHeader><CardTitle>كافة العمليات المالية</CardTitle></CardHeader>
         <CardContent className="overflow-x-auto">
-          <table className="w-full text-sm">
+          {loading && <p>جاري التحميل…</p>}
+          {!loading && <table className="w-full text-sm">
             <thead className="bg-muted/50"><tr>{["التاريخ", "النوع", "من", "إلى", "القيمة", "البوليصة", "المصدر", "تأكيد", ""].map((h) => <th key={h} className="p-2 text-right">{h}</th>)}</tr></thead>
             <tbody>
               {rows.map((r) => (
@@ -158,6 +163,8 @@ export function SafesPage() {
 }
 
 export function CollectionReportsPage() {
+  const { roles } = useAuth();
+  const canWrite = canWriteShippingAccounts(roles);
   const [reports, setReports] = useState<any[]>([]);
   const [pending, setPending] = useState<any[]>([]);
   const load = useCallback(async () => {
@@ -198,7 +205,7 @@ export function CollectionReportsPage() {
         <CardContent className="space-y-2">
           <div className="flex gap-2 items-center">
             <Badge>{pending.length} تحصيل غير مسوّى</Badge>
-            <Button onClick={() => void build()}>انشاء تقرير تحصيل</Button>
+            {canWrite && <Button onClick={() => void build()}>انشاء تقرير تحصيل</Button>}
           </div>
           {reports.map((r) => (
             <div key={r.id} className="border rounded p-2 text-sm flex justify-between gap-2">
@@ -242,6 +249,8 @@ export function CollectionReportDetailPage() {
 }
 
 export function SupplyReportsPage() {
+  const { roles } = useAuth();
+  const canWrite = canWriteShippingAccounts(roles);
   const [reports, setReports] = useState<any[]>([]);
   const load = () => (supabase as any).from("shipping_supply_reports").select("*").order("created_at", { ascending: false }).limit(400).then(({ data }: any) => setReports(data || []));
   useEffect(() => { void load(); }, []);
@@ -270,7 +279,7 @@ export function SupplyReportsPage() {
       <CardHeader><CardTitle>تقارير التوريد للراسل</CardTitle></CardHeader>
       <CardContent className="space-y-2">
         <p className="text-xs text-muted-foreground">التسليم لا يعني استلام النقد. تكلفة المرتجع تُسجل فقط بعد تقفيل المرتجع. صافي التقرير من مجموع الصفوف وليس من رأس الصفحة.</p>
-        <Button onClick={() => void build()}>انشاء تقرير توريد</Button>
+        {canWrite && <Button onClick={() => void build()}>انشاء تقرير توريد</Button>}
         {reports.map((r) => (
           <div key={r.id} className="border rounded p-2 text-sm flex justify-between gap-2">
             <span>تقرير {r.zodex_report_no || "محلي"} — رأس {money(r.header_amount)} — صافي الصفوف {money(r.row_net)} — {r.cash_received ? "نقد مستلم" : "لم يُستلم النقد"}</span>

@@ -1,15 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import {
-  applyHistoryTiming,
   cairoYmd,
-  computePerformance,
-  inCairoRange,
   periodRange,
   previousRange,
-  scopeShipments,
   type DashboardScope,
-  type DashboardShipment,
+  type PerformanceMetrics,
   type PeriodKey,
 } from "@/lib/shipping/performanceDashboard";
 
@@ -20,38 +16,58 @@ type Cash = {
   awaitingRemit: number;
 };
 
-async function fetchAll<T extends Record<string, unknown>>(table: string, columns: string, key = "id"): Promise<T[]> {
-  const page = 1000;
-  const { count, error: countError } = await (supabase as any).from(table).select(key, { count: "exact", head: true });
-  if (countError) throw countError;
-  const total = count || 0;
-  const pages = Math.max(1, Math.ceil(total / page));
-  const chunks = await Promise.all(Array.from({ length: total === 0 ? 0 : pages }, (_, index) => (
-    (supabase as any).from(table).select(columns).order(key).range(index * page, index * page + page - 1)
-  )));
-  const rows: T[] = [];
-  for (const chunk of chunks) {
-    if (chunk.error) throw chunk.error;
-    rows.push(...((chunk.data || []) as T[]));
-  }
-  return rows;
+type Snapshot = PerformanceMetrics & Cash & { historyCount: number };
+
+function pct(part: number, total: number) {
+  if (!total) return 0;
+  return Math.round((part / total) * 1000) / 10;
 }
 
-async function fetchSupplyItems(): Promise<{ waybill: string; net: number; report_id: string }[]> {
-  const page = 1000;
-  const rows: { waybill: string; net: number; report_id: string }[] = [];
-  for (let from = 0; from < 40000; from += page) {
-    const { data, error } = await (supabase as any)
-      .from("shipping_supply_items")
-      .select("waybill, net, report_id, shipment_id")
-      .order("shipment_id")
-      .order("report_id")
-      .range(from, from + page - 1);
-    if (error) throw error;
-    rows.push(...((data || []) as { waybill: string; net: number; report_id: string }[]));
-    if (!data || data.length < page) break;
-  }
-  return rows;
+function emptyMetrics(): PerformanceMetrics {
+  return {
+    orders: 0, delivered: 0, returned: 0, arrived: 0, exchanges: 0, partial: 0, cancelled: 0,
+    refusedUnpaid: 0, returnedPaid: 0, deliveryRate: 0, arrivalRate: 0, returnRate: 0,
+    exchangeRate: 0, partialRate: 0, cancelRate: 0, refusedRate: 0, returnedPaidRate: 0,
+    day1: 0, day2: 0, day3: 0, avgDeliveryHours: 0, avgReturnHours: 0,
+    deliveryOnTime: 0, deliverySlaBase: 0, returnOnTime: 0, returnSlaBase: 0,
+  };
+}
+
+function fromSnapshot(row: Record<string, number>): Snapshot {
+  const orders = Number(row.orders) || 0;
+  const delivered = Number(row.delivered) || 0;
+  const returned = Number(row.returned) || 0;
+  const arrived = Number(row.arrived) || 0;
+  const exchanges = Number(row.exchanges) || 0;
+  const partial = Number(row.partial) || 0;
+  const cancelled = Number(row.cancelled) || 0;
+  const refusedUnpaid = Number(row.refusedUnpaid) || 0;
+  const returnedPaid = Number(row.returnedPaid) || 0;
+  return {
+    orders, delivered, returned, arrived, exchanges, partial, cancelled, refusedUnpaid, returnedPaid,
+    deliveryRate: pct(delivered, orders),
+    arrivalRate: pct(arrived, orders),
+    returnRate: pct(returned, orders),
+    exchangeRate: pct(exchanges, orders),
+    partialRate: pct(partial, orders),
+    cancelRate: pct(cancelled, orders),
+    refusedRate: pct(refusedUnpaid, orders),
+    returnedPaidRate: pct(returnedPaid, orders),
+    day1: Number(row.day1) || 0,
+    day2: Number(row.day2) || 0,
+    day3: Number(row.day3) || 0,
+    avgDeliveryHours: Number(row.avgDeliveryHours) || 0,
+    avgReturnHours: Number(row.avgReturnHours) || 0,
+    deliveryOnTime: Number(row.deliveryOnTime) || 0,
+    deliverySlaBase: Number(row.deliverySlaBase) || 0,
+    returnOnTime: Number(row.returnOnTime) || 0,
+    returnSlaBase: Number(row.returnSlaBase) || 0,
+    collected: Number(row.collected) || 0,
+    remitted: Number(row.remitted) || 0,
+    awaitingCollect: Number(row.awaitingCollect) || 0,
+    awaitingRemit: Number(row.awaitingRemit) || 0,
+    historyCount: Number(row.historyCount) || 0,
+  };
 }
 
 function money(value: number) {
@@ -91,108 +107,80 @@ export function ShippingPerformanceDashboard({ lockedBranchId }: { lockedBranchI
   const [scopeId, setScopeId] = useState(lockedBranchId || "");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
-  const [ships, setShips] = useState<DashboardShipment[]>([]);
-  const [history, setHistory] = useState<{ shipment_id: string; to_code: number; created_at: string }[]>([]);
-  const [ids, setIds] = useState<Map<string, string>>(new Map());
   const [couriers, setCouriers] = useState<{ id: string; display_name: string }[]>([]);
   const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
-  const [collections, setCollections] = useState<{ id: string; total_cod: number; created_at: string; courier_id: string | null }[]>([]);
-  const [supplies, setSupplies] = useState<{ id: string; row_net: number; header_amount: number; created_at: string; sender_name: string | null }[]>([]);
-  const [collectionItems, setCollectionItems] = useState<{ waybill: string; cod: number; report_id: string }[]>([]);
-  const [supplyItems, setSupplyItems] = useState<{ waybill: string; net: number; report_id: string }[]>([]);
+  const [clients, setClients] = useState<string[]>([]);
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [previous, setPrevious] = useState<PerformanceMetrics | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const loadSeq = useRef(0);
 
+  const range = periodRange(period, new Date(), customFrom, customTo);
+  const ready = period !== "custom" || Boolean(customFrom && customTo);
+
   useEffect(() => {
-    let cancelled = false;
+    if (lockedBranchId) return;
+    void (async () => {
+      const [courierRows, branchRows, clientRows] = await Promise.all([
+        (supabase as any).from("shipping_couriers").select("id, display_name").order("display_name"),
+        (supabase as any).from("shipping_branches").select("id, name").order("name"),
+        (supabase as any).from("shipping_shipments").select("sender_name").not("sender_name", "is", null).limit(1000),
+      ]);
+      setCouriers(courierRows.data || []);
+      setBranches(branchRows.data || []);
+      setClients([...new Set(((clientRows.data || []) as { sender_name: string }[]).map((row) => row.sender_name))]);
+    })();
+  }, [lockedBranchId]);
+
+  useEffect(() => {
+    if (lockedBranchId) {
+      void (supabase as any).from("shipping_branches").select("id, name").eq("id", lockedBranchId).maybeSingle()
+        .then(({ data }: { data: { id: string; name: string } | null }) => { if (data) setBranches([data]); });
+    }
+  }, [lockedBranchId]);
+
+  useEffect(() => {
+    if (!ready) return;
     const requestId = ++loadSeq.current;
+    const controller = new AbortController();
+    setLoading(true);
+    setError("");
+    setSnapshot(null);
+    setPrevious(null);
     void (async () => {
       try {
-        const [
-          shipmentRows,
-          historyRows,
-          courierRows,
-          branchRows,
-          collectionRows,
-          supplyRows,
-          collectionItemRows,
-          supplyItemRows,
-        ] = await Promise.all([
-          fetchAll<DashboardShipment & { id: string }>("shipping_shipments", "id, waybill, status_code, cod, created_at, courier_id, branch_id, sender_name, failure_reason_id"),
-          fetchAll<{ id: string; shipment_id: string; to_code: number; created_at: string }>("shipping_status_history", "id, shipment_id, to_code, created_at"),
-          fetchAll<{ id: string; display_name: string }>("shipping_couriers", "id, display_name"),
-          fetchAll<{ id: string; name: string }>("shipping_branches", "id, name"),
-          fetchAll<{ id: string; total_cod: number; created_at: string; courier_id: string | null }>("shipping_collection_reports", "id, total_cod, created_at, courier_id"),
-          fetchAll<{ id: string; row_net: number; header_amount: number; created_at: string; sender_name: string | null }>("shipping_supply_reports", "id, row_net, header_amount, created_at, sender_name"),
-          fetchAll<{ waybill: string; cod: number; report_id: string }>("shipping_collection_items", "waybill, cod, report_id", "waybill"),
-          fetchSupplyItems(),
-        ]);
-        if (cancelled || requestId !== loadSeq.current) return;
-        const idMap = new Map(shipmentRows.map((row) => [row.waybill, row.id]));
-        setShips(shipmentRows);
-        setIds(idMap);
-        setHistory(historyRows);
-        setCouriers(courierRows);
-        setBranches(branchRows);
-        setCollections(collectionRows);
-        setSupplies(supplyRows);
-        setCollectionItems(collectionItemRows);
-        setSupplyItems(supplyItemRows);
+        const scopeName = lockedBranchId ? "branch" : scope;
+        const scopeValue = lockedBranchId || scopeId || null;
+        const currentQuery = (supabase as any)
+          .rpc("shipping_performance_snapshot", { p_from: range.from, p_to: range.to, p_scope: scopeName, p_scope_id: scopeValue });
+        const current = await (typeof currentQuery.abortSignal === "function" ? currentQuery.abortSignal(controller.signal) : currentQuery);
+        if (requestId !== loadSeq.current) return;
+        if (current.error) throw current.error;
+        setSnapshot(fromSnapshot(current.data || {}));
+        if (compare) {
+          const prev = previousRange(range);
+          const earlierQuery = (supabase as any)
+            .rpc("shipping_performance_snapshot", { p_from: prev.from, p_to: prev.to, p_scope: scopeName, p_scope_id: scopeValue });
+          const earlier = await (typeof earlierQuery.abortSignal === "function" ? earlierQuery.abortSignal(controller.signal) : earlierQuery);
+          if (requestId !== loadSeq.current) return;
+          if (earlier.error) throw earlier.error;
+          setPrevious(fromSnapshot(earlier.data || {}));
+        }
       } catch (err) {
-        if (!cancelled && requestId === loadSeq.current) setError(err instanceof Error ? err.message : "تعذر تحميل اللوحة");
+        if (controller.signal.aborted || requestId !== loadSeq.current) return;
+        setError(err instanceof Error ? err.message : "تعذر تحميل اللوحة");
       } finally {
-        if (!cancelled && requestId === loadSeq.current) setLoading(false);
+        if (requestId === loadSeq.current) setLoading(false);
       }
     })();
-    return () => { cancelled = true; };
-  }, []);
+    return () => {
+      controller.abort();
+    };
+  }, [ready, range.from, range.to, scope, scopeId, compare, lockedBranchId]);
 
-  const range = periodRange(period, new Date(), customFrom, customTo);
-  const scoped = useMemo(() => {
-    const inPeriod = ships.filter((row) => inCairoRange(row.created_at, range));
-    if (lockedBranchId) {
-      return inPeriod.filter((row) => !row.branch_id || row.branch_id === lockedBranchId);
-    }
-    return scopeShipments(inPeriod, scope, scopeId);
-  }, [ships, range, scope, scopeId, lockedBranchId]);
-  const metrics = useMemo(
-    () => applyHistoryTiming(computePerformance(scoped), scoped, history, ids),
-    [scoped, history, ids],
-  );
-  const cash = useMemo<Cash>(() => {
-    const periodCollections = collections.filter((row) => inCairoRange(row.created_at, range) && (scope !== "courier" || !scopeId || row.courier_id === scopeId));
-    const periodSupplies = supplies.filter((row) => inCairoRange(row.created_at, range) && (scope !== "client" || !scopeId || row.sender_name === scopeId));
-    const collectedWaybills = new Set(collectionItems.map((row) => row.waybill));
-    const suppliedWaybills = new Set(supplyItems.map((row) => row.waybill));
-    const scopedWaybills = new Set(scoped.map((row) => row.waybill));
-    const periodCollectionIds = new Set(periodCollections.map((row) => row.id));
-    const periodSupplyIds = new Set(periodSupplies.map((row) => row.id));
-    const collected = lockedBranchId
-      ? collectionItems.filter((row) => periodCollectionIds.has(row.report_id) && scopedWaybills.has(row.waybill)).reduce((sum, row) => sum + (Number(row.cod) || 0), 0)
-      : periodCollections.reduce((sum, row) => sum + (Number(row.total_cod) || 0), 0);
-    const remitted = lockedBranchId
-      ? supplyItems.filter((row) => periodSupplyIds.has(row.report_id) && scopedWaybills.has(row.waybill)).reduce((sum, row) => sum + (Number(row.net) || 0), 0)
-      : periodSupplies.reduce((sum, row) => sum + (Number(row.row_net) || Number(row.header_amount) || 0), 0);
-    const awaitingCollect = scoped
-      .filter((row) => row.status_code === 5 && !collectedWaybills.has(row.waybill))
-      .reduce((sum, row) => sum + (Number(row.cod) || 0), 0);
-    const awaitingRemit = collectionItems
-      .filter((row) => scopedWaybills.has(row.waybill) && !suppliedWaybills.has(row.waybill))
-      .reduce((sum, row) => sum + (Number(row.cod) || 0), 0);
-    return { collected, remitted, awaitingCollect, awaitingRemit };
-  }, [collections, supplies, collectionItems, supplyItems, range, scope, scopeId, scoped, lockedBranchId]);
-  const previous = useMemo(() => {
-    if (!compare) return null;
-    const prev = previousRange(range);
-    const inPrev = ships.filter((row) => inCairoRange(row.created_at, prev));
-    const rows = lockedBranchId
-      ? inPrev.filter((row) => !row.branch_id || row.branch_id === lockedBranchId)
-      : scopeShipments(inPrev, scope, scopeId);
-    return computePerformance(rows);
-  }, [compare, range, ships, scope, scopeId, lockedBranchId]);
-
-  const clients = useMemo(() => [...new Set(ships.map((row) => row.sender_name).filter(Boolean))] as string[], [ships]);
+  const metrics = snapshot || emptyMetrics();
+  const cash = snapshot || { collected: 0, remitted: 0, awaitingCollect: 0, awaitingRemit: 0 };
   const scopeOptions = scope === "client"
     ? clients.map((name) => ({ id: name, label: name }))
     : scope === "courier"
@@ -200,7 +188,6 @@ export function ShippingPerformanceDashboard({ lockedBranchId }: { lockedBranchI
       : scope === "branch"
         ? branches.map((row) => ({ id: row.id, label: row.name }))
         : [];
-
   const arrivalMax = Math.max(metrics.day1, metrics.day2, metrics.day3, 1);
 
   return (
@@ -240,7 +227,7 @@ export function ShippingPerformanceDashboard({ lockedBranchId }: { lockedBranchI
       )}
       {loading && <p data-testid="dashboard-loading">جاري التحميل…</p>}
       {error && <p className="spd-error">{error}</p>}
-      {!loading && !error && <>
+      {!loading && !error && snapshot && <>
       <div className="spd-top">
         <div className="spd-card">
           <div className="spd-card-title">مؤشر سرعة الوصول</div>
@@ -296,7 +283,7 @@ export function ShippingPerformanceDashboard({ lockedBranchId }: { lockedBranchI
         <div className="spd-card"><div className="spd-card-title">بانتظار التوريد إلى الراسلين</div><strong>{money(cash.awaitingRemit)}</strong></div>
       </div>
       <p className="spd-muted">الفترة المعروضة بتوقيت القاهرة: {range.from} إلى {range.to}. اليوم الحالي {cairoYmd(new Date())}.</p>
-      {!history.length && (
+      {!snapshot.historyCount && (
         <p className="spd-note">سجل الحالات فارغ، لذلك سرعة الوصول ومتوسط وقت التوصيل والمرتجع ومؤشرات SLA تظهر 0.</p>
       )}
       </>}

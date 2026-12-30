@@ -347,10 +347,10 @@
 .zx-shell #sheet_form label.col-md-6 { margin-top: -5px; }
 .zx-shell .delayed-card { position: relative; left: 6px; }
 .zx-shell #add_shipment_form .mt-3 { position: relative; left: -19px; }
-.zx-shell .shipping-actions:not(.pickup-actions) { margin-top: -51.8px; }
-.zx-shell .zx-check-page .shipping-actions { margin-top: -63.2px; }
-.zx-shell .colvis-wrapper { position: relative; top: -43px; }
-.zx-shell .zx-check-page .colvis-wrapper { top: -43px; }
+.zx-shell .shipping-actions:not(.pickup-actions) { margin-top: 0; }
+.zx-shell .zx-check-page .shipping-actions { margin-top: 0; }
+.zx-shell .colvis-wrapper { position: relative; top: 0; margin: 8px 0 10px; }
+.zx-shell .zx-check-page .colvis-wrapper { top: 0; }
 .zx-shell #search_form { margin-top: 0; }
 .zx-shell .delayed-card { left: 0; }
 .zx-shell #returned_data .row { display: flex; flex-wrap: wrap; }
@@ -412,7 +412,7 @@
   align-items: flex-end;
 }
 .zx-shell .shipping-actions:not(.pickup-actions) {
-  margin-top: -14px !important;
+  margin-top: 0 !important;
 }
 .zx-shell #Filter_section:not(.cash-report-wrapper) .filter-search,
 .zx-shell #Filter_section:not(.cash-report-wrapper) .filter-search.col-md-3 {
