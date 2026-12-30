@@ -800,6 +800,8 @@
   background: #fff;
 }
 .zx-shell .shipping-cod-edit {
+  position: relative;
+  z-index: 46;
   display: flex;
   align-items: center;
   gap: 8px;
