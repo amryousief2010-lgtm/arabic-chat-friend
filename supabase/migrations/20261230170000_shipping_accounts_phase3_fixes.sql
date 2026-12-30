@@ -119,7 +119,8 @@ BEGIN
   WHERE r.id = x.id;
 
   INSERT INTO public.shipping_supply_items (report_id, shipment_id, waybill, cod, shipping, return_cost, net)
-  SELECT r.id,
+  SELECT DISTINCT ON (r.id, o.waybill)
+         r.id,
          s.id,
          o.waybill,
          o.amount,
@@ -137,6 +138,7 @@ BEGIN
     AND (
       SELECT count(*) FROM public.shipping_supply_reports r2 WHERE r2.notes = r.notes
     ) = 1
+  ORDER BY r.id, o.waybill, o.created_at, o.id
   ON CONFLICT (report_id, waybill) DO UPDATE SET
     shipment_id = EXCLUDED.shipment_id,
     cod = EXCLUDED.cod,
@@ -145,7 +147,8 @@ BEGIN
     net = EXCLUDED.net;
 
   INSERT INTO public.shipping_collection_items (report_id, shipment_id, waybill, cod, shipping, commission)
-  SELECT r.id,
+  SELECT DISTINCT ON (r.id, coalesce(o.waybill, o.zodex_op_id))
+         r.id,
          s.id,
          coalesce(o.waybill, o.zodex_op_id),
          o.amount,
@@ -160,6 +163,7 @@ BEGIN
     AND (
       SELECT count(*) FROM public.shipping_collection_reports r2 WHERE r2.report_name = r.report_name
     ) = 1
+  ORDER BY r.id, coalesce(o.waybill, o.zodex_op_id), o.created_at, o.id
   ON CONFLICT (report_id, waybill) DO UPDATE SET
     shipment_id = EXCLUDED.shipment_id,
     cod = EXCLUDED.cod,
@@ -189,8 +193,8 @@ BEGIN
     waybill, order_ref, area_name, confirmed, notes, supply_report_no, collection_report_no,
     blank_source, source_dataset, created_at
   )
-  SELECT
-    payload->>'رقم',
+  SELECT DISTINCT ON (COALESCE(payload->>'رقم', source_key))
+    COALESCE(payload->>'رقم', source_key),
     COALESCE(payload->>'نوع العملية', 'مصروفات اخرى'),
     CASE WHEN payload->>'نوع العملية' IN ('كاش','فوري','تحويل بنكي','محفظة موبايل','شيك بنكي')
       THEN payload->>'نوع العملية' END,
@@ -218,6 +222,9 @@ BEGIN
   FROM public.zodex_import_rows
   WHERE dataset IN ('fin_ops_from_215','fin_ops_to_215','expenses')
     AND COALESCE(payload->>'رقم', source_key) IS NOT NULL
+  ORDER BY COALESCE(payload->>'رقم', source_key),
+    CASE dataset WHEN 'fin_ops_from_215' THEN 1 WHEN 'fin_ops_to_215' THEN 2 ELSE 3 END,
+    seq NULLS LAST, source_key
   ON CONFLICT (zodex_op_id) DO UPDATE SET
     op_type = EXCLUDED.op_type,
     payment_method = EXCLUDED.payment_method,
@@ -248,7 +255,7 @@ BEGIN
   INSERT INTO public.shipping_supply_reports (
     zodex_report_no, sender_name, admin_name, payment_method, bank_name, header_amount, confirmed, notes, created_at
   )
-  SELECT
+  SELECT DISTINCT ON (COALESCE(payload->>'رقم التقرير', source_key))
     COALESCE(payload->>'رقم التقرير', source_key),
     COALESCE(payload->>'الراسل', 'نعام العاصمة'),
     payload->>'الأدمن',
@@ -261,6 +268,9 @@ BEGIN
   FROM public.zodex_import_rows
   WHERE dataset IN ('supply_reports_215','supply_reports_all')
     AND COALESCE(payload->>'الراسل','نعام العاصمة') = 'نعام العاصمة'
+  ORDER BY COALESCE(payload->>'رقم التقرير', source_key),
+    CASE dataset WHEN 'supply_reports_215' THEN 1 ELSE 2 END,
+    seq NULLS LAST, source_key
   ON CONFLICT (zodex_report_no) DO UPDATE SET
     admin_name = EXCLUDED.admin_name,
     payment_method = EXCLUDED.payment_method,
@@ -274,7 +284,7 @@ BEGIN
   INSERT INTO public.shipping_collection_reports (
     zodex_report_no, report_name, courier_name, admin_name, total_cod, total_shipping, total_commission, notes, confirmed, created_at
   )
-  SELECT
+  SELECT DISTINCT ON (COALESCE(payload->>'مسلسل', source_key))
     COALESCE(payload->>'مسلسل', source_key),
     NULLIF(btrim(payload->>'اسم التقرير'), ''),
     payload->>'المندوب',
@@ -287,6 +297,8 @@ BEGIN
     COALESCE(public.shipping_parse_zodex_datetime(payload->>'تاريخ الأضافة'), now())
   FROM public.zodex_import_rows
   WHERE dataset = 'collection_reports_all'
+    AND COALESCE(payload->>'مسلسل', source_key) IS NOT NULL
+  ORDER BY COALESCE(payload->>'مسلسل', source_key), seq NULLS LAST, source_key
   ON CONFLICT (zodex_report_no) DO UPDATE SET
     report_name = EXCLUDED.report_name,
     courier_name = EXCLUDED.courier_name,
@@ -301,7 +313,7 @@ BEGIN
   INSERT INTO public.shipping_safes (
     source_key, member_code, display_name, kind, branch_name, imported_balance, imported_advances, imported_commissions
   )
-  SELECT
+  SELECT DISTINCT ON ('courier:' || coalesce(nullif(btrim(payload->>'كود العضوية'), ''), 'name:' || coalesce(payload->>'الاسم', source_key)))
     'courier:' || coalesce(nullif(btrim(payload->>'كود العضوية'), ''), 'name:' || coalesce(payload->>'الاسم', source_key)),
     NULLIF(btrim(payload->>'كود العضوية'), ''),
     COALESCE(payload->>'الاسم', source_key),
@@ -312,6 +324,8 @@ BEGIN
     NULLIF(payload->>'العمولات','')::numeric
   FROM public.zodex_import_rows
   WHERE dataset = 'courier_balances'
+  ORDER BY 'courier:' || coalesce(nullif(btrim(payload->>'كود العضوية'), ''), 'name:' || coalesce(payload->>'الاسم', source_key)),
+    seq NULLS LAST, source_key
   ON CONFLICT (source_key) DO UPDATE SET
     member_code = EXCLUDED.member_code,
     imported_balance = EXCLUDED.imported_balance,
@@ -323,7 +337,7 @@ BEGIN
   INSERT INTO public.shipping_safes (
     source_key, member_code, display_name, kind, branch_name, imported_balance, imported_advances
   )
-  SELECT
+  SELECT DISTINCT ON ('manager:' || coalesce(nullif(btrim(payload->>'كود العضوية'), ''), 'name:' || coalesce(payload->>'الاسم', source_key)))
     'manager:' || coalesce(nullif(btrim(payload->>'كود العضوية'), ''), 'name:' || coalesce(payload->>'الاسم', source_key)),
     NULLIF(btrim(payload->>'كود العضوية'), ''),
     COALESCE(payload->>'الاسم', source_key),
@@ -333,6 +347,8 @@ BEGIN
     NULLIF(payload->>'السلف','')::numeric
   FROM public.zodex_import_rows
   WHERE dataset = 'manager_balances'
+  ORDER BY 'manager:' || coalesce(nullif(btrim(payload->>'كود العضوية'), ''), 'name:' || coalesce(payload->>'الاسم', source_key)),
+    seq NULLS LAST, source_key
   ON CONFLICT (source_key) DO UPDATE SET
     member_code = EXCLUDED.member_code,
     imported_balance = EXCLUDED.imported_balance,
@@ -342,11 +358,13 @@ BEGIN
   GET DIAGNOSTICS v_safes = ROW_COUNT;
 
   INSERT INTO public.shipping_cash_totals (item, portal_total, exported_total, difference)
-  SELECT source_key,
+  SELECT DISTINCT ON (source_key)
+         source_key,
          NULLIF(payload->>'portal_total_EGP','')::numeric,
          NULLIF(payload->>'exported_data_EGP','')::numeric,
          NULLIF(payload->>'difference','')::numeric
     FROM public.zodex_import_rows WHERE dataset = 'cash_totals'
+  ORDER BY source_key, seq NULLS LAST
   ON CONFLICT (item) DO UPDATE SET
     portal_total = EXCLUDED.portal_total,
     exported_total = EXCLUDED.exported_total,
@@ -354,7 +372,8 @@ BEGIN
   GET DIAGNOSTICS v_cash = ROW_COUNT;
 
   INSERT INTO public.shipping_fin_review (flag, label, detail, amount)
-  SELECT flag,
+  SELECT DISTINCT ON (flag)
+         flag,
          COALESCE(detail, flag),
          detail,
          CASE flag
@@ -370,6 +389,7 @@ BEGIN
      'courier_commission_88472_vs_unpaid_0',
      'expenses_blank_source_10'
    )
+  ORDER BY flag
   ON CONFLICT (flag) DO UPDATE SET
     detail = EXCLUDED.detail,
     label = EXCLUDED.label,
