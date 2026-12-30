@@ -13,7 +13,7 @@ const ICONS: Record<string, string> = {
   Dashboard: "icon-grid",
   الشحنات: "icon-rocket",
   الحسابات: "icon-wallet",
-  الأعضاء: "icon-users",
+  الأعضاء: "icon-user",
   "شيتات الشحنات": "icon-docs",
   التاسكات: "icon-target",
   التقارير: "icon-docs",
@@ -160,18 +160,18 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        <div className="zx-footer">COC Express</div>
+        <div className="zx-footer">COC</div>
       </aside>
       <main className="zx-main">
         <nav className="zx-crumb" aria-label="مسار الصفحة">
+          <ol className="zx-crumb-list">
+            <li><Link to="/shipping/home"><i className="icon-home" aria-hidden="true" /> الرئيسية</Link></li>
+            {crumb !== "الرئيسية" && <li className="is-current"><Link to={location.pathname}>{crumb}</Link></li>}
+          </ol>
           <div className="zx-crumb-actions">
             <Link className="zx-crumb-btn" to="/shipping/new" title="اضافة شحنة"><i className="fa-solid fa-plus" /></Link>
             <Link className="zx-crumb-btn" to="/shipping/excel-ai" title="رفع شيت اكسيل"><i className="fa-solid fa-file-excel" /></Link>
           </div>
-          <ol className="zx-crumb-list">
-            <li><Link to="/shipping/home">الرئيسية</Link></li>
-            {crumb !== "الرئيسية" && <li className="is-current"><Link to={location.pathname}>{crumb}</Link></li>}
-          </ol>
         </nav>
         <div className="zx-welcome">
           Welcome to <span className="brand">COC Express</span> <span className="company">Company</span>

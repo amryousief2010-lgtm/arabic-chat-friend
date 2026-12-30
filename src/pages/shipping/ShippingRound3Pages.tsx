@@ -238,8 +238,8 @@ function FilterBar({ filters, setFilters, onSearch, onReset }: {
         </label>
       </div>
       <div className="zx-filter-actions">
+        <button type="button" className="zx-btn dark" onClick={onSearch}>بحث</button>
         <button type="button" className="zx-btn light" onClick={onReset}>إزالة الفلاتر</button>
-        <button type="button" className="zx-btn" onClick={onSearch}>بحث</button>
       </div>
     </Portlet>
   );
@@ -369,10 +369,10 @@ export function AllShipmentsPage({ status, title }: { status?: number | number[]
     if (col === "مبلغ التحصيل") return r.cod ?? "—";
     if (col === "موبايل 1") return <span dir="ltr">{maskShippingPhone(r.phone1, fullPhone)}</span>;
     if (col === "موبايل 2") return <span dir="ltr">{maskShippingPhone(r.phone2, fullPhone)}</span>;
-    if (col === "حالة الشحنة") return <span className="zx-status" style={{ background: SHIPPING_STATUSES.find((s) => s.code === r.status_code)?.color }}>{statusLabel(r.status_code)}</span>;
+    if (col === "حالة الشحنة") return <span className="zx-status">{statusLabel(r.status_code)}</span>;
     if (col === "عهدة العضو") return lookups.couriers.find((c) => c.id === r.courier_id)?.name || "—";
     if (col === "اخر تغيير بالحالة") return r.updated_at ? cairoStamp(r.updated_at) : "—";
-    if (col === "WhatsApp") return r.phone1 ? <a href={`https://wa.me/2${r.phone1}`}>WhatsApp</a> : "—";
+    if (col === "WhatsApp") return r.phone1 ? <a className="zx-wa" href={`https://wa.me/2${r.phone1}`} aria-label="WhatsApp"><i className="fa-brands fa-whatsapp" /></a> : "";
     if (col === "العنوان") return r.address || "—";
     if (col === "اسم المنتج") return r.product_text || "—";
     if (col === "الملاحظات") return r.notes || "—";
@@ -408,6 +408,14 @@ export function AllShipmentsPage({ status, title }: { status?: number | number[]
         )}
       </div>
       {q.error && <div className="text-destructive text-sm mb-2">{q.error}</div>}
+      <div className="zx-table-tools">
+        <label>
+          عدد الصفوف
+          <select value={q.pageSize} onChange={(e) => { q.setPageSize(Number(e.target.value)); q.setPage(0); }}>
+            {[10, 25, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+      </div>
       <div className="zx-table-wrap">
         <table className="zx-table">
           <thead>
@@ -1344,23 +1352,19 @@ export function InventoryPage() {
 export function HomePage() {
   return (
     <div>
-      <div className="zx-actions">
-        <Link className="zx-home-btn" to="/shipping/new">اضافة شحنة</Link>
-        <Link className="zx-home-btn" to="/shipping/excel-ai">رفع شيت اكسيل</Link>
-      </div>
       <div className="zx-home-split">
-        <div className="zx-home-actions">
-          <Link className="zx-home-btn" to="/shipping/courier">تطبيق المندوب</Link>
-          <Link className="zx-home-btn" to="/shipping/seller-app">تطبيق البائع</Link>
-          <button type="button" className="zx-home-btn is-excel" onClick={() => downloadZodexExcelTemplate()}>تنزيل فورم الاكسيل</button>
-        </div>
         <div className="zx-home-actions">
           <Link className="zx-home-btn is-primary" to="/shipping/new">اضف طلب</Link>
           <Link className="zx-home-btn" to="/shipping/complaints">اضافة شكوى</Link>
           <Link className="zx-home-btn" to="/shipping/terms">الشروط والأحكام</Link>
         </div>
+        <div className="zx-home-actions">
+          <button type="button" className="zx-home-btn is-excel" onClick={() => downloadZodexExcelTemplate()}>تنزيل فورم الاكسيل</button>
+          <Link className="zx-home-btn" to="/shipping/seller-app">تطبيق البائع</Link>
+          <Link className="zx-home-btn" to="/shipping/courier">تطبيق المندوب</Link>
+        </div>
       </div>
-      <Link to="/shipping/dashboard" className="zx-stat mt-4">
+      <Link to="/shipping/dashboard" className="zx-stat">
         <strong>الإحصائيات</strong>
         <span>الذهاب للإحصائيات</span>
       </Link>

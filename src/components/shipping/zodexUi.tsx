@@ -6,7 +6,7 @@ export function Portlet({ title, children, defaultOpen = true }: { title: string
     <div className="zx-portlet">
       <button type="button" className="zx-portlet-title" onClick={() => setOpen((v) => !v)}>
         <span>{title}</span>
-        <span aria-hidden="true">{open ? "▾" : "▸"}</span>
+        <i className={`fa-solid ${open ? "fa-minus" : "fa-plus"}`} aria-hidden="true" />
       </button>
       {open && <div className="zx-portlet-body">{children}</div>}
     </div>
