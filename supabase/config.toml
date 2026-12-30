@@ -98,6 +98,11 @@ verify_jwt = true
 [functions.sync-zodex-api-status]
 verify_jwt = false
 
+# Zodex Instant Shipment Status webhook. verify_jwt off; shared secret header x-api-key
+# compared to env ZODEX_WEBHOOK_SECRET inside the function.
+[functions.zodex-status-webhook]
+verify_jwt = false
+
 # Zodex sector layer (phase 1). sync-zodex-sectors: READ-ONLY getAllSectors, auth inside (cron secret OR general/executive manager JWT).
 [functions.sync-zodex-sectors]
 verify_jwt = false

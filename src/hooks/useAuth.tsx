@@ -32,7 +32,11 @@ export type AppRole =
   | 'social_media_manager'
   | 'marketing_sales_viewer'
   | 'lab_treasury_viewer'
-  | 'cocgo_courier';
+  | 'cocgo_courier'
+  | 'shipping_clerk'
+  | 'shipping_courier'
+  | 'shipping_ops_manager'
+  | 'shipping_helpdesk';
 
 interface UserProfile {
   id: string;

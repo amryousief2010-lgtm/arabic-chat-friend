@@ -1,0 +1,14 @@
+DROP FUNCTION IF EXISTS public.shipping_list_expenses(integer, integer);
+DROP FUNCTION IF EXISTS public.shipping_cash_report();
+DROP FUNCTION IF EXISTS public.shipping_refresh_account_reports();
+DROP FUNCTION IF EXISTS public.shipping_is_expense_op(text, text);
+DROP FUNCTION IF EXISTS public.shipping_parse_zodex_datetime(text);
+DROP INDEX IF EXISTS public.shipping_collection_reports_name_idx;
+DROP INDEX IF EXISTS public.shipping_fin_ops_expense_source_idx;
+DROP INDEX IF EXISTS public.shipping_fin_ops_blank_source_idx;
+DROP INDEX IF EXISTS public.shipping_fin_ops_supply_idx;
+DROP INDEX IF EXISTS public.shipping_fin_ops_collection_idx;
+DROP INDEX IF EXISTS public.shipping_safes_source_key_uidx;
+ALTER TABLE public.shipping_collection_reports DROP COLUMN IF EXISTS report_name;
+ALTER TABLE public.shipping_fin_ops DROP COLUMN IF EXISTS blank_source;
+ALTER TABLE public.shipping_safes DROP COLUMN IF EXISTS source_key;

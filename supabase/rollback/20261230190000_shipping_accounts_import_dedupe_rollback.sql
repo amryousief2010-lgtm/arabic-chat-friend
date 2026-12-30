@@ -1,0 +1,2 @@
+-- The deduped import functions stay in place. Reverting them would restore the
+-- ON CONFLICT failure on duplicated supply-report staging rows.

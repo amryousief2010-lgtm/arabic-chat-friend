@@ -38,6 +38,7 @@ import {
   type BulkSentCod, reviewNotification, type ConfirmResult, type OrderItemLite,
   type ReviewReason, type ShipmentSnapshot,
 } from "../_shared/zodexDeliveryConfirm.ts";
+import { persistWaybillStatus, recordSyncHealth } from "../_shared/zodexStatusApply.ts";
 
 const ALAA_USER_ID = "77b71c5f-cfa8-42bc-85de-ae536a3ec1c1"; // م. آلاء حامد (sales manager)
 const CONFIRM_CODES = new Set([5, 18, 21]);
@@ -258,6 +259,18 @@ Deno.serve(async (req) => {
           } catch (e) { if (e instanceof ZodexRateLimitError) { stopped = "rate_limited"; break; } throw e; }
         }
         stats.bills_requested = bills.length; stats.bills_returned = apiByBill.size;
+        for (const o of orders) {
+          const bill = String(o.shipping_bill_no).trim().toUpperCase();
+          const api = apiByBill.get(bill);
+          if (!api) continue;
+          try {
+            await persistWaybillStatus(sb, {
+              bill_no: bill, shipper_id: 215, status_id: api.code,
+              status_ar: api.status_ar, status_en: api.status_en, source: "api",
+              event_at: new Date().toISOString(),
+            });
+          } catch { /* tracking persist must not stop the auto updater */ }
+        }
 
         const nowIso = new Date().toISOString();
         const stamp = new Date().toLocaleString("ar-EG", { timeZone: "Africa/Cairo" });
@@ -493,6 +506,13 @@ Deno.serve(async (req) => {
           const changed = !before || before.status_code !== code;
           if (before && before.status_code !== code) stats.status_changes++;
           if (changed || !before?.history_fetched_at) changedForHistory.push(bill);
+          try {
+            await persistWaybillStatus(sb, {
+              bill_no: bill, shipper_id: 215, status_id: code,
+              status_ar: r.name_ar ?? null, status_en: r.name_en ?? null, source: "api",
+              event_at: nowIso(),
+            });
+          } catch { /* tracking persist is additive */ }
           upserts.push({
             bill_no: bill, order_id: pick.order_id, status_ar: r.name_ar ?? null, status_en: r.name_en ?? null,
             status_norm: normalizeStatusText(r.name_ar), status_code: code,
@@ -539,6 +559,9 @@ Deno.serve(async (req) => {
     calls_status: stats.calls_status, calls_history: stats.calls_history, calls_reference: stats.calls_reference,
     bills_requested: stats.bills_requested, bills_returned: stats.bills_returned, unmapped_count: stats.unmapped, summary: stats,
   }).eq("id", run.id);
+
+  const apiOk = ["success", "partial", "skipped", "rate_limited"].includes(finalStatus);
+  await recordSyncHealth(sb, "official_api", apiOk && finalStatus !== "rate_limited", errorMessage, apiOk ? null : finalStatus);
 
   return reply({ success: ["success", "partial", "skipped", "rate_limited"].includes(finalStatus), status: finalStatus, run_id: run.id, error: errorMessage, stats }, finalStatus === "auth_failed" ? 502 : 200);
 });
