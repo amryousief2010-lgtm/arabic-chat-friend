@@ -1295,54 +1295,130 @@ export function ReturnsPage() {
     setMsg(`تم تحديث ${ok} شحنة`);
     void load();
   };
+  const countStatus = (code: number) => rows.filter((r) => r.status_code === code).length;
   return (
-    <div>
-      <Portlet title="أدوات البحث">
-        <div className="zx-filter-grid cols-4">
-          <label>الراسل<select value={sender} onChange={(e) => setSender(e.target.value)}><option value="">اختار الراسل</option>{lookups.senders.map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
-          <label>فرع<select value={branch} onChange={(e) => setBranch(e.target.value)}><option value="">اختار الفرع</option>{lookups.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-          <label>المحاولة
-            <select value={attempt} onChange={(e) => setAttempt(e.target.value)}>
-              <option value="">كل المحاولات</option>
-              <option value="0">0</option>
-              <option value="1">1</option>
-              <option value="2">2</option>
-              <option value="3">3</option>
-              <option value="4">4+</option>
-            </select>
-          </label>
-          <label>المحافظة<select value={gov} onChange={(e) => setGov(e.target.value)}><option value="">اختار المحافظة</option>{lookups.governorates.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
-          <label>المندوب<select value={courier} onChange={(e) => setCourier(e.target.value)}><option value="">اختار المندوب</option>{lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+    <div className="portlet-body">
+      <div className="separator bottom" />
+      <div className="clearfix" style={{ padding: 10, background: "white" }}>
+        <form id="returned_data" onSubmit={(e) => { e.preventDefault(); void load(); }}>
+          <div className="row" style={{ padding: 10 }}>
+            <div className="col-md-3 filter-search" style={{ padding: "2px 15px", zIndex: 1 }}>
+              <label className="col-md-4" style={{ padding: 0 }}>الراسل</label>
+              <div className="col-md-8" style={{ padding: 0 }}>
+                <select className="inputs form-control input-circle" value={sender} onChange={(e) => setSender(e.target.value)}>
+                  <option value="">اختار الراسل</option>
+                  {lookups.senders.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="col-md-3 filter-search" style={{ padding: "2px 15px" }}>
+              <label className="col-md-4" style={{ padding: 0 }}>فرع</label>
+              <div className="col-md-8" style={{ padding: 0 }}>
+                <select className="inputs form-control input-circle" id="store_sectors" value={branch} onChange={(e) => setBranch(e.target.value)}>
+                  <option value="">اختار الفرع</option>
+                  {lookups.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="col-md-3 filter-search" style={{ padding: "2px 15px" }}>
+              <label className="col-md-4" style={{ padding: 0 }}>المحاولة</label>
+              <div className="col-md-8" style={{ padding: 0 }}>
+                <select className="inputs form-control input-circle" value={attempt} onChange={(e) => setAttempt(e.target.value)}>
+                  <option value="">كل المحاولات</option>
+                  <option value="0">0</option>
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                  <option value="4">4+</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div className="row" style={{ padding: 5 }}>
+            <div className="col-md-3 filter-search" style={{ padding: "2px 15px" }}>
+              <label className="col-md-4" style={{ padding: 0 }}>المحافظة</label>
+              <div className="col-md-8" style={{ padding: 0 }}>
+                <select className="inputs form-control input-circle" id="gov" value={gov} onChange={(e) => setGov(e.target.value)}>
+                  <option value="">اختار المحافظة</option>
+                  {lookups.governorates.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="col-md-3 filter-search" style={{ padding: "2px 15px" }}>
+              <label className="col-md-4" style={{ padding: 0 }}>المندوب</label>
+              <div className="col-md-8" style={{ padding: 0 }}>
+                <select className="inputs form-control input-circle" id="couriers" value={courier} onChange={(e) => setCourier(e.target.value)}>
+                  <option value="">اختار المندوب</option>
+                  {lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="col-md-12">
+              <button type="submit" className="btn blue pull-right get_returned_data" style={{ marginLeft: 10 }}>بحث</button>
+            </div>
+          </div>
+        </form>
+        <div className="buttons" style={{ marginTop: 10, height: "fit-content" }}>
+          <button type="button" className="copy_shipments" style={{ marginRight: 10, marginLeft: 10 }} onClick={() => { void navigator.clipboard.writeText(rows.filter((r) => selected.includes(r.id)).map((r) => r.waybill).join("\n")); setMsg("تم نسخ الشحنات"); }}>نسخ الشحنات</button>
+          <div className="btn blue status_count" style={{ display: "grid", borderRadius: 12 }}>فشل التسليم<span>{countStatus(13) || rows.filter((r) => r.status_code === 7).length}</span></div>
+          <button type="button" className="btn blue status_count" style={{ display: "grid", borderRadius: 12 }} onClick={() => void bulk(20, "رفض الاستلام و تم دفع الشحن")}>رفض الاستلام و تم دفع الشحن<span>{countStatus(20)}</span></button>
+          <button type="button" className="btn blue status_count" style={{ display: "grid", borderRadius: 12 }} onClick={() => void bulk(25, "رفض الاستلام و رفض الدفع")}>رفض الاستلام و رفض والدفع<span>{countStatus(25)}</span></button>
         </div>
-        <div className="zx-filter-actions"><button type="button" className="zx-btn" onClick={() => void load()}>بحث</button></div>
-      </Portlet>
-      <div className="zx-actions">
-        <button type="button" className="zx-btn" onClick={() => { void navigator.clipboard.writeText(rows.filter((r) => selected.includes(r.id)).map((r) => r.waybill).join("\n")); setMsg("تم نسخ الشحنات"); }}>نسخ الشحنات</button>
-        <button type="button" className="zx-btn" onClick={() => void bulk(20, "رفض الاستلام و تم دفع الشحن")}>رفض الاستلام و تم دفع الشحن</button>
-        <button type="button" className="zx-btn" onClick={() => void bulk(25, "رفض الاستلام و رفض الدفع")}>رفض الاستلام و رفض الدفع</button>
+        {msg && <p>{msg}</p>}
+        <div className="table-scroll hide_part" style={{ marginTop: 12, background: "white", padding: 10 }}>
+          <div className="dataTables_wrapper no-footer" id="table_wrapper">
+            <div className="row"><div className="col-md-6 col-sm-12" /><div className="col-md-6 col-sm-12" /></div>
+            <div className="table-scrollable">
+              <table className="table table-bordered table-condensed dataTable table-vertical-center checkboxs js-table-sortable" id="table">
+                <thead className="not-fixedHead">
+                  <tr>
+                    <th className="uniformjs sorting" style={{ width: 13 }}><input type="checkbox" checked={rows.length > 0 && selected.length === rows.length} onChange={(e) => setSelected(e.target.checked ? rows.map((r) => r.id) : [])} /></th>
+                    <th className="sorting" style={{ width: 64 }}>رقم البوليصة</th>
+                    <th className="sorting" style={{ width: 45 }}>الراسل</th>
+                    <th className="sorting" style={{ width: 43 }}>المنطقة</th>
+                    <th className="sorting" style={{ width: 49 }}>العميل</th>
+                    <th className="sorting" style={{ width: 73 }}>محاولة الاتصال</th>
+                    <th className="sorting" style={{ width: 57 }}>سبب الحالة</th>
+                    <th className="sorting" style={{ width: 95 }}>حالة الشحنة الحالية</th>
+                    <th className="sorting" style={{ width: 85 }}>اخر تغيير بالحالة</th>
+                    <th className="sorting" style={{ width: 71 }}>عدد المحاولات</th>
+                    <th className="sorting" style={{ width: 82 }}>الحالة النهائية</th>
+                    <th className="sorting" style={{ width: 104 }}>تاريخ  استلام البيك أب</th>
+                    <th className="sorting" style={{ width: 75 }}>موظف المتابعة</th>
+                    <th className="sorting" style={{ width: 160 }}>اخر ملاحظة</th>
+                    <th className="sorting" style={{ width: 28 }}>تعديل</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id}>
+                      <td className="center uniformjs"><input type="checkbox" checked={selected.includes(r.id)} onChange={(e) => setSelected((prev) => e.target.checked ? [...prev, r.id] : prev.filter((id) => id !== r.id))} /></td>
+                      <td><Link className="hidden-print" to={`/shipping/${r.waybill}`}>{r.waybill}</Link></td>
+                      <td><Link className="hidden-print" to="/shipping/members">{r.sender_name || "نعام العاصمة"}</Link></td>
+                      <td>{lookups.areas.find((a) => a.id === r.area_id)?.name || r.address || ""}</td>
+                      <td>{r.recipient_name || ""}{r.phone1 ? <a className="call_api" href={`tel:${r.phone1}`} style={{ marginRight: 5 }}><i className="fa fa-phone font-lg" style={{ color: "#28a745", marginRight: 3 }} /></a> : null}</td>
+                      <td><span style={{ color: "#ccc" }}>{meta[r.id]?.attempts ? String(meta[r.id].attempts) : ""}</span></td>
+                      <td>{FAILURE_REASONS.find((f) => f.id === r.failure_reason_id)?.name || ""}</td>
+                      <td className="shipment_status" style={{ width: "8%" }}>{statusLabel(r.status_code)}</td>
+                      <td style={{ direction: "ltr" }}>{r.updated_at ? cairoStamp(r.updated_at) : ""}</td>
+                      <td>{meta[r.id] ? String(meta[r.id].attempts) : ""}</td>
+                      <td>{statusLabel(r.status_code)}</td>
+                      <td style={{ direction: "ltr" }} />
+                      <td><Link className="hidden-print" to="/shipping/members">{meta[r.id]?.employee || ""}</Link></td>
+                      <td>{meta[r.id]?.lastNote || ""}</td>
+                      <td><Link to={`/shipping/${r.waybill}`}><span className="edit" style={{ cursor: "pointer" }}><i className="fa fa-pencil" /></span></Link></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="row">
+              <div className="col-md-5 col-sm-12"><div className="dataTables_info" id="table_info">Showing 1 to {rows.length} of {rows.length} entries</div></div>
+              <div className="col-md-7 col-sm-12" />
+            </div>
+          </div>
+        </div>
       </div>
-      {msg && <p>{msg}</p>}
-      <table className="table table-striped table-bordered table-condensed">
-        <thead><tr>{["", "رقم البوليصة", "الراسل", "المنطقة", "العميل", "محاولة الاتصال", "سبب الحالة", "حالة الشحنة الحالية", "اخر تغيير بالحالة", "عدد المحاولات", "الحالة النهائية", "موظف المتابعة", "اخر ملاحظة", "تعديل"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{rows.map((r) => (
-          <tr key={r.id}>
-            <td><input type="checkbox" checked={selected.includes(r.id)} onChange={(e) => setSelected((prev) => e.target.checked ? [...prev, r.id] : prev.filter((id) => id !== r.id))} /></td>
-            <td><Link to={`/shipping/${r.waybill}`}>{r.waybill}</Link></td>
-            <td>{r.sender_name || "نعام العاصمة"}</td>
-            <td>{lookups.areas.find((a) => a.id === r.area_id)?.name || r.address || ""}</td>
-            <td>{r.recipient_name || ""}</td>
-            <td>{meta[r.id]?.attempts ? String(meta[r.id].attempts) : ""}</td>
-            <td>{FAILURE_REASONS.find((f) => f.id === r.failure_reason_id)?.name || ""}</td>
-            <td>{statusLabel(r.status_code)}</td>
-            <td>{r.updated_at ? cairoStamp(r.updated_at) : ""}</td>
-            <td>{meta[r.id] ? String(meta[r.id].attempts) : ""}</td>
-            <td>{statusLabel(r.status_code)}</td>
-            <td>{meta[r.id]?.employee || ""}</td>
-            <td>{meta[r.id]?.lastNote || ""}</td>
-            <td><Link to={`/shipping/${r.waybill}`}>تعديل</Link></td>
-          </tr>
-        ))}</tbody>
-      </table>
     </div>
   );
 }
