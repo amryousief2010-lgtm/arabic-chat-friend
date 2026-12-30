@@ -511,6 +511,29 @@ Deno.serve(async (req) => {
         } catch {
           // non-fatal
         }
+        // Mirror into shipping_shipments (idempotent by waybill). Trigger also covers this write.
+        try {
+          const { error: shipErr } = await admin.rpc("shipping_upsert_from_order", {
+            p_order_id: r.order_id,
+            p_waybill: matched.waybill,
+            p_source: "coc_order",
+            p_actor: callerId,
+            p_product_text: r.shipment?.product_desc ?? null,
+            p_status_code: 1,
+          });
+          if (shipErr) {
+            console.error("shipping_upsert_from_order failed", shipErr.message);
+            await admin.rpc("shipping_record_sync_state", {
+              p_ok: false, p_mirrored: 0, p_pulled: 0, p_error: shipErr.message, p_backfill_done: false,
+            });
+          } else {
+            await admin.rpc("shipping_record_sync_state", {
+              p_ok: true, p_mirrored: 1, p_pulled: 0, p_error: null, p_backfill_done: false,
+            });
+          }
+        } catch (e) {
+          console.error("shipping_upsert_from_order failed", e instanceof Error ? e.message : String(e));
+        }
         sendOutcomes.push({
           order_id: r.order_id,
           order_number: r.order_number,

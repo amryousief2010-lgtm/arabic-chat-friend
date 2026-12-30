@@ -66,6 +66,8 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/waybill_lock_unset_guc.sql
       - name: Manual waybill delivery status
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/manual_waybill_status_lock.sql
+      - name: Shipping live sync mirror and pull
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipping_live_sync.sql
       - name: Concurrency
         run: python3 scripts/inventory_ledger_concurrency.py
       - name: Client write lint
