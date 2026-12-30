@@ -125,121 +125,89 @@ function FilterBar({ filters, setFilters, onSearch, onReset }: {
   const branchOptions = lookups.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>);
   return (
     <Portlet title="أدوات البحث">
-      <div className="zx-filter-grid">
-        <label>رقم البوليصة<input value={filters.waybill} onChange={(e) => set("waybill", e.target.value)} placeholder="رقم البوليصة" /></label>
-        <label>رقم الطلب<input value={filters.order} onChange={(e) => set("order", e.target.value)} placeholder="رقم الطلب" /></label>
-        <label>الراسل
-          <select value={filters.sender} onChange={(e) => set("sender", e.target.value)}>
+      <div className="form-group clearfix"><div className="row zx-filter-grid">
+        <div className="col-md-3 filter-search"><label className="col-md-4">رقم البوليصة</label><div className="col-md-8" style={{ padding: 0 }}><input className="inputs form-control input-circle" value={filters.waybill} onChange={(e) => set("waybill", e.target.value)} placeholder="رقم البوليصة" /></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">رقم الطلب</label><div className="col-md-8" style={{ padding: 0 }}><input className="inputs form-control input-circle" value={filters.order} onChange={(e) => set("order", e.target.value)} placeholder="رقم الطلب" /></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">الراسل</label><div className="col-md-8" style={{ padding: 0 }}><select className="inputs form-control input-circle" value={filters.sender} onChange={(e) => set("sender", e.target.value)}>
             <option value="">اختار</option>
             {lookups.senders.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-        </label>
-        <label>عهدة العضو
-          <select value={filters.courier} onChange={(e) => set("courier", e.target.value)}>
+          </select></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">عهدة العضو</label><div className="col-md-8" style={{ padding: 0 }}><select className="inputs form-control input-circle" value={filters.courier} onChange={(e) => set("courier", e.target.value)}>
             <option value="">اختار</option>
             {lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
-        <label>حالة الشحنة
-          <select value={filters.status} onChange={(e) => set("status", e.target.value)}>
+          </select></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">حالة الشحنة</label><div className="col-md-8" style={{ padding: 0 }}><select className="inputs form-control input-circle" value={filters.status} onChange={(e) => set("status", e.target.value)}>
             <option value="">اختار</option>
             {SHIPPING_STATUSES.filter((s) => s.code !== 0).map((s) => <option key={s.code} value={s.code}>{s.nameAr}</option>)}
-          </select>
-        </label>
-        <label>الحالة من<input type="date" value={filters.statusFrom} onChange={(e) => set("statusFrom", e.target.value)} /></label>
-        <label>الحالة الى<input type="date" value={filters.statusTo} onChange={(e) => set("statusTo", e.target.value)} /></label>
-        <label>المدينة
-          <select value={filters.gov} onChange={(e) => set("gov", e.target.value)}>
+          </select></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">الحالة من</label><div className="col-md-8" style={{ padding: 0 }}><input className="inputs form-control input-circle" type="date" value={filters.statusFrom} onChange={(e) => set("statusFrom", e.target.value)} /></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">الحالة الى</label><div className="col-md-8" style={{ padding: 0 }}><input className="inputs form-control input-circle" type="date" value={filters.statusTo} onChange={(e) => set("statusTo", e.target.value)} /></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">المدينة</label><div className="col-md-8" style={{ padding: 0 }}><select className="inputs form-control input-circle" value={filters.gov} onChange={(e) => set("gov", e.target.value)}>
             <option value="">اختار المدينة</option>
             {lookups.governorates.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-          </select>
-        </label>
-        <label>المنطقة
-          <select value={filters.area} onChange={(e) => set("area", e.target.value)} disabled={!filters.gov}>
+          </select></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">المنطقة</label><div className="col-md-8" style={{ padding: 0 }}><select className="inputs form-control input-circle" value={filters.area} onChange={(e) => set("area", e.target.value)} disabled={!filters.gov}>
             <option value="">{filters.gov ? "اختار المنطقة" : "يرجى اختيار المدينة اولا"}</option>
             {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        </label>
-        <label>نوع الخدمة
-          <select value={filters.service} onChange={(e) => set("service", e.target.value)}>
+          </select></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">نوع الخدمة</label><div className="col-md-8" style={{ padding: 0 }}><select className="inputs form-control input-circle" value={filters.service} onChange={(e) => set("service", e.target.value)}>
             <option value="">اختار</option>
             {(lookups.services.length ? lookups.services : SERVICE_TYPES).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-        </label>
-        <label>اسباب فشل التسليم
-          <select value={filters.reason} onChange={(e) => set("reason", e.target.value)}>
+          </select></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">اسباب فشل التسليم</label><div className="col-md-8" style={{ padding: 0 }}><select className="inputs form-control input-circle" value={filters.reason} onChange={(e) => set("reason", e.target.value)}>
             <option value="">اختار</option>
             {FAILURE_REASONS.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-          </select>
-        </label>
-        <label>الفرع (اعضاء)
-          <select value={filters.branchMembers} onChange={(e) => set("branchMembers", e.target.value)}>
+          </select></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">الفرع (اعضاء)</label><div className="col-md-8" style={{ padding: 0 }}><select className="inputs form-control input-circle" value={filters.branchMembers} onChange={(e) => set("branchMembers", e.target.value)}>
             <option value="">اختار الفرع</option>
             {branchOptions}
-          </select>
-        </label>
-        <label>الفرع (مناطق)
-          <select value={filters.branchAreas} onChange={(e) => set("branchAreas", e.target.value)}>
+          </select></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">الفرع (مناطق)</label><div className="col-md-8" style={{ padding: 0 }}><select className="inputs form-control input-circle" value={filters.branchAreas} onChange={(e) => set("branchAreas", e.target.value)}>
             <option value="">اختار الفرع</option>
             {branchOptions}
-          </select>
-        </label>
-        <label>الفرع (حالات)
-          <select value={filters.branch} onChange={(e) => set("branch", e.target.value)}>
+          </select></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">الفرع (حالات)</label><div className="col-md-8" style={{ padding: 0 }}><select className="inputs form-control input-circle" value={filters.branch} onChange={(e) => set("branch", e.target.value)}>
             <option value="">اختار الفرع</option>
             {branchOptions}
-          </select>
-        </label>
-        <label>هاتف المرسل اليه<input value={filters.phone} onChange={(e) => set("phone", e.target.value)} placeholder="هاتف المرسل اليه" /></label>
-        <label>اسم المرسل اليه<input value={filters.consignee} onChange={(e) => set("consignee", e.target.value)} placeholder="اسم المرسل اليه" /></label>
-        <label>كود المرسل اليه<input value={filters.clientCode} onChange={(e) => set("clientCode", e.target.value)} placeholder="كود المرسل اليه" /></label>
-        <label>اسم المنتج<input value={filters.product} onChange={(e) => set("product", e.target.value)} placeholder="اسم المنتج" /></label>
-        <label>رقم الفلاير<input value={filters.flyer} onChange={(e) => set("flyer", e.target.value)} placeholder="رقم الفلاير" /></label>
-        <label>رقم شيت<input value={filters.sheet} onChange={(e) => set("sheet", e.target.value)} placeholder="رقم شيت" /></label>
-        <label>منطقة البيك أب
-          <select value={filters.pickupArea} onChange={(e) => set("pickupArea", e.target.value)}>
+          </select></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">هاتف المرسل اليه</label><div className="col-md-8" style={{ padding: 0 }}><input className="inputs form-control input-circle" value={filters.phone} onChange={(e) => set("phone", e.target.value)} placeholder="هاتف المرسل اليه" /></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">اسم المرسل اليه</label><div className="col-md-8" style={{ padding: 0 }}><input className="inputs form-control input-circle" value={filters.consignee} onChange={(e) => set("consignee", e.target.value)} placeholder="اسم المرسل اليه" /></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">كود المرسل اليه</label><div className="col-md-8" style={{ padding: 0 }}><input className="inputs form-control input-circle" value={filters.clientCode} onChange={(e) => set("clientCode", e.target.value)} placeholder="كود المرسل اليه" /></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">اسم المنتج</label><div className="col-md-8" style={{ padding: 0 }}><input className="inputs form-control input-circle" value={filters.product} onChange={(e) => set("product", e.target.value)} placeholder="اسم المنتج" /></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">رقم الفلاير</label><div className="col-md-8" style={{ padding: 0 }}><input className="inputs form-control input-circle" value={filters.flyer} onChange={(e) => set("flyer", e.target.value)} placeholder="رقم الفلاير" /></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">رقم شيت</label><div className="col-md-8" style={{ padding: 0 }}><input className="inputs form-control input-circle" value={filters.sheet} onChange={(e) => set("sheet", e.target.value)} placeholder="رقم شيت" /></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">منطقة البيك أب</label><div className="col-md-8" style={{ padding: 0 }}><select className="inputs form-control input-circle" value={filters.pickupArea} onChange={(e) => set("pickupArea", e.target.value)}>
             <option value="">اختار</option>
             {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        </label>
-        <label>تاريخ انشاء الشحنة (من)<input type="date" value={filters.from} onChange={(e) => set("from", e.target.value)} /></label>
-        <label>تاريخ انشاء الشحنة (الى)<input type="date" value={filters.to} onChange={(e) => set("to", e.target.value)} /></label>
-        <label>موظف المبيعات
-          <select value={filters.sales} onChange={(e) => set("sales", e.target.value)}>
+          </select></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">تاريخ انشاء الشحنة (من)</label><div className="col-md-8" style={{ padding: 0 }}><input className="inputs form-control input-circle" type="date" value={filters.from} onChange={(e) => set("from", e.target.value)} /></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">تاريخ انشاء الشحنة (الى)</label><div className="col-md-8" style={{ padding: 0 }}><input className="inputs form-control input-circle" type="date" value={filters.to} onChange={(e) => set("to", e.target.value)} /></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">موظف المبيعات</label><div className="col-md-8" style={{ padding: 0 }}><select className="inputs form-control input-circle" value={filters.sales} onChange={(e) => set("sales", e.target.value)}>
             <option value="">اختار</option>
             {lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
-        <label>موظف خدمة العملاء
-          <select value={filters.agent} onChange={(e) => set("agent", e.target.value)}>
+          </select></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">موظف خدمة العملاء</label><div className="col-md-8" style={{ padding: 0 }}><select className="inputs form-control input-circle" value={filters.agent} onChange={(e) => set("agent", e.target.value)}>
             <option value="">اختار</option>
             {lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
-        <label>موجهة الى
-          <select value={filters.directed} onChange={(e) => set("directed", e.target.value)}>
+          </select></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">موجهة الى</label><div className="col-md-8" style={{ padding: 0 }}><select className="inputs form-control input-circle" value={filters.directed} onChange={(e) => set("directed", e.target.value)}>
             <option value="">اختار</option>
             {lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
-        <label>زمن التوصيل
-          <select value={filters.delivery} onChange={(e) => set("delivery", e.target.value)}>
+          </select></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">زمن التوصيل</label><div className="col-md-8" style={{ padding: 0 }}><select className="inputs form-control input-circle" value={filters.delivery} onChange={(e) => set("delivery", e.target.value)}>
             <option value="">الكل</option>
             <option value="in24Hour">خلال 24 ساعة</option>
             <option value="later24Hour">شحنات متأخرة</option>
-          </select>
-        </label>
-        <label>الحجم<input value={filters.size} onChange={(e) => set("size", e.target.value)} placeholder="الحجم" /></label>
-        <label>منطقة الراسل الفرعى
-          <select value={filters.senderArea} onChange={(e) => set("senderArea", e.target.value)}>
+          </select></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">الحجم</label><div className="col-md-8" style={{ padding: 0 }}><input className="inputs form-control input-circle" value={filters.size} onChange={(e) => set("size", e.target.value)} placeholder="الحجم" /></div></div>
+        <div className="col-md-3 filter-search"><label className="col-md-4">منطقة الراسل الفرعى</label><div className="col-md-8" style={{ padding: 0 }}><select className="inputs form-control input-circle" value={filters.senderArea} onChange={(e) => set("senderArea", e.target.value)}>
             <option value="">اختار منطقة الراسل الفرعى</option>
             {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        </label>
-      </div>
+          </select></div></div>
+      </div></div>
       <div className="zx-filter-actions">
-        <button type="button" className="zx-btn dark" onClick={onSearch}>بحث</button>
-        <button type="button" className="zx-btn light" onClick={onReset}>إزالة الفلاتر</button>
+        <button type="button" className="btn dark" onClick={onSearch}>بحث</button>
+        <button type="button" className="btn default" onClick={onReset}>إزالة الفلاتر</button>
       </div>
     </Portlet>
   );
@@ -369,10 +337,10 @@ export function AllShipmentsPage({ status, title }: { status?: number | number[]
     if (col === "مبلغ التحصيل") return r.cod ?? "—";
     if (col === "موبايل 1") return <span dir="ltr">{maskShippingPhone(r.phone1, fullPhone)}</span>;
     if (col === "موبايل 2") return <span dir="ltr">{maskShippingPhone(r.phone2, fullPhone)}</span>;
-    if (col === "حالة الشحنة") return <span className="zx-status">{statusLabel(r.status_code)}</span>;
+    if (col === "حالة الشحنة") return <span className="status-pill">{statusLabel(r.status_code)}</span>;
     if (col === "عهدة العضو") return lookups.couriers.find((c) => c.id === r.courier_id)?.name || "—";
     if (col === "اخر تغيير بالحالة") return r.updated_at ? cairoStamp(r.updated_at) : "—";
-    if (col === "WhatsApp") return r.phone1 ? <a className="zx-wa" href={`https://wa.me/2${r.phone1}`} aria-label="WhatsApp"><i className="fa-brands fa-whatsapp" /></a> : "";
+    if (col === "WhatsApp") return r.phone1 ? <a className="wa-icon" href={`https://wa.me/2${r.phone1}`} aria-label="WhatsApp"><i className="fa-brands fa-whatsapp" /></a> : "";
     if (col === "العنوان") return r.address || "—";
     if (col === "اسم المنتج") return r.product_text || "—";
     if (col === "الملاحظات") return r.notes || "—";
@@ -417,7 +385,7 @@ export function AllShipmentsPage({ status, title }: { status?: number | number[]
         </label>
       </div>
       <div className="zx-table-wrap">
-        <table className="zx-table">
+        <table className="table table-striped table-bordered table-condensed">
           <thead>
             <tr>
               <th><input type="checkbox" checked={q.rows.length > 0 && selected.length === q.rows.length} onChange={(e) => setSelected(e.target.checked ? q.rows.map((r) => r.id) : [])} /></th>
@@ -515,9 +483,9 @@ export function NewShipmentPage() {
   };
 
   return (
-    <div className="zx-portlet">
-      <div className="zx-portlet-body">
-        <div className="zx-add-row">
+    <div className="portlet box">
+      <div className="portlet-body form form-horizontal">
+        <div className="zx-add-row row">
           <label>الراسل *
             <select className="form-control" value={form.sender_name} onChange={(e) => set("sender_name", e.target.value)}>
               <option value="">اختار الراسل</option>
@@ -541,9 +509,9 @@ export function NewShipmentPage() {
           <label className="span-2">موبايل 1 *
             <span className="zx-actions">
               <input className="form-control" value={form.phone1} onChange={(e) => set("phone1", e.target.value)} placeholder="اكتب رقم الموبايل ثم أضغط Enter" />
-              <button type="button" className="btn blue zx-btn" onClick={() => void lookupPhone()}>بحث برقم الهاتف</button>
-              <button type="button" className="btn blue zx-btn" title="عرض نسبة التسليم لهذا الرقم" onClick={() => void lookupPhone()}>استعلام</button>
-              <button type="button" className="btn blue zx-btn" onClick={() => void lookupPhone()}>عرض الشحنات السابقة</button>
+              <button type="button" className="btn dark" onClick={() => void lookupPhone()}>بحث برقم الهاتف</button>
+              <button type="button" className="btn default" title="عرض نسبة التسليم لهذا الرقم" onClick={() => void lookupPhone()}>استعلام</button>
+              <button type="button" className="btn default" onClick={() => void lookupPhone()}>عرض الشحنات السابقة</button>
             </span>
           </label>
           <label>الاسم *<input className="form-control" value={form.recipient_name} onChange={(e) => set("recipient_name", e.target.value)} /></label>
@@ -576,7 +544,7 @@ export function NewShipmentPage() {
           <label>الوصف<textarea className="form-control" value={form.description} onChange={(e) => set("description", e.target.value)} /></label>
         </div>
         <div className="zx-actions">
-          <button type="button" className="btn blue zx-btn" onClick={() => void prefillFromOrder()}>سحب من المخزون</button>
+          <button type="button" className="btn dark" onClick={() => void prefillFromOrder()}>سحب من المخزون</button>
         </div>
         <div className="zx-add-row">
           <label>رقم الطلب<input className="form-control" value={form.order_number} onChange={(e) => set("order_number", e.target.value)} /></label>
@@ -607,7 +575,7 @@ export function NewShipmentPage() {
         </div>
         {prefillMsg && <p className="text-sm mt-2">{prefillMsg}</p>}
         {err && <div className="text-destructive text-sm">{err}</div>}
-        <div className="zx-actions"><button type="button" className="btn blue zx-btn" onClick={() => void save()}>أضافة</button></div>
+        <div className="zx-actions"><button type="button" className="btn dark" onClick={() => void save()}>أضافة</button></div>
       </div>
     </div>
   );
@@ -793,7 +761,7 @@ export function DetailPage() {
         </div>
       </Portlet>
       {section("history", `حالات الشحن ${history.length}`, (
-        <table className="zx-table">
+        <table className="table table-striped table-bordered table-condensed">
           <thead><tr>{["رقم", "الأدمن", "تاريخ الحالة", "وقت الحالة", "حالة الشحنة", "الملاحظات"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>{(history.length ? history : [{ id: row.id, created_at: row.updated_at || row.created_at, actor_id: row.created_by, to_code: row.status_code, note: row.notes }]).map((h, i) => {
             const stamp = h.created_at ? new Date(h.created_at) : null;
@@ -865,7 +833,7 @@ export function ScanPage() {
           <button type="button" className="zx-btn" onClick={() => { setText(""); setResult(""); setFound([]); }}>ازالة شحنات الفحص</button>
         </div>
         <h2>كافة الشحنات</h2>
-        <table className="zx-table">
+        <table className="table table-striped table-bordered table-condensed">
           <thead><tr>{["رقم البوليصة", "المرسل اليه", "الراسل", "حالة الشحنة", "المنطقة", "مبلغ التحصيل"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>{found.map((r) => <tr key={r.id}><td>{r.waybill}</td><td>{r.recipient_name}</td><td>{r.sender_name}</td><td>{statusLabel(r.status_code)}</td><td>{r.address}</td><td>{r.cod}</td></tr>)}</tbody>
         </table>
@@ -882,7 +850,7 @@ export function CheckPage() {
     <div>
       <FilterBar filters={q.filters} setFilters={q.setFilters} onSearch={() => { q.setPage(0); q.setApplied(q.filters); }} onReset={() => { q.setFilters(EMPTY_FILTERS); q.setApplied(EMPTY_FILTERS); }} />
       <BulkBar rows={q.rows} onDone={() => void q.load()} />
-      <table className="zx-table">
+      <table className="table table-striped table-bordered table-condensed">
         <thead><tr>{["رقم البوليصة", "التاريخ", "الراسل", "المرسل اليه", "المنطقة", "مبلغ التحصيل", "موبايل 1", "حالة الشحنة"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>
           {q.rows.map((r) => (
@@ -947,7 +915,7 @@ export function PickupPage() {
         <IconTile icon="fa-solid fa-tag" label="طباعة ملصق" to="/shipping/print/sheets" />
         <IconTile icon="fa-solid fa-motorcycle" label="توجيه البيك أب للمناديب" to="/shipping/dispatch" />
       </div>
-      <table className="zx-table">
+      <table className="table table-striped table-bordered table-condensed">
         <thead><tr>{["", "الراسل", "المنطقة", "العنوان", "عدد الشحنات", "الربط بطلبات العملاء"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>
           {[...groups.entries()].map(([sender, list]) => (
@@ -1056,7 +1024,7 @@ export function ReturnsPage() {
         <button type="button" className="zx-btn" onClick={() => void bulk(25, "رفض الاستلام و رفض الدفع")}>رفض الاستلام و رفض الدفع</button>
       </div>
       {msg && <p>{msg}</p>}
-      <table className="zx-table">
+      <table className="table table-striped table-bordered table-condensed">
         <thead><tr>{["", "رقم البوليصة", "الراسل", "المنطقة", "العميل", "محاولة الاتصال", "سبب الحالة", "حالة الشحنة الحالية", "اخر تغيير بالحالة", "عدد المحاولات", "الحالة النهائية", "موظف المتابعة", "اخر ملاحظة", "تعديل"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={r.id}>
@@ -1115,7 +1083,7 @@ export function DelayedPage() {
         </div>
         <button type="button" className="zx-btn" onClick={() => void load()}>بحث</button>
       </div>
-      <table className="zx-table">
+      <table className="table table-striped table-bordered table-condensed">
         <thead><tr><th>تاريخ التأجيل</th><th>عدد كافة الشحنات</th></tr></thead>
         <tbody>{[...groups.entries()].map(([day, count]) => <tr key={day}><td>{day}</td><td>{count}</td></tr>)}</tbody>
       </table>
@@ -1180,7 +1148,7 @@ export function CourierShipmentsPage() {
       <button type="button" className="zx-btn" onClick={() => void show()}>بحث</button>
       </Portlet>
       {shown && (
-        <table className="zx-table">
+        <table className="table table-striped table-bordered table-condensed">
           <thead><tr>{["البوليصة", "المستلم", "الحالة", "التحصيل", "التاريخ"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>{rows.map((r) => <tr key={r.id}><td><Link to={`/shipping/${r.waybill}`}>{r.waybill}</Link></td><td>{r.recipient_name}</td><td>{statusLabel(r.status_code)}</td><td>{r.cod}</td><td>{cairoDay(r.created_at)}</td></tr>)}</tbody>
         </table>
@@ -1301,7 +1269,7 @@ export function AddSheetPage() {
       <textarea className="w-full min-h-[100px] border rounded p-2" value={waybills} onChange={(e) => setWaybills(e.target.value)} />
       <div>عدد الشحنات: {rows.length}</div>
       <button type="button" className="zx-btn" onClick={() => void find()}>بحث</button>
-      <table className="zx-table">
+      <table className="table table-striped table-bordered table-condensed">
         <thead><tr>{["رقم البوليصة", "الراسل", "المرسل اليه", "حالة الشحنة", "مبلغ التحصيل"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((r) => <tr key={r.id}><td>{r.waybill}</td><td>{r.sender_name || "نعام العاصمة"}</td><td>{r.recipient_name}</td><td>{statusLabel(r.status_code)}</td><td>{r.cod}</td></tr>)}</tbody>
       </table>
@@ -1356,24 +1324,38 @@ export function InventoryPage() {
 
 export function HomePage() {
   return (
-    <div>
-      <div className="zx-home-split">
-        <div className="zx-home-actions">
-          <Link className="zx-home-btn is-primary" to="/shipping/new">اضف طلب</Link>
-          <Link className="zx-home-btn" to="/shipping/complaints">اضافة شكوى</Link>
-          <Link className="zx-home-btn" to="/shipping/terms">الشروط والأحكام</Link>
-        </div>
-        <div className="zx-home-actions">
-          <button type="button" className="zx-home-btn is-excel" onClick={() => downloadZodexExcelTemplate()}>تنزيل فورم الاكسيل</button>
-          <Link className="zx-home-btn" to="/shipping/seller-app">تطبيق البائع</Link>
-          <Link className="zx-home-btn" to="/shipping/courier">تطبيق المندوب</Link>
+    <>
+      <div className="row">
+        <div className="col-md-12">
+          <div className="index_btns">
+            <div className="index_btns-group">
+              <Link className="mega-home-btn" to="/shipping/courier"><i className="fa-solid fa-motorcycle" /><span>تطبيق المندوب</span></Link>
+              <Link className="mega-home-btn" to="/shipping/seller-app"><i className="fa-solid fa-store" /><span>تطبيق البائع</span></Link>
+              <button type="button" className="mega-home-btn is-excel" onClick={() => downloadZodexExcelTemplate()}><i className="fa-solid fa-file-excel" /><span>تنزيل فورم الاكسيل</span></button>
+            </div>
+            <div className="index_btns-group">
+              <Link className="mega-home-btn is-primary" to="/shipping/new"><i className="fa-solid fa-plus" /><span>اضف طلب</span></Link>
+              <Link className="mega-home-btn" to="/shipping/complaints"><i className="fa-solid fa-triangle-exclamation" /><span>اضافة شكوى</span></Link>
+              <Link className="mega-home-btn" to="/shipping/terms"><i className="fa-solid fa-file-contract" /><span>الشروط والأحكام</span></Link>
+            </div>
+          </div>
         </div>
       </div>
-      <Link to="/shipping/dashboard" className="zx-stat">
-        <strong>الإحصائيات</strong>
-        <span>الذهاب للإحصائيات</span>
-      </Link>
-    </div>
+      <div className="row">
+        <div className="col-md-4 col-sm-6 col-xs-12 mt-2">
+          <Link className="mega-stat-hero" to="/shipping/dashboard">
+            <div className="mega-stat-hero-top">
+              <h3 className="mega-stat-hero-title">الإحصائيات</h3>
+              <span className="mega-stat-hero-icon"><i className="fa-solid fa-chart-line" /></span>
+            </div>
+            <div className="mega-stat-hero-foot">
+              <span>الذهاب للإحصائيات</span>
+              <i className="fa-solid fa-arrow-right mega-stat-hero-arrow" />
+            </div>
+          </Link>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -1447,7 +1429,7 @@ export function ExcelUploadPage({ ai }: { ai?: boolean }) {
       <button type="button" className="zx-btn" onClick={() => downloadZodexExcelTemplate()}>تنزيل فورم الاكسيل</button>
       <input type="file" accept=".xlsx,.xls,.csv" onChange={(e) => void onFile(e.target.files?.[0] || null)} />
       {msg && <p>{msg}</p>}
-      <table className="zx-table">
+      <table className="table table-striped table-bordered table-condensed">
         <thead><tr>{["البوليصة", "المستلم", "موبايل", "التحصيل", "أخطاء"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{preview.map((r) => <tr key={r.waybill + r.phone1}><td>{r.waybill}</td><td>{r.recipient_name}</td><td>{r.phone1}</td><td>{r.cod}</td><td>{r.errors.join("، ") || "—"}</td></tr>)}</tbody>
       </table>
@@ -1470,7 +1452,7 @@ export function BranchTimingsPage() {
   return (
     <div className="zx-card">
       <h2>تحديد الوقت للفروع</h2>
-      <table className="zx-table">
+      <table className="table table-striped table-bordered table-condensed">
         <thead><tr>{["الفرع", "اليوم", "من", "إلى", "مغلق", ""].map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>
           {rows.map((r) => (

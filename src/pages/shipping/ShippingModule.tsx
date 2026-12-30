@@ -628,7 +628,7 @@ function OldAddSheetPage() {
       <textarea className="w-full min-h-[100px] border rounded p-2" value={waybills} onChange={(e) => setWaybills(e.target.value)} />
       <div>عدد الشحنات: {rows.length}</div>
       <button type="button" className="zx-btn" onClick={() => void find()}>بحث</button>
-      <table className="zx-table">
+      <table className="table table-striped table-bordered table-condensed">
         <thead><tr>{["رقم البوليصة", "الراسل", "المرسل اليه", "حالة الشحنة", "مبلغ التحصيل"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((r) => <tr key={r.id}><td>{r.waybill}</td><td>{r.sender_name || "نعام العاصمة"}</td><td>{r.recipient_name}</td><td>{statusLabel(r.status_code)}</td><td>{r.cod}</td></tr>)}</tbody>
       </table>
@@ -792,7 +792,7 @@ function OldCheckPage() {
       <div className="zx-actions">
         <span>عدد</span><span>مبلغ التحصيل</span><span>طباعة</span><span>طباعة ملصق</span><span>Scan</span>
       </div>
-      <table className="zx-table">
+      <table className="table table-striped table-bordered table-condensed">
         <thead><tr>{["رقم البوليصة", "التاريخ", "الراسل", "المرسل اليه", "المنطقة", "مبلغ التحصيل", "موبايل 1", "حالة الشحنة"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>
           {rows.map((r) => (
@@ -843,7 +843,7 @@ function OldCourierShipmentsPage() {
       </div>
       <button type="button" className="zx-btn" onClick={() => void show()}>عرض</button>
       {shown && (
-        <table className="zx-table">
+        <table className="table table-striped table-bordered table-condensed">
           <thead><tr>{["البوليصة", "المستلم", "الحالة", "التحصيل", "التاريخ"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>{rows.map((r) => <tr key={r.id}><td><Link to={`/shipping/${r.waybill}`}>{r.waybill}</Link></td><td>{r.recipient_name}</td><td>{statusLabel(r.status_code)}</td><td>{r.cod}</td><td>{cairoDay(r.created_at)}</td></tr>)}</tbody>
         </table>
@@ -894,7 +894,7 @@ function OldPickupPage() {
         <span>فحص الشحنات</span>
         <span>توجيه البيك أب للمناديب</span>
       </div>
-      <table className="zx-table">
+      <table className="table table-striped table-bordered table-condensed">
         <thead><tr>{["", "الراسل", "المنطقة", "العنوان", "عدد الشحنات", "الربط بطلبات العملاء"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>
           {[...groups.entries()].map(([sender, list]) => (
@@ -935,7 +935,7 @@ function OldReturnsPage() {
         <button type="button" className="zx-btn">رفض الاستلام و تم دفع الشحن</button>
         <button type="button" className="zx-btn">رفض الاستلام و رفض الدفع</button>
       </div>
-      <table className="zx-table">
+      <table className="table table-striped table-bordered table-condensed">
         <thead><tr>{["", "رقم البوليصة", "الراسل", "المنطقة", "العميل", "حالة الشحنة الحالية", "اخر تغيير بالحالة"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((r) => <tr key={r.id}><td><input type="checkbox" /></td><td><Link to={`/shipping/${r.waybill}`}>{r.waybill}</Link></td><td>{r.sender_name || "نعام العاصمة"}</td><td>{r.address}</td><td>{r.recipient_name}</td><td>{statusLabel(r.status_code)}</td><td>{cairoStamp(r.updated_at)}</td></tr>)}</tbody>
       </table>
@@ -963,7 +963,7 @@ function OldDelayedPage() {
         </div>
         <button type="button" className="zx-btn">بحث</button>
       </div>
-      <table className="zx-table">
+      <table className="table table-striped table-bordered table-condensed">
         <thead><tr><th>تاريخ التأجيل</th><th>عدد كافة الشحنات</th></tr></thead>
         <tbody>{[...groups.entries()].map(([day, count]) => <tr key={day}><td>{day}</td><td>{count}</td></tr>)}</tbody>
       </table>

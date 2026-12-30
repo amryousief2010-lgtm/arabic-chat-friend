@@ -3,12 +3,17 @@ import { useState, type ReactNode } from "react";
 export function Portlet({ title, children, defaultOpen = true }: { title: string; children: ReactNode; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <div className="zx-portlet">
-      <button type="button" className="zx-portlet-title" onClick={() => setOpen((v) => !v)}>
-        <span>{title}</span>
-        <i className={`fa-solid ${open ? "fa-minus" : "fa-plus"}`} aria-hidden="true" />
-      </button>
-      {open && <div className="zx-portlet-body">{children}</div>}
+    <div className="accordion panel-group" style={{ marginTop: 12 }}>
+      <div className="panel panel-default system-accordion-panel">
+        <div className="panel-heading system-accordion-heading">
+          <h4 className="panel-title system-accordion-title">
+            <button type="button" className="accordion-toggle accordion-toggle-styled system-accordion-toggle" onClick={() => setOpen((v) => !v)}>
+              {title}
+            </button>
+          </h4>
+        </div>
+        {open && <div className="panel-collapse in"><div className="panel-body">{children}</div></div>}
+      </div>
     </div>
   );
 }
@@ -17,11 +22,11 @@ export function IconTile({ icon, label, onClick, to }: { icon: string; label: st
   const body = (
     <>
       <i className={icon} aria-hidden="true" />
-      <span>{label}</span>
+      <span className="shipping-action__label">{label}</span>
     </>
   );
-  if (to) return <a className="zx-tile" href={to}>{body}</a>;
-  return <button type="button" className="zx-tile" onClick={onClick}>{body}</button>;
+  if (to) return <a className="icons-actions hidden-print" href={to} title={label}>{body}</a>;
+  return <button type="button" className="icons-actions hidden-print" onClick={onClick} title={label}>{body}</button>;
 }
 
 export function Pager({ page, pageSize, total, onPage, onPageSize }: {

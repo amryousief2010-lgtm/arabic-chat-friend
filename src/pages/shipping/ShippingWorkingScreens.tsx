@@ -39,7 +39,7 @@ function ShipmentList({ title, apply }: { title: string; apply: (q: any) => any 
       <div className="zx-actions">
         <button type="button" className="zx-btn" onClick={() => downloadCsv(`${title}.csv`, rows, ["waybill", "recipient_name", "phone1", "status_code", "cod", "created_at"])}>تصدير</button>
       </div>
-      <table className="zx-table">
+      <table className="table table-striped table-bordered table-condensed">
         <thead><tr>{["البوليصة", "التاريخ", "المستلم", "موبايل", "الحالة", "التحصيل"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>
           {rows.map((r) => (
@@ -98,7 +98,7 @@ export function NotesPage() {
   return (
     <div className="zx-card">
       <h2>الملاحظات</h2>
-      <table className="zx-table">
+      <table className="table table-striped table-bordered table-condensed">
         <thead><tr><th>التاريخ</th><th>الملاحظة</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.id}><td>{cairoStamp(r.created_at)}</td><td>{r.body}</td></tr>)}</tbody>
       </table>
@@ -129,7 +129,7 @@ export function DeletedFinOpsPage() {
     <div className="zx-card">
       <h2>العميات المالية المحذوفة</h2>
       <p>لا يوجد جدول حذف مستقل. المعروض هو القيود العكسية المسجّلة، بلا حذف للتاريخ.</p>
-      <table className="zx-table">
+      <table className="table table-striped table-bordered table-condensed">
         <thead><tr><th>التاريخ</th><th>النوع</th><th>القيمة</th><th>البوليصة</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.id}><td>{cairoStamp(r.created_at)}</td><td>{r.op_type}</td><td>{r.amount}</td><td>{r.waybill || "—"}</td></tr>)}</tbody>
       </table>
@@ -165,7 +165,7 @@ export function ShipperAccountsPage() {
     <div className="zx-card">
       <h2>تقرير حسابات العملاء</h2>
       <p>الأرقام من أحدث 1000 شحنة محمّلة، وليست إجمالي كل التاريخ.</p>
-      <table className="zx-table">
+      <table className="table table-striped table-bordered table-condensed">
         <thead><tr><th>الراسل</th><th>الشحنات</th><th>التحصيل</th><th>تسليم ناجح</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.sender}><td>{r.sender}</td><td>{r.shipments}</td><td>{r.cod}</td><td>{r.delivered}</td></tr>)}</tbody>
       </table>
@@ -208,7 +208,7 @@ export function BranchKpisPage() {
   return (
     <div className="zx-card">
       <h2>تقرير مؤشرات الفروع</h2>
-      <table className="zx-table">
+      <table className="table table-striped table-bordered table-condensed">
         <thead><tr><th>الفرع</th><th>شحنات محمّلة</th><th>تسليم ناجح</th><th>التحصيل</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.name}><td>{r.name}</td><td>{r.count}</td><td>{r.delivered}</td><td>{r.cod}</td></tr>)}</tbody>
       </table>

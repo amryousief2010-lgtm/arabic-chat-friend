@@ -390,9 +390,9 @@ export function CashReportPage() {
   };
   return (
     <div className="space-y-3">
-      <Card>
-        <CardHeader><CardTitle>تقرير كاش ارصدة أعضاء الإدارة</CardTitle></CardHeader>
-        <CardContent className="grid sm:grid-cols-3 gap-2 text-sm">
+      <div className="portlet box">
+        <div className="portlet-title"><div className="caption">تقرير كاش ارصدة أعضاء الإدارة</div></div>
+        <div className="portlet-body grid sm:grid-cols-3 gap-2 text-sm">
           <div>الإيراد: {money(revenue)}</div>
           <div>المصروفات: {money(expenses)}</div>
           <div>صافي الربح: {money(net)}</div>
@@ -410,8 +410,8 @@ export function CashReportPage() {
               جزء COC بعد القطع: {Number(report?.coc_ops) || 0} عملية، إيراد {money(report?.coc_revenue)}، مصروفات {money(report?.coc_expenses)}.
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
       <div className="zx-card">
         <div className="zx-form-row">
           <label>فرع</label>
@@ -428,7 +428,7 @@ export function CashReportPage() {
         <span>اجمالي الارصدة مع اعضاء الادارة:</span>
         <b>{money(safeTotal)} EGP</b>
       </div>
-      <table className="zx-table">
+      <table className="table table-striped table-bordered table-condensed">
         <thead><tr><th>عضو إدارة</th><th>الرصيد</th><th>السلف</th><th>حسابات الموظف</th></tr></thead>
         <tbody>
           {shown.map((s) => (
