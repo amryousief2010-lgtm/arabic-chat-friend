@@ -1630,34 +1630,90 @@ export function SheetsPage() {
     setRows(list);
   };
   useEffect(() => { void load(); }, [type]);
+  const shown = rows.filter((r) => !day || new Date(r.created_at).getDate() === day);
   return (
-    <div>
-      <h2>شيتات {type}</h2>
-      <div className="zx-days">
+    <>
+      <div className="days days_filter" id="days" style={{ marginTop: 15 }}>
         {Array.from({ length: 31 }, (_, i) => i + 1).map((n) => (
-          <button key={n} type="button" className={n === day ? "is-on" : n === new Date().getDate() ? "is-today" : ""} onClick={() => setDay((prev) => prev === n ? null : n)}>{n}</button>
+          <a key={n} href="#/" className={n === day ? "active" : n === new Date().getDate() ? "active_current" : ""} onClick={(e) => { e.preventDefault(); setDay((prev) => prev === n ? null : n); }}>{n}</a>
         ))}
       </div>
-      <Portlet title="أدوات البحث">
-        <div className="zx-filter-grid">
-          <label>رقم البوليصة<input value={waybill} onChange={(e) => setWaybill(e.target.value)} /></label>
-          <label>الراسل<select value={sender} onChange={(e) => setSender(e.target.value)}><option value="">اختار</option>{lookups.senders.map((s) => <option key={s}>{s}</option>)}</select></label>
-          <label>المندوب<select value={courier} onChange={(e) => setCourier(e.target.value)}><option value="">اختار</option>{lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-          <label>من<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-          <label>إلي<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-          <label>رقم الشيت<input value={sheetNo} onChange={(e) => setSheetNo(e.target.value)} /></label>
-        </div>
-        <button type="button" className="zx-btn" onClick={() => void load()}>بحث</button>
-      </Portlet>
-      <div className="zx-actions">
-        <Link className="zx-btn" to="/shipping/sheets/new">اضافة شيت</Link>
-        <Link className="zx-btn" to="/shipping/print/sheets">تصدير</Link>
+      <div className="search">
+        <h1>أدوات البحث</h1>
+        <form id="search_form" onSubmit={(e) => { e.preventDefault(); void load(); }}>
+          <input type="hidden" name="filter" />
+          <input type="hidden" id="day" name="day" value={day ?? ""} />
+          <input type="hidden" name="sheet_type" value={type} />
+          <div className="row" style={{ marginBottom: 20 }}>
+            <div className="col-md-4">
+              <label className="col-md-3">رقم البوليصة</label>
+              <div className="col-md-9" style={{ padding: 0 }}>
+                <input className="inputs form-control" id="waybill" style={{ borderRadius: 25 }} value={waybill} onChange={(e) => setWaybill(e.target.value)} />
+              </div>
+            </div>
+            <div className="col-md-4">
+              <label className="col-md-3">الراسل</label>
+              <div className="col-md-9" style={{ padding: 0 }}>
+                <select className="col-md-8" id="shipper" aria-label="الراسل" value={sender} onChange={(e) => setSender(e.target.value)}>
+                  <option value="">اختار</option>
+                  {lookups.senders.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="col-md-4">
+              <label className="col-md-3">المندوب</label>
+              <div className="col-md-9" style={{ padding: 0 }}>
+                <select className="col-md-8" id="courier" aria-label="المندوب" value={courier} onChange={(e) => setCourier(e.target.value)}>
+                  <option value="">اختار</option>
+                  {lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </div>
+            </div>
+          </div>
+          <div className="row">
+            <div className="col-md-4 filter-search mb-4">
+              <label className="col-md-3">من</label>
+              <div className="col-md-9 input-group date form_advance_datetime">
+                <input className="inputs form-control" id="date_from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+                <span className="input-group-btn"><button type="button" className="btn date-set"><i className="fa fa-calendar" /></button></span>
+              </div>
+            </div>
+            <div className="col-md-4 filter-search mb-4">
+              <label className="col-md-3">إلي</label>
+              <div className="col-md-9 input-group date form_advance_datetime">
+                <input className="inputs form-control" id="date_to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+                <span className="input-group-btn"><button type="button" className="btn date-set"><i className="fa fa-calendar" /></button></span>
+              </div>
+            </div>
+            <div className="col-md-4 mb-4">
+              <label className="col-md-3">رقم الشيت</label>
+              <div className="col-md-9" style={{ padding: 0 }}>
+                <input className="inputs form-control" id="sheet_num" style={{ borderRadius: 25 }} type="number" value={sheetNo} onChange={(e) => setSheetNo(e.target.value)} />
+              </div>
+            </div>
+          </div>
+          <div className="row">
+            <div className="col-md-12">
+              <input className="btn blue pull-right search-btn ms-0 mt-0" type="submit" value="بحث" />
+            </div>
+          </div>
+          <div style={{ display: "flex" }}><ul className="filters" /></div>
+        </form>
       </div>
-      {rows.filter((r) => !day || new Date(r.created_at).getDate() === day).map((r) => (
-        <div key={r.id} className="zx-card">شيت رقم {r.sheet_no} — {r.sender_name || "—"} — {r.status} <Link to={`/shipping/print/dispatch/${r.id}`}>طباعة الشيت</Link></div>
-      ))}
-      {!rows.filter((r) => !day || new Date(r.created_at).getDate() === day).length && <p>لا توجد شيتات مطابقة.</p>}
-    </div>
+      <div className="icons">
+        <Link to="/shipping/sheets/new" title="اضافة شيت">اضافة شيت</Link>
+        <Link to="/shipping/print/sheets" title="تصدير" style={{ marginRight: 10 }}>تصدير</Link>
+      </div>
+      <div className="messages" style={{ display: "none" }} />
+      <div className="row" style={{ marginTop: 20, marginBottom: 10 }}>
+        <div className="col-md-6">
+          {shown.map((r) => (
+            <div key={r.id}>شيت رقم {r.sheet_no} — {r.sender_name || "—"} — {r.status} <Link to={`/shipping/print/dispatch/${r.id}`}>طباعة الشيت</Link></div>
+          ))}
+          {!shown.length && <p>لا توجد شيتات مطابقة.</p>}
+        </div>
+      </div>
+    </>
   );
 }
 
