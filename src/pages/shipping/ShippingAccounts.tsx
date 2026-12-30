@@ -100,7 +100,7 @@ export function FinOpsPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table>}
         </CardContent>
       </Card>
     </div>
