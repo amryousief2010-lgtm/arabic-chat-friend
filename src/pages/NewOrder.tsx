@@ -771,7 +771,8 @@ const NewOrder = () => {
       const { data: productData } = await supabase
         .from('products')
         .select('id, name, price, unit, category, fixed_weight_kg')
-        .in('id', productIds);
+        .in('id', productIds)
+        .returns<Product[]>();
 
       const previewItems: OfferPreviewItem[] = items.map(it => ({
         id: it.id,

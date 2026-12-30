@@ -764,7 +764,7 @@ export function CourierDailyStatsPage() {
       const c = await (supabase as any).from("shipping_couriers").select("id, display_name");
       const h = await (supabase as any).from("shipping_status_history").select("shipment_id, to_code, created_at").gte("created_at", `${day}T00:00:00`).lt("created_at", `${day}T23:59:59`);
       const s = await (supabase as any).from("shipping_shipments").select("id, courier_id, cod");
-      const byShip = new Map((s.data || []).map((x: any) => [x.id, x]));
+      const byShip = new Map<string, { courier_id: string | null; cod: number | string | null }>((s.data || []).map((x: any) => [x.id, x]));
       setRows((c.data || []).map((courier: any) => {
         const events = (h.data || []).filter((e: any) => byShip.get(e.shipment_id)?.courier_id === courier.id);
         const delivered = events.filter((e: any) => e.to_code === 5 || e.to_code === 18);

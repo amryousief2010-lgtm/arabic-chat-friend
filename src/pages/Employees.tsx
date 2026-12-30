@@ -350,7 +350,7 @@ const Employees = () => {
 
   const handleChangeRole = async (userId: string, newRole: AppRole) => {
     try {
-      const { error } = await supabase
+      const { error } = await (supabase as any)
         .from('user_roles')
         .update({ role: newRole })
         .eq('user_id', userId);

@@ -64,8 +64,8 @@ describe("pickModeratorLinkWinner", () => {
   it("links when the name matches, whatever the amount", () => {
     const p = pick([ord({ id: "a", total: 100 })], "آيه 01028181775");
     expect(p.winner?.id).toBe("a");
-    expect(p.reason).toBe("phone+moderator");
-    expect(p.amountOk).toBe(false);
+    expect("reason" in p && p.reason).toBe("phone+moderator");
+    expect("amountOk" in p ? p.amountOk : undefined).toBe(false);
   });
   it("does not link when the name differs", () => {
     expect(pick([ord({ id: "a" })], "هاجر").failure).toBe("moderator_mismatch");
@@ -102,7 +102,7 @@ describe("pickModeratorLinkWinner", () => {
     expect(pick([can, open], "اية").winner?.id).toBe("o");
     const only = pick([can], "اية");
     expect(only.winner?.id).toBe("c");
-    expect(only.flags).toContain("cancelled_order_doc");
+    expect("flags" in only ? only.flags : undefined).toContain("cancelled_order_doc");
   });
   it("a return bill links only to a cancelled order", () => {
     expect(pick([ord({ id: "o" })], "اية", { returnBill: true }).failure).toBeDefined();

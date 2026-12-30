@@ -44,7 +44,7 @@ export const useModeratorBonusProgress = (year: number, month: number, options: 
         if (error) throw error;
         return data as Array<{ category: string; tier: number; sales_amount: number; bonus_amount: number }>;
       }
-      const { data, error } = await supabase.rpc('moderator_card_bonus_settings');
+      const { data, error } = await (supabase as any).rpc('moderator_card_bonus_settings');
       if (error) throw error;
       return (data ?? []) as Array<{ category: string; tier: number; sales_amount: number; bonus_amount: number }>;
     },

@@ -150,8 +150,9 @@ const EditOrderItemsDialog = ({ open, onOpenChange, orderId, initialItems, initi
       .from("products")
       .select("id, name, price, unit, fixed_weight_kg")
       .eq("is_active", true)
-      .order("name");
-    if (!error && data) setProducts(data as Product[]);
+      .order("name")
+      .returns<Product[]>();
+    if (!error && data) setProducts(data);
   };
 
   // Secure read layer (no cost columns). v_product_stock_availability is

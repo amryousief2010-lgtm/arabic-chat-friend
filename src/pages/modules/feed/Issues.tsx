@@ -133,14 +133,12 @@ export default function Issues() {
       toast({ title: "مخزون غير كافٍ", description: `المتاح ${fmt(mat.stock)} ${mat.unit}`, variant: "destructive" });
       return;
     }
-    const total = form.qty * (mat.unit_cost || 0);
     const { error } = await supabase.from("feed_material_issues").insert({
       order_id: form.order_id,
       raw_material_id: form.raw_material_id,
       qty: form.qty,
       unit: mat.unit,
       unit_cost: mat.unit_cost || 0,
-      total_cost: total,
       issued_by: user?.id,
     });
     if (error) {

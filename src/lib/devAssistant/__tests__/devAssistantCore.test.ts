@@ -74,11 +74,11 @@ describe("Dev Assistant Roles & Approvals", () => {
     expect(canApproveScope(AMR, "production").ok).toBe(true);
     const ahmedProd = canApproveScope(AHMED, "production");
     expect(ahmedProd.ok).toBe(false);
-    if (!ahmedProd.ok) expect(ahmedProd.code).toBe("prod_publish_gm_only");
+    if ("code" in ahmedProd) expect(ahmedProd.code).toBe("prod_publish_gm_only");
 
     const alaaProd = canApproveScope(ALAA, "production");
     expect(alaaProd.ok).toBe(false);
-    if (!alaaProd.ok) expect(alaaProd.code).toBe("prod_publish_gm_only");
+    if ("code" in alaaProd) expect(alaaProd.code).toBe("prod_publish_gm_only");
   });
 
   it("binds approvals strictly to proposal_id + proposal_version + commit_sha", () => {
@@ -108,7 +108,7 @@ describe("Dev Assistant Roles & Approvals", () => {
       decision: "approved",
     });
     expect(staleVer.ok).toBe(false);
-    if (!staleVer.ok) expect(staleVer.code).toBe("proposal_version_mismatch");
+    if ("code" in staleVer) expect(staleVer.code).toBe("proposal_version_mismatch");
 
     const wrongSha = validateApprovalBinding(proposal, {
       proposal_id: "prop-1",
@@ -118,14 +118,14 @@ describe("Dev Assistant Roles & Approvals", () => {
       decision: "approved",
     });
     expect(wrongSha.ok).toBe(false);
-    if (!wrongSha.ok) expect(wrongSha.code).toBe("commit_sha_mismatch");
+    if ("code" in wrongSha) expect(wrongSha.code).toBe("commit_sha_mismatch");
 
     const superseded = validateApprovalBinding(
       { ...proposal, status: "superseded" },
       { proposal_id: "prop-1", proposal_version: 2, commit_sha: "abc12345", scope: "rehearsal", decision: "approved" },
     );
     expect(superseded.ok).toBe(false);
-    if (!superseded.ok) expect(superseded.code).toBe("proposal_closed");
+    if ("code" in superseded) expect(superseded.code).toBe("proposal_closed");
   });
 
   it("rejects production publish until the current proposal has commit_sha and rehearsal_url", () => {
@@ -146,18 +146,18 @@ describe("Dev Assistant Roles & Approvals", () => {
       { proposal_version: 2 },
     );
     expect(missingSha.ok).toBe(false);
-    if (!missingSha.ok) expect(missingSha.code).toBe("prod_publish_requires_rehearsal");
+    if ("code" in missingSha) expect(missingSha.code).toBe("prod_publish_requires_rehearsal");
 
     const missingUrl = validateProdPublishReady(
       { ...ready, rehearsal_url: "  " },
       { proposal_version: 2 },
     );
     expect(missingUrl.ok).toBe(false);
-    if (!missingUrl.ok) expect(missingUrl.code).toBe("prod_publish_requires_rehearsal");
+    if ("code" in missingUrl) expect(missingUrl.code).toBe("prod_publish_requires_rehearsal");
 
     const staleVersion = validateProdPublishReady(ready, { proposal_version: 1 });
     expect(staleVersion.ok).toBe(false);
-    if (!staleVersion.ok) expect(staleVersion.code).toBe("proposal_version_mismatch");
+    if ("code" in staleVersion) expect(staleVersion.code).toBe("proposal_version_mismatch");
   });
 });
 

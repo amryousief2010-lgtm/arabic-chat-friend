@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798633493928,
+      "tag": "0000_protect_unused_historical_backup_tables",
+      "breakpoints": true
+    }
+  ]
+}

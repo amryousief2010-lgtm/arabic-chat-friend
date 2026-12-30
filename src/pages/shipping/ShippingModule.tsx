@@ -456,7 +456,7 @@ function InventoryPage() {
   const run = async () => {
     const scanned = [...new Set(text.split(/\s+/).map((s) => s.trim().toUpperCase()).filter(Boolean))];
     const { data } = await (supabase as any).from("shipping_shipments").select("waybill").in("status_code", [3, 6, 7, 16]);
-    const expected = new Set((data || []).map((r: any) => r.waybill));
+    const expected = new Set<string>((data || []).map((r: any) => r.waybill));
     const missing = [...expected].filter((w) => !scanned.includes(w));
     const extra = scanned.filter((w) => !expected.has(w));
     await (supabase as any).from("shipping_inventory_counts").insert({ scanned_waybills: scanned, missing_waybills: missing, extra_waybills: extra });
