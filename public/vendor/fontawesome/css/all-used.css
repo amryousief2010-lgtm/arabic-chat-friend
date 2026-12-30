@@ -1,0 +1,66 @@
+/*!
+ * Font Awesome Free 6.5.2 — subset of icons used by this app
+ * License - https://fontawesome.com/license/free
+ *   Icons: CC BY 4.0
+ *   Fonts: SIL OFL 1.1
+ *   Code: MIT License
+ * Copyright 2024 Fonticons, Inc.
+ *
+ * Full license text: ../LICENSE.txt
+ */
+@font-face{font-family:"Font Awesome 6 Brands";font-style:normal;font-weight:400;font-display:block;src:url(../webfonts/fa-brands-400.woff2) format("woff2")}
+@font-face{font-family:"Font Awesome 6 Free";font-style:normal;font-weight:400;font-display:block;src:url(../webfonts/fa-regular-400.woff2) format("woff2")}
+@font-face{font-family:"Font Awesome 6 Free";font-style:normal;font-weight:900;font-display:block;src:url(../webfonts/fa-solid-900.woff2) format("woff2")}
+.fa{font-family:var(--fa-style-family,"Font Awesome 6 Free");font-weight:var(--fa-style,900)}
+.fa,.fa-brands,.fa-classic,.fa-regular,.fa-sharp,.fa-solid,.fab,.far,.fas{-moz-osx-font-smoothing:grayscale;-webkit-font-smoothing:antialiased;display:var(--fa-display,inline-block);font-style:normal;font-variant:normal;line-height:1;text-rendering:auto}
+.fa-classic,.fa-regular,.fa-solid,.far,.fas{font-family:"Font Awesome 6 Free"}
+.fa-brands,.fab{font-family:"Font Awesome 6 Brands"}
+.fa-brands,.fab{font-weight:400}
+.fa-regular,.far{font-weight:400}
+.fa-solid,.fas{font-weight:900}
+.fa-pencil:before{content:"\f303"}
+.fa-comments:before{content:"\f086"}
+.fa-motorcycle:before{content:"\f21c"}
+.fa-bars:before{content:"\f0c9"}
+.fa-pen-to-square:before{content:"\f044"}
+.fa-users:before{content:"\f0c0"}
+.fa-box:before{content:"\f466"}
+.fa-clipboard:before{content:"\f328"}
+.fa-plus-square:before{content:"\f0fe"}
+.fa-columns:before{content:"\f0db"}
+.fa-filter:before{content:"\f0b0"}
+.fa-file-excel:before{content:"\f1c3"}
+.fa-file-contract:before{content:"\f56c"}
+.fa-chart-line:before{content:"\f201"}
+.fa-arrow-right:before{content:"\f061"}
+.fa-cube:before{content:"\f1b2"}
+.fa-wallet:before{content:"\f555"}
+.fa-tags:before{content:"\f02c"}
+.fa-eye:before{content:"\f06e"}
+.fa-comment-dots:before{content:"\f4ad"}
+.fa-phone:before{content:"\f095"}
+.fa-comment:before{content:"\f075"}
+.fa-info-circle:before{content:"\f05a"}
+.fa-list-alt:before{content:"\f022"}
+.fa-calculator:before{content:"\f1ec"}
+.fa-angle-down:before{content:"\f107"}
+.fa-bell:before{content:"\f0f3"}
+.fa-magnifying-glass:before,.fa-search:before{content:"\f002"}
+.fa-list-check:before{content:"\f0ae"}
+.fa-plus:before{content:"\2b"}
+.fa-store:before{content:"\f54e"}
+.fa-building:before{content:"\f1ad"}
+.fa-calendar:before{content:"\f133"}
+.fa-plus-circle:before{content:"\f055"}
+.fa-triangle-exclamation:before{content:"\f071"}
+.fa-share:before{content:"\f064"}
+.fa-paper-plane:before{content:"\f1d8"}
+.fa-print:before{content:"\f02f"}
+.fa-dollar-sign:before{content:"\24"}
+.fa-barcode:before{content:"\f02a"}
+.fa-whatsapp:before{content:"\f232"}
+.fa.fa-trash-o{font-family:"Font Awesome 6 Free";font-weight:400}
+.fa.fa-trash-o:before{content:"\f2ed"}
+.fa.fa-money:before{content:"\f3d1"}
+.fa.fa-file-excel-o{font-family:"Font Awesome 6 Free";font-weight:400}
+.fa.fa-file-excel-o:before{content:"\f1c3"}

@@ -1,0 +1,26 @@
+/*!
+ * Simple Line Icons 2.5.5 — subset of icons used by this app
+ * MIT License
+ * Copyright (c) 2016 Sabbir Ahmed & All Contributors
+ *
+ * Full license text: ../LICENSE.md
+ */
+@font-face{font-family:simple-line-icons;src:url(../fonts/Simple-Line-Icons.woff2) format("woff2");font-weight:400;font-style:normal;font-display:block}
+.icon-bar-chart,.icon-bell,.icon-directions,.icon-disc,.icon-docs,.icon-envelope,.icon-grid,.icon-home,.icon-plus,.icon-puzzle,.icon-rocket,.icon-speech,.icon-support,.icon-target,.icon-trash,.icon-user,.icon-wallet{font-family:simple-line-icons;speak:none;font-style:normal;font-weight:400;font-variant:normal;text-transform:none;line-height:1;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+.icon-bar-chart:before{content:"\e077"}
+.icon-user:before{content:"\e005"}
+.icon-directions:before{content:"\e041"}
+.icon-plus:before{content:"\e095"}
+.icon-disc:before{content:"\e022"}
+.icon-bell:before{content:"\e027"}
+.icon-wallet:before{content:"\e02a"}
+.icon-speech:before{content:"\e02c"}
+.icon-puzzle:before{content:"\e02d"}
+.icon-docs:before{content:"\e040"}
+.icon-trash:before{content:"\e054"}
+.icon-support:before{content:"\e056"}
+.icon-rocket:before{content:"\e05c"}
+.icon-home:before{content:"\e069"}
+.icon-grid:before{content:"\e06a"}
+.icon-envelope:before{content:"\e086"}
+.icon-target:before{content:"\e09e"}

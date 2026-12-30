@@ -327,32 +327,41 @@ function BulkBar({ rows, onDone }: { rows: Shipment[]; onDone: () => void }) {
       <div className="tools shipping-actions">
         <input className="counter-select" type="hidden" />
         <div className="icons-actions no-pointer">
+          <i className="fa fa-cube" aria-hidden="true" />
           <span className="shipping-action__label">عدد<span className="shipping-action__value" id="shippingsCounter">{rows.length}</span></span>
         </div>
         <div className="icons-actions no-pointer">
+          <i className="fa fa-wallet" aria-hidden="true" />
           <span className="shipping-action__label">مبلغ التحصيل<span className="shipping-action__value" id="shippingsPriceCount">{cod}</span></span>
         </div>
         <Link className="icons-actions hidden-print change-target" to="/shipping/dispatch" title="توجيه البيك أب للمناديب">
+          <i className="fa fa-share" aria-hidden="true" />
           <span className="shipping-action__label">توجيه البيك أب للمناديب</span>
         </Link>
         <div className="icons-actions no-pointer shipping-action-slot" aria-hidden="true" />
         <div className="icons-actions no-pointer shipping-action-slot" aria-hidden="true" />
         <div className="icons-actions hidden-print change-target getstatus" title="تعديل حالة الشحنات" onClick={() => setSelected(rows.map((r) => r.id))}>
+          <i className="fa fa-pen-to-square" aria-hidden="true" />
           <span className="shipping-action__label">تعديل حالة الشحنات</span>
         </div>
         <Link className="icons-actions hidden-print" to="/shipping/scan" title="Scan">
+          <i className="fa fa-barcode" aria-hidden="true" />
           <span className="shipping-action__label">Scan</span>
         </Link>
         <Link className="icons-actions hidden-print" to="/shipping/print/sheets" title="طباعة">
+          <i className="fa fa-print" aria-hidden="true" />
           <span className="btn-print"><span className="shipping-action__label">طباعة</span></span>
         </Link>
         <button type="button" className="icons-actions hidden-print" title="تصدير شيت" onClick={exportRows}>
+          <i className="fa fa-clipboard" aria-hidden="true" />
           <span className="shipping-action__label">تصدير شيت</span>
         </button>
         <Link className="icons-actions hidden-print" to={selected[0] ? `/shipping/print/label/${rows.find((r) => r.id === selected[0])?.waybill}` : "/shipping"} title="طباعة ملصق">
+          <i className="fa fa-tags" aria-hidden="true" />
           <span className="btn-print"><span className="shipping-action__label">طباعة ملصق</span></span>
         </Link>
         <Link className="icons-actions hidden-print" to="/shipping/whatsapp" title="WhatsApp">
+          <i className="fa-brands fa-whatsapp" aria-hidden="true" />
           <span className="btn-print"><span className="shipping-action__label">WhatsApp</span></span>
         </Link>
       </div>
@@ -962,18 +971,18 @@ export function DetailPage() {
         </div>
       </form>
       <div className="tools shipping-actions">
-        <div className="icons-actions hidden-print" id="call_api" title="اتصال بالمرسل اليه">{row.phone1 ? <a href={`tel:${row.phone1}`}><span className="shipping-action__label">اتصال بالمرسل اليه</span></a> : <span className="shipping-action__label">اتصال بالمرسل اليه</span>}</div>
-        <div className="icons-actions hidden-print call_api" title="اتصال بالتاجر"><Link to="/shipping/members"><span className="shipping-action__label">اتصال بالتاجر</span></Link></div>
-        <Link className="icons-actions hidden-print" id="check_shippings_btn" to="/shipping/scan" title="عدد مرات الفحص"><span className="shipping-action__label">عدد مرات الفحص</span></Link>
-        <Link className="icons-actions hidden-print" id="inventory_btn" to="/shipping/inventory" title="عدد مرات الجرد"><span className="shipping-action__label">عدد مرات الجرد</span></Link>
-        <Link className="icons-actions hidden-print" to="/shipping/whatsapp" title="ارسال رسالة"><span className="shipping-action__label">ارسال رسالة</span></Link>
-        <button type="button" className="icons-actions hidden-print change-target getstatus" title="تعديل حالة الشحنات" onClick={() => setOpen((prev) => ({ ...prev, status: true }))}><span className="shipping-action__label">تعديل حالة الشحنات</span></button>
-        <Link className="icons-actions hidden-print" to="/shipping/whatsapp" title="اختر احد النماذج "><span className="shipping-action__label">اختر احد النماذج </span></Link>
-        <Link className="icons-actions hidden-print" to={`/shipping/print/label/${row.waybill}?size=landscape`} title="طباعة"><span className="btn-print"><span className="shipping-action__label">طباعة</span></span></Link>
-        <Link className="icons-actions hidden-print" to={`/shipping/print/label/${row.waybill}`} title="طباعة ملصق"><span className="btn-print"><span className="shipping-action__label">طباعة ملصق</span></span></Link>
-        <button type="button" className="icons-actions hidden-print" title="تكاليف الشحن" onClick={() => setMsg(`تكاليف الشحن: ${row.shipping_fee ?? "—"}`)}><span className="btn-print"><span className="shipping-action__label">تكاليف الشحن</span></span></button>
-        <Link className="icons-actions hidden-print" to="/shipping/tasks" title="اضافة تاسك"><span className="btn-print"><span className="shipping-action__label">اضافة تاسك</span></span></Link>
-        <div className="icons-actions hidden-print" title="ارسال واتسأب للتاجر"><a href={row.phone1 ? `https://wa.me/2${row.phone1}` : "/shipping/whatsapp"} target="_blank" rel="noreferrer"><span className="shipping-action__label">ارسال واتسأب للتاجر</span></a></div>
+        <div className="icons-actions hidden-print" id="call_api" title="اتصال بالمرسل اليه"><i className="fa fa-phone" aria-hidden="true" />{row.phone1 ? <a href={`tel:${row.phone1}`}><span className="shipping-action__label">اتصال بالمرسل اليه</span></a> : <span className="shipping-action__label">اتصال بالمرسل اليه</span>}</div>
+        <div className="icons-actions hidden-print call_api" title="اتصال بالتاجر"><i className="fa fa-phone" aria-hidden="true" /><Link to="/shipping/members"><span className="shipping-action__label">اتصال بالتاجر</span></Link></div>
+        <Link className="icons-actions hidden-print" id="check_shippings_btn" to="/shipping/scan" title="عدد مرات الفحص"><i className="fa fa-barcode" aria-hidden="true" /><span className="shipping-action__label">عدد مرات الفحص</span></Link>
+        <Link className="icons-actions hidden-print" id="inventory_btn" to="/shipping/inventory" title="عدد مرات الجرد"><i className="fa fa-clipboard" aria-hidden="true" /><span className="shipping-action__label">عدد مرات الجرد</span></Link>
+        <Link className="icons-actions hidden-print" to="/shipping/whatsapp" title="ارسال رسالة"><i className="fa fa-comment" aria-hidden="true" /><span className="shipping-action__label">ارسال رسالة</span></Link>
+        <button type="button" className="icons-actions hidden-print change-target getstatus" title="تعديل حالة الشحنات" onClick={() => setOpen((prev) => ({ ...prev, status: true }))}><i className="fa fa-pen-to-square" aria-hidden="true" /><span className="shipping-action__label">تعديل حالة الشحنات</span></button>
+        <Link className="icons-actions hidden-print" to="/shipping/whatsapp" title="اختر احد النماذج "><i className="fa fa-comment-dots" aria-hidden="true" /><span className="shipping-action__label">اختر احد النماذج </span></Link>
+        <Link className="icons-actions hidden-print" to={`/shipping/print/label/${row.waybill}?size=landscape`} title="طباعة"><i className="fa fa-print" aria-hidden="true" /><span className="btn-print"><span className="shipping-action__label">طباعة</span></span></Link>
+        <Link className="icons-actions hidden-print" to={`/shipping/print/label/${row.waybill}`} title="طباعة ملصق"><i className="fa fa-tags" aria-hidden="true" /><span className="btn-print"><span className="shipping-action__label">طباعة ملصق</span></span></Link>
+        <button type="button" className="icons-actions hidden-print" title="تكاليف الشحن" onClick={() => setMsg(`تكاليف الشحن: ${row.shipping_fee ?? "—"}`)}><i className="fa fa-dollar-sign" aria-hidden="true" /><span className="btn-print"><span className="shipping-action__label">تكاليف الشحن</span></span></button>
+        <Link className="icons-actions hidden-print" to="/shipping/tasks" title="اضافة تاسك"><i className="fa fa-plus" aria-hidden="true" /><span className="btn-print"><span className="shipping-action__label">اضافة تاسك</span></span></Link>
+        <div className="icons-actions hidden-print" title="ارسال واتسأب للتاجر"><i className="fa-brands fa-whatsapp" aria-hidden="true" /><a href={row.phone1 ? `https://wa.me/2${row.phone1}` : "/shipping/whatsapp"} target="_blank" rel="noreferrer"><span className="shipping-action__label">ارسال واتسأب للتاجر</span></a></div>
       </div>
       {open.status && (
         <div className="section">
@@ -1233,7 +1242,7 @@ export function CheckPage() {
                 <td><span className="status-pill">{statusLabel(r.status_code)}</span></td>
                 <td>{lookups.couriers.find((c) => c.id === r.courier_id)?.name || ""}</td>
                 <td className="date-td">{r.updated_at ? cairoStamp(r.updated_at) : ""}</td>
-                <td className="text-center">{r.phone1 ? <a href={`https://wa.me/2${r.phone1}`}>WhatsApp</a> : ""}</td>
+                <td className="text-center">{r.phone1 ? <a className="wa-icon" href={`https://wa.me/2${r.phone1}`} aria-label="WhatsApp"><i className="fa-brands fa-whatsapp" /></a> : ""}</td>
               </tr>
             ))}
           </tbody>
@@ -1374,7 +1383,7 @@ export function PickupPage() {
             </tbody>
           </table>
         </div>
-        <div className="row" style={{ marginBottom: 35 }}>
+        <div className="row pickup-pager" style={{ marginBottom: 35 }}>
           <div className="col-md-3 pull-left">
             <select className="form-control input-circle inputs" defaultValue="50">
               <option value="20">20 عنصر</option>

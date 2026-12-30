@@ -382,6 +382,18 @@
   background: transparent;
   border: 0;
 }
+.zx-shell .icons-actions > i,
+.zx-shell .icons-actions i.fa,
+.zx-shell .icons-actions i.fa-brands,
+.zx-shell .icons-actions i.fa-solid,
+.zx-shell .icons-actions i.fa-regular {
+  display: block;
+  font-size: 24px;
+  line-height: 1;
+  width: 24px;
+  height: 24px;
+  text-align: center;
+}
 .zx-shell .shipping-action__label {
   display: block;
   width: 100%;
