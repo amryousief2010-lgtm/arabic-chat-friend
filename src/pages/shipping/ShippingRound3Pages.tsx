@@ -1860,28 +1860,52 @@ export function InventoryPage() {
     await (supabase as any).from("shipping_inventory_counts").insert({ scanned_waybills: scanned, missing_waybills: missing, extra_waybills: extra });
     setMsg(`مطابق ${scanned.length - extra.length} — ناقص ${missing.length} — زيادة ${extra.length}`);
   };
+  void openBranch; void openScan; void setOpenBranch; void setOpenScan;
+  const scanned = parseWaybillList(text).length;
   return (
-    <div>
-      <div className="zx-collapse">
-        <button type="button" onClick={() => setOpenBranch((v) => !v)}>فرع</button>
-        {openBranch && (
-          <div className="zx-card">
-            <label>فرع: <select value={branch} onChange={(e) => setBranch(e.target.value)}><option value="">اختار فرع</option>{lookups.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-            <button type="button" className="zx-btn" onClick={() => void run()}>بدء مطابقة الشحنات</button>
+    <div className="search no-print">
+      <form id="compare_form" onSubmit={(e) => { e.preventDefault(); void run(); }}>
+        <input type="hidden" id="shipments" name="shipments" value={text} />
+        <div className="row" style={{ paddingBottom: 8 }}>
+          <div className="col-md-4 col-sm-12">
+            <div className="form-group" style={{ marginBottom: 12 }}>
+              <label style={{ fontWeight: 700, marginBottom: 8, fontSize: 14, color: "#2c3e50" }}>
+                <i className="fa fa-building text-primary" style={{ marginLeft: 5 }} />
+                فرع:
+              </label>
+              <select className="col-md-12" id="storeSelect" value={branch} onChange={(e) => setBranch(e.target.value)}>
+                <option value="">اختار فرع</option>
+                {lookups.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            </div>
+            <div style={{ marginTop: 14 }}>
+              <button type="submit" className="btn btn-primary btn-block compare" style={{ padding: "10px 18px", fontSize: 15, fontWeight: 700, borderRadius: 6 }}>
+                <i className="fa fa-barcode" style={{ marginLeft: 6 }} />
+                بدء مطابقة الشحنات
+              </button>
+              <div style={{ marginTop: 7, fontSize: 12, color: "#888", textAlign: "center" }}>
+                <i className="fa fa-info-circle" /> اختر الفرع وامسح البوالص ثم اضغط مطابقة
+              </div>
+            </div>
           </div>
-        )}
-      </div>
-      <div className="zx-collapse">
-        <button type="button" onClick={() => setOpenScan((v) => !v)}>سكان ارقام البوالص الموجودة فعلياً في الفرع</button>
-        {openScan && (
-          <div className="zx-card">
-            <textarea className="zx-scan-box" value={text} onChange={(e) => setText(e.target.value)} placeholder="ضع المؤشر هنا وقم بمسح البوالص بالباركود مباشرة (كل بوليصة في سطر)..." />
-            <div>سكان ارقام البوالص الموجودة فعلياً في الفرع: {parseWaybillList(text).length} بوليصة مدخلة</div>
-            <Link to="/shipping/print/inventory">طباعة تقرير الجرد</Link>
-            {msg && <div>{msg}</div>}
+          <div className="col-md-8 col-sm-12">
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label style={{ fontWeight: 700, marginBottom: 8, fontSize: 14, color: "#2c3e50" }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <span>سكان ارقام البوالص الموجودة فعلياً في الفرع:</span>
+                </span>
+                <span className="badge" id="scanned_badge" style={{ backgroundColor: "#3598dc", fontSize: 12, fontWeight: 600 }}>
+                  <span id="scanned_count">{scanned}</span> بوليصة مدخلة
+                </span>
+              </label>
+              <textarea className="form-control" id="shipments_scan" name="shipments_waybills" style={{ width: "100%", height: 120, border: "2px dashed #3598dc", borderRadius: 8 }} value={text} onChange={(e) => setText(e.target.value)} placeholder="ضع المؤشر هنا وقم بمسح البوالص بالباركود مباشرة (كل بوليصة في سطر)..." />
+              <small className="text-muted" style={{ display: "block", marginTop: 6, color: "#777", fontSize: 12 }}>* قم بمسح بوالص الشحن باستخدام جهاز قارئ الباركود، وسيتم إدراج كل بوليصة تلقائيا</small>
+              <Link to="/shipping/print/inventory">طباعة تقرير الجرد</Link>
+              {msg && <div>{msg}</div>}
+            </div>
           </div>
-        )}
-      </div>
+        </div>
+      </form>
     </div>
   );
 }
