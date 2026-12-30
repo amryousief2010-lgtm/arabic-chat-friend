@@ -157,6 +157,7 @@ export function slaWithinDays(hours: number, slaDays = 3): boolean {
 }
 
 export type ReportShipment = {
+  id?: string;
   waybill: string;
   status_code: number;
   cod: number | null;

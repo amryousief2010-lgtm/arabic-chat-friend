@@ -54,16 +54,52 @@ function ReportTable({ title, rows, printTo }: { title: string; rows: Row[]; pri
   );
 }
 
-async function fetchAllRows<T>(table: string, columns: string): Promise<T[]> {
+function queryError(error: { message?: string } | null, fallback: string) {
+  return new Error(error?.message || fallback);
+}
+
+async function fetchAllRows<T extends { id?: string }>(table: string, columns: string): Promise<T[]> {
   const page = 1000;
   const rows: T[] = [];
-  for (let from = 0; from < 40000; from += page) {
-    const { data, error } = await (supabase as any).from(table).select(columns).order("id").range(from, from + page - 1);
-    if (error) throw error;
-    rows.push(...((data || []) as T[]));
-    if (!data || data.length < page) break;
+  let lastId: string | null = null;
+  for (let i = 0; i < 40; i += 1) {
+    let query = (supabase as any).from(table).select(columns).order("id").limit(page);
+    if (lastId) query = query.gt("id", lastId);
+    const { data, error } = await query;
+    if (error) throw queryError(error, `تعذر قراءة ${table}`);
+    const batch = (data || []) as T[];
+    rows.push(...batch);
+    if (batch.length < page) break;
+    lastId = batch[batch.length - 1]?.id || null;
+    if (!lastId) break;
   }
   return rows;
+}
+
+async function countShipments(apply?: (query: any) => any): Promise<number> {
+  let query = (supabase as any).from("shipping_shipments").select("id", { count: "exact", head: true });
+  if (apply) query = apply(query);
+  const { count, error } = await query;
+  if (error) throw queryError(error, "تعذر عد الشحنات");
+  return count ?? 0;
+}
+
+async function sumDeliveredCod(): Promise<number> {
+  const page = 1000;
+  let total = 0;
+  let lastId: string | null = null;
+  for (let i = 0; i < 40; i += 1) {
+    let query = (supabase as any).from("shipping_shipments").select("id, cod").eq("status_code", 5).order("id").limit(page);
+    if (lastId) query = query.gt("id", lastId);
+    const { data, error } = await query;
+    if (error) throw queryError(error, "تعذر جمع مبالغ التسليم");
+    const batch = (data || []) as { id: string; cod: number | null }[];
+    total += batch.reduce((sum, row) => sum + (Number(row.cod) || 0), 0);
+    if (batch.length < page) break;
+    lastId = batch[batch.length - 1]?.id || null;
+    if (!lastId) break;
+  }
+  return total;
 }
 
 function useReportData() {
@@ -199,25 +235,45 @@ export function SummaryDashboardPage() {
 }
 
 function ClerkSummaryDashboard() {
-  const data = useReportData();
-  if (!data.ready) return <div className="p-6">جاري تحميل لوحة الملخص…</div>;
-  if (data.loadError) return <div className="p-6 text-destructive">{data.loadError}</div>;
-  const delivered = data.ships.filter((s) => s.status_code === 5);
-  const returned = data.ships.filter((s) => [7, 8, 14].includes(s.status_code));
-  const collected = data.collections.reduce((n, r) => n + (Number(r.total_cod) || 0), 0);
-  const remitted = data.supply.reduce((n, r) => n + (Number(r.row_net) || Number(r.header_amount) || 0), 0);
-  const awaiting = data.ships.filter((s) => s.status_code === 5).reduce((n, s) => n + (Number(s.cod) || 0), 0) - collected;
-  const rows: Row[] = [
-    { البند: "سرعة الوصول / SLA 3 أيام", القيمة: "هدف 3 أيام" },
-    { البند: "إجمالي الشحنات", القيمة: data.ships.length },
-    { البند: "نسبة التسليم", القيمة: rate(delivered.length, data.ships.length) },
-    { البند: "نسبة المرتجع", القيمة: rate(returned.length, data.ships.length) },
-    { البند: "محصّل من المناديب", القيمة: collected },
-    { البند: "مورّد للراسل", القيمة: remitted },
-    { البند: "بانتظار التحصيل", القيمة: awaiting },
-    { البند: "سرعة التوريد", القيمة: "هدف 3 أيام" },
-    { البند: "سرعة التحصيل", القيمة: "هدف يومان" },
-  ];
+  const { user, loading: authLoading } = useAuth();
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  useEffect(() => {
+    if (authLoading || !user?.id) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [total, delivered, returned, deliveredCod, collections, supply] = await Promise.all([
+          countShipments(),
+          countShipments((query) => query.eq("status_code", 5)),
+          countShipments((query) => query.in("status_code", [7, 8, 14])),
+          sumDeliveredCod(),
+          fetchAllRows<{ id: string; total_cod: number | null }>("shipping_collection_reports", "id, total_cod"),
+          fetchAllRows<{ id: string; row_net: number | null; header_amount: number | null }>("shipping_supply_reports", "id, row_net, header_amount"),
+        ]);
+        if (cancelled) return;
+        const collected = collections.reduce((n, r) => n + (Number(r.total_cod) || 0), 0);
+        const remitted = supply.reduce((n, r) => n + (Number(r.row_net) || Number(r.header_amount) || 0), 0);
+        setRows([
+          { البند: "سرعة الوصول / SLA 3 أيام", القيمة: "هدف 3 أيام" },
+          { البند: "إجمالي الشحنات", القيمة: total },
+          { البند: "نسبة التسليم", القيمة: rate(delivered, total) },
+          { البند: "نسبة المرتجع", القيمة: rate(returned, total) },
+          { البند: "محصّل من المناديب", القيمة: collected },
+          { البند: "مورّد للراسل", القيمة: remitted },
+          { البند: "بانتظار التحصيل", القيمة: deliveredCod - collected },
+          { البند: "سرعة التوريد", القيمة: "هدف 3 أيام" },
+          { البند: "سرعة التحصيل", القيمة: "هدف يومان" },
+        ]);
+        setLoadError(null);
+      } catch (err) {
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : "تعذر تحميل اللوحة");
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [authLoading, user?.id]);
+  if (loadError) return <div className="p-6 text-destructive">{loadError}</div>;
+  if (!rows) return <div className="p-6">جاري تحميل لوحة الملخص…</div>;
   return <ReportTable title="لوحة الملخص" rows={rows} />;
 }
 
