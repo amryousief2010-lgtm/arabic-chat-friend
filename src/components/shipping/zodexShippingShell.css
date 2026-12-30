@@ -128,7 +128,7 @@
 .zx-table-tools select { min-height: 28px; border: 1px solid #d5dbe3; border-radius: 3px; margin-inline-start: 6px; }
 .zx-table-wrap { overflow-x: auto; background: #fff; border: 1px solid #e6e8ee; }
 .zx-table { width: 100%; border-collapse: collapse; background: #fff; font-size: 12px; }
-.zx-table th, .zx-table td { border: 1px solid #eceff3; padding: 7px 8px; text-align: right; vertical-align: middle; height: 36px; white-space: nowrap; }
+.zx-table th, .zx-table td { border: 1px solid #eceff3; padding: 7px 8px; text-align: right; vertical-align: middle; height: 36px; }
 .zx-detail-bar {
   display: flex; flex-wrap: wrap; gap: 18px; align-items: center;
   background: #1f1f1f; color: #fff; border-radius: 4px; padding: 10px 14px; margin-bottom: 10px; font-size: 13px;
@@ -175,7 +175,7 @@
 .zx-field input, .zx-field select, .zx-field textarea, .zx-shell .form-control {
   border: 1px solid #d5dbe3; border-radius: 16px; min-height: 32px; padding: 6px 12px; color: #333; background: #fff; width: 100%;
 }
-.zx-add-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 10px; margin-bottom: 8px; }
+.zx-add-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 14px; margin-bottom: 10px; align-items: start; }
 .zx-add-row label { display: grid; grid-template-columns: 42% 58%; gap: 6px; align-items: center; font-size: 13px; }
 .zx-add-row input, .zx-add-row select, .zx-add-row textarea { border: 1px dashed #9aa3ad; border-radius: 4px; min-height: 34px; }
 .zx-add-row .span-2 { grid-column: span 2; }
