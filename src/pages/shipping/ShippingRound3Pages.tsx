@@ -794,79 +794,112 @@ export function DetailPage() {
     await (supabase as any).from("shipping_shipments").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", row.id);
     void load();
   };
+  const field = (label: ReactNode, control: ReactNode, hidden = false) => (
+    <div className="col-md-3" style={{ marginBottom: 8, display: hidden ? "none" : undefined }}>
+      <label className="col-md-4" style={{ padding: 0 }}>{label}</label>
+      <div className="col-md-8" style={{ padding: 0 }}>{control}</div>
+    </div>
+  );
   return (
-    <div className="space-y-3">
-      <div className="zx-detail-bar">
-        <span>رقم البوليصة: <b>{row.waybill}</b></span>
-        <span>الراسل: <b>{row.sender_name || ""}</b></span>
-        <span>حالة الشحنة: <b>{statusLabel(row.status_code)}</b></span>
+    <>
+      <div className="sticky-shipment-header hidden-print">
+        <div className="info-group">
+          <div className="info-item"><span className="info-label">رقم البوليصة:</span><span className="info-value waybill-value" style={{ background: "yellow", color: "#000" }}>{row.waybill}<i className="fa fa-eye" id="shipmentTasksBtn" style={{ fontSize: 15, cursor: "pointer", marginRight: 6, color: "#000" }} title="عرض التاسكات" /></span></div>
+          <div className="info-item"><span className="info-label">الراسل:</span><span className="info-value shipper-value">{row.sender_name || ""}</span></div>
+          <div className="info-item"><span className="info-label">نوع الإضافة:</span><span className="info-value shipper-value">shippers_integration</span></div>
+        </div>
+        <div className="info-item"><span className="info-label">حالة الشحنة:</span><span className="info-value status-value">{statusLabel(row.status_code)}</span></div>
       </div>
-      <div className="zx-tiles">
-        {row.phone1 && <IconTile icon="fa-solid fa-phone" label="اتصال بالمرسل اليه" to={`tel:${row.phone1}`} />}
-        <IconTile icon="fa-solid fa-phone" label="اتصال بالتاجر" to="/shipping/members" />
-        <IconTile icon="fa-solid fa-barcode" label="عدد مرات الفحص" to="/shipping/scan" />
-        <IconTile icon="fa-solid fa-clipboard-list" label="عدد مرات الجرد" to="/shipping/inventory" />
-        <IconTile icon="fa-solid fa-comment" label="ارسال رسالة" to="/shipping/whatsapp" />
-        <IconTile icon="fa-solid fa-pen-to-square" label="تعديل حالة الشحنات" onClick={() => setOpen((prev) => ({ ...prev, status: true }))} />
-        <IconTile icon="fa-brands fa-whatsapp" label="اختر احد النماذج" to="/shipping/whatsapp" />
-        <IconTile icon="fa-solid fa-print" label="طباعة" to={`/shipping/print/label/${row.waybill}?size=landscape`} />
-        <IconTile icon="fa-solid fa-tag" label="طباعة ملصق" to={`/shipping/print/label/${row.waybill}`} />
-        <IconTile icon="fa-solid fa-wallet" label="تكاليف الشحن" onClick={() => setMsg(`تكاليف الشحن: ${row.shipping_fee ?? "—"}`)} />
-        <IconTile icon="fa-solid fa-clipboard-list" label="اضافة تاسك" to="/shipping/tasks" />
-        <IconTile icon="fa-brands fa-whatsapp" label="ارسال واتسأب للتاجر" to="/shipping/whatsapp" />
+      <form className="form-horizontal" id="add-shipment" onSubmit={(e) => e.preventDefault()}>
+        <div className="clearfix">
+          <div className="widget-body">
+            <div className="section">
+              <div className="row">
+                {field(<>الراسل<span className="requied">*</span></>, <input className="form-control input-circle" readOnly value={row.sender_name || ""} />, true)}
+                {field(<>المنطقة<span className="requied">*</span></>, (
+                  <select className="form-control input-circle area" id="sector_id" value={row.area_id || ""} onChange={(e) => void saveField({ area_id: e.target.value || null })}>
+                    <option value="">--اختار المنطقة--</option>
+                    {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                  </select>
+                ))}
+                {field("المدينة", <input className="gov_name form-control input-circle" readOnly value={lookups.governorates.find((g) => g.id === row.governorate_id)?.name || ""} />)}
+                {field("تكلفة الشحن", <input className="form-control input-circle delivery_cost" defaultValue={row.shipping_fee ?? ""} onBlur={(e) => void saveField({ shipping_fee: e.target.value ? Number(e.target.value) : null })} placeholder="تكلفة الشحن" />)}
+                {field("رقم البوليصة", <input className="form-control input-circle" readOnly value={row.waybill} style={{ background: "yellow" }} />, true)}
+                {field("مبلغ التحصيل", <input className="form-control input-circle fixNumbers price" defaultValue={row.cod ?? ""} onBlur={(e) => void saveField({ cod: e.target.value ? Number(e.target.value) : null })} placeholder="أدخل مبلغ التحصيل" />)}
+                {field("حالة الشحنة", <input className="form-control input-circle" disabled value={statusLabel(row.status_code)} />, true)}
+                {field("السماح بفتح الشحنة ", <input className="form-control input-circle" defaultValue="" />)}
+                <div className="col-md-12"><input className="btn blue pull-right" type="submit" value="تعديل" /></div>
+              </div>
+            </div>
+            <div className="section">
+              <div className="row">
+                <h3 className="col-md-12" style={{ marginTop: "auto" }}> بيانات المرسل اليه</h3>
+                {field(<>المرسل اليه<span className="requied">*</span></>, <input className="form-control input-circle" id="consignee" defaultValue={row.recipient_name || ""} onBlur={(e) => void saveField({ recipient_name: e.target.value })} />)}
+                {field(<>موبايل 1<span className="requied">*</span></>, <input className="form-control input-circle fixNumbers" id="phone_1" defaultValue={row.phone1 || ""} onBlur={(e) => void saveField({ phone1: e.target.value })} />)}
+                {field("موبايل 2", <input className="form-control input-circle fixNumbers" id="phone_2" defaultValue={row.phone2 || ""} onBlur={(e) => void saveField({ phone2: e.target.value || null })} />)}
+                {field("كود العميل", <input className="form-control input-circle" defaultValue="" readOnly />)}
+                <div className="col-md-6" style={{ marginBottom: 8 }}>
+                  <label className="col-md-2" style={{ padding: 0 }}>العنوان<span className="requied">*</span></label>
+                  <div className="col-md-10" style={{ padding: 0 }}><textarea className="form-control input-circle" defaultValue={row.address || ""} onBlur={(e) => void saveField({ address: e.target.value })} /></div>
+                </div>
+              </div>
+            </div>
+            <div className="section">
+              <div className="row">
+                <h3 className="col-md-12" style={{ marginTop: "auto" }}>بيانات الشحنة</h3>
+                <div className="col-md-6" style={{ marginBottom: 8 }}>
+                  <label style={{ margin: 0, fontWeight: "bold" }}>اسم المنتج</label>
+                  <textarea className="form-control input-circle product_name" defaultValue={row.product_text || ""} onBlur={(e) => void saveField({ product_text: e.target.value })} />
+                </div>
+                <div className="col-md-6" style={{ marginBottom: 8 }}>
+                  <label className="col-md-2" style={{ padding: 0 }}>الوصف</label>
+                  <div className="col-md-10" style={{ padding: 0 }}><textarea className="form-control input-circle" defaultValue="" readOnly /></div>
+                </div>
+                {field("رقم الطلب", <input className="form-control input-circle" readOnly value={row.order_id || ""} />)}
+                {field("الوزن", <input className="form-control input-circle fixNumbers" id="weight" defaultValue="" readOnly />)}
+                <div className="col-md-6" style={{ marginBottom: 8 }}>
+                  <label className="col-md-2" style={{ padding: 0 }}>الملاحظات</label>
+                  <div className="col-md-10" style={{ padding: 0 }}><textarea className="form-control input-circle" defaultValue={row.notes || ""} onBlur={(e) => void saveField({ notes: e.target.value })} /></div>
+                </div>
+                {field("الحجم", <input className="form-control input-circle" defaultValue="" readOnly />)}
+                {field("العدد", <input className="form-control input-circle quantity" defaultValue={row.pieces ?? ""} onBlur={(e) => void saveField({ pieces: e.target.value ? Number(e.target.value) : null })} />)}
+                {field("رقم الفلاير", <input className="form-control input-circle" defaultValue="" readOnly />)}
+                {field("نوع الخدمة", (
+                  <select className="form-control input-circle" id="service_type" value={row.service_type_id || ""} onChange={(e) => void saveField({ service_type_id: e.target.value ? Number(e.target.value) : null })}>
+                    <option value="">اختار نوع الخدمة</option>
+                    {(lookups.services.length ? lookups.services : SERVICE_TYPES).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                ))}
+              </div>
+            </div>
+            <div className="section">
+              <div className="row">
+                <h3 className="col-md-12" style={{ marginTop: "auto" }}>بيانات الراسل الفرعى</h3>
+                {field("اسم الراسل الفرعى", <input className="form-control input-circle" defaultValue="" readOnly />)}
+                {field("رقم الراسل الفرعى", <input className="form-control input-circle" defaultValue="" readOnly />)}
+                {field("منطقة الراسل الفرعى", <input className="form-control input-circle" defaultValue="" readOnly />)}
+                {field("عنوان الراسل الفرعى", <input className="form-control input-circle" defaultValue="" readOnly />)}
+              </div>
+            </div>
+          </div>
+        </div>
+      </form>
+      <div className="tools">
+        <div className="icons-actions hidden-print" id="call_api" title="اتصال بالمرسل اليه">{row.phone1 ? <a href={`tel:${row.phone1}`}><span className="shipping-action__label">اتصال بالمرسل اليه</span></a> : <span className="shipping-action__label">اتصال بالمرسل اليه</span>}</div>
+        <div className="icons-actions hidden-print call_api" title="اتصال بالتاجر"><Link to="/shipping/members"><span className="shipping-action__label">اتصال بالتاجر</span></Link></div>
+        <Link className="icons-actions hidden-print" id="check_shippings_btn" to="/shipping/scan" title="عدد مرات الفحص"><span className="shipping-action__label">عدد مرات الفحص</span></Link>
+        <Link className="icons-actions hidden-print" id="inventory_btn" to="/shipping/inventory" title="عدد مرات الجرد"><span className="shipping-action__label">عدد مرات الجرد</span></Link>
+        <Link className="icons-actions hidden-print" to="/shipping/whatsapp" title="ارسال رسالة"><span className="shipping-action__label">ارسال رسالة</span></Link>
+        <button type="button" className="icons-actions hidden-print change-target getstatus" title="تعديل حالة الشحنات" onClick={() => setOpen((prev) => ({ ...prev, status: true }))}><span className="shipping-action__label">تعديل حالة الشحنات</span></button>
+        <Link className="icons-actions hidden-print" to="/shipping/whatsapp" title="اختر احد النماذج "><span className="shipping-action__label">اختر احد النماذج </span></Link>
+        <Link className="icons-actions hidden-print" to={`/shipping/print/label/${row.waybill}?size=landscape`} title="طباعة"><span className="btn-print"><span className="shipping-action__label">طباعة</span></span></Link>
+        <Link className="icons-actions hidden-print" to={`/shipping/print/label/${row.waybill}`} title="طباعة ملصق"><span className="btn-print"><span className="shipping-action__label">طباعة ملصق</span></span></Link>
+        <button type="button" className="icons-actions hidden-print" title="تكاليف الشحن" onClick={() => setMsg(`تكاليف الشحن: ${row.shipping_fee ?? "—"}`)}><span className="btn-print"><span className="shipping-action__label">تكاليف الشحن</span></span></button>
+        <Link className="icons-actions hidden-print" to="/shipping/tasks" title="اضافة تاسك"><span className="btn-print"><span className="shipping-action__label">اضافة تاسك</span></span></Link>
+        <div className="icons-actions hidden-print" title="ارسال واتسأب للتاجر"><a href={row.phone1 ? `https://wa.me/2${row.phone1}` : "/shipping/whatsapp"} target="_blank" rel="noreferrer"><span className="shipping-action__label">ارسال واتسأب للتاجر</span></a></div>
       </div>
-      <Portlet title="بيانات الشحنة">
-        <div className="zx-form-grid">
-          <label className="zx-field">الراسل<input value={row.sender_name || ""} readOnly /></label>
-          <label className="zx-field">المنطقة
-            <select value={row.area_id || ""} onChange={(e) => void saveField({ area_id: e.target.value || null })}>
-              <option value="">اختار المنطقة</option>
-              {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
-          </label>
-          <label className="zx-field">المدينة<input value={lookups.governorates.find((g) => g.id === row.governorate_id)?.name || ""} readOnly /></label>
-          <label className="zx-field">تكلفة الشحن<input defaultValue={row.shipping_fee ?? ""} onBlur={(e) => void saveField({ shipping_fee: e.target.value ? Number(e.target.value) : null })} /></label>
-          <label className="zx-field">رقم البوليصة<input value={row.waybill} readOnly /></label>
-          <label className="zx-field">مبلغ التحصيل<input defaultValue={row.cod ?? ""} onBlur={(e) => void saveField({ cod: e.target.value ? Number(e.target.value) : null })} /></label>
-          <label className="zx-field">حالة الشحنة<input value={statusLabel(row.status_code)} readOnly /></label>
-          <label className="zx-field">السماح بفتح الشحنة<input value="" readOnly /></label>
-        </div>
-        <h3 className="zx-section-title">بيانات المرسل اليه</h3>
-        <div className="zx-form-grid">
-          <label className="zx-field">المرسل اليه<input defaultValue={row.recipient_name || ""} onBlur={(e) => void saveField({ recipient_name: e.target.value })} /></label>
-          <label className="zx-field">موبايل 1<input defaultValue={row.phone1 || ""} onBlur={(e) => void saveField({ phone1: e.target.value })} /></label>
-          <label className="zx-field">موبايل 2<input defaultValue={row.phone2 || ""} onBlur={(e) => void saveField({ phone2: e.target.value || null })} /></label>
-          <label className="zx-field">كود العميل<input defaultValue="" readOnly /></label>
-          <label className="zx-field">العنوان<input defaultValue={row.address || ""} onBlur={(e) => void saveField({ address: e.target.value })} /></label>
-          <label className="zx-field">رابط الموقع كاملاً<input defaultValue="" readOnly /></label>
-        </div>
-        <h3 className="zx-section-title">بيانات الشحنة</h3>
-        <div className="zx-form-grid">
-          <label className="zx-field">اسم المنتج<textarea defaultValue={row.product_text || ""} onBlur={(e) => void saveField({ product_text: e.target.value })} /></label>
-          <label className="zx-field">الوصف<textarea defaultValue="" readOnly /></label>
-          <label className="zx-field">رقم الطلب<input value={row.order_id || ""} readOnly /></label>
-          <label className="zx-field">الوزن<input defaultValue="" readOnly /></label>
-          <label className="zx-field">الملاحظات<textarea defaultValue={row.notes || ""} onBlur={(e) => void saveField({ notes: e.target.value })} /></label>
-          <label className="zx-field">الحجم<input defaultValue="" readOnly /></label>
-          <label className="zx-field">العدد<input defaultValue={row.pieces ?? ""} onBlur={(e) => void saveField({ pieces: e.target.value ? Number(e.target.value) : null })} /></label>
-          <label className="zx-field">رقم الفلاير<input defaultValue="" readOnly /></label>
-          <label className="zx-field">نوع الخدمة
-            <select value={row.service_type_id || ""} onChange={(e) => void saveField({ service_type_id: e.target.value ? Number(e.target.value) : null })}>
-              <option value="">اختار نوع الخدمة</option>
-              {(lookups.services.length ? lookups.services : SERVICE_TYPES).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </label>
-        </div>
-        <h3 className="zx-section-title">بيانات الراسل الفرعى</h3>
-        <div className="zx-form-grid">
-          <label className="zx-field">اسم الراسل الفرعى<input defaultValue="" readOnly /></label>
-          <label className="zx-field">رقم الراسل الفرعى<input defaultValue="" readOnly /></label>
-          <label className="zx-field">منطقة الراسل الفرعى<input defaultValue="" readOnly /></label>
-          <label className="zx-field">عنوان الراسل الفرعى<input defaultValue="" readOnly /></label>
-        </div>
-      </Portlet>
-      <Portlet title="تعديل الحالة">
-        <div className="zx-actions">
+      {open.status && (
+        <div className="section">
           <select value={to} onChange={(e) => setTo(e.target.value)}>
             <option value="">الحالة التالية</option>
             {nexts.map((c) => <option key={c} value={c}>{statusLabel(c)}</option>)}
@@ -878,30 +911,77 @@ export function DetailPage() {
             </select>
           )}
           {(Number(to) === 6 || Number(to) === 800) && <input type="date" value={postpone} onChange={(e) => setPostpone(e.target.value)} />}
-          <button type="button" className="zx-btn" onClick={() => { if (window.confirm("تأكيد تعديل حالة الشحنة؟")) void changeStatus(); }}>حفظ الحالة</button>
-          {msg && <div className="text-destructive text-sm w-full">{msg}</div>}
+          <button type="button" className="btn blue" onClick={() => { if (window.confirm("تأكيد تعديل حالة الشحنة؟")) void changeStatus(); }}>حفظ الحالة</button>
+          {msg && <div>{msg}</div>}
         </div>
-      </Portlet>
-      {section("history", `حالات الشحن ${history.length}`, (
-        <table className="table table-striped table-bordered table-condensed">
-          <thead><tr>{["رقم", "الأدمن", "تاريخ الحالة", "وقت الحالة", "حالة الشحنة", "الملاحظات"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-          <tbody>{(history.length ? history : [{ id: row.id, created_at: row.updated_at || row.created_at, actor_id: row.created_by, to_code: row.status_code, note: row.notes }]).map((h, i) => {
-            const stamp = h.created_at ? new Date(h.created_at) : null;
-            const date = stamp && !Number.isNaN(stamp.getTime()) ? stamp.toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" }) : "";
-            const time = stamp && !Number.isNaN(stamp.getTime()) ? stamp.toLocaleTimeString("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit" }) : "";
-            return <tr key={h.id}><td>{i + 1}</td><td>{people[h.actor_id] || ""}</td><td>{date}</td><td>{time}</td><td>{statusLabel(h.to_code)}</td><td>{h.note || ""}</td></tr>;
-          })}</tbody>
-        </table>
-      ))}
-      {section("notes", `الملاحظات على الشحنة ${notes.length}`, (
-        <>
-          <div className="flex gap-2">
-            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="اكتب ملاحظتك ..." />
-            <Button onClick={() => void addNote()}>اضافة ملاحظة</Button>
+      )}
+      <div className="accordion panel-group shipment-history-accordion" id="accordion_1" style={{ margin: "15px 10px" }}>
+        <div className="panel panel-default system-accordion-panel">
+          <div className="panel-heading system-accordion-heading">
+            <h4 className="panel-title system-accordion-title">
+              <button type="button" className="accordion-toggle shipment-accordion-toggle system-accordion-toggle" onClick={() => setOpen((prev) => ({ ...prev, history: !prev.history }))}>
+                <span className="shipment-accordion-title">حالات الشحن</span>
+                <span className="shipment-accordion-count badgeTap system-accordion-count">{history.length || 1}</span>
+              </button>
+            </h4>
           </div>
-          {notes.map((n) => <div key={n.id} className="border rounded p-2 text-sm">{n.body}</div>)}
-        </>
-      ))}
+          {open.history && (
+            <div className="panel-collapse collapse in" id="collapse_1_1">
+              <div className="panel-body">
+                <table className="table table-bordered table-condensed table-striped table-vertical-center checkboxs js-table-sortable">
+                  <thead>
+                    <tr>
+                      <th>رقم</th><th>الأدمن</th><th>تاريخ الحالة</th><th>حالة الشحنة</th><th>العهدة الحالية</th><th> سبب فشل التسليم</th><th>لوكيشن الحالة</th><th>موعد التأجيل </th><th>الملاحظات</th><th>حذف</th><th>الصورة</th><th>رفع الصور</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(history.length ? history : [{ id: row.id, created_at: row.updated_at || row.created_at, actor_id: row.created_by, to_code: row.status_code, note: row.notes }]).map((h, i) => {
+                      const stamp = h.created_at ? new Date(h.created_at) : null;
+                      const date = stamp && !Number.isNaN(stamp.getTime()) ? stamp.toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" }) : "";
+                      return <tr key={h.id} className="selectable"><td className="center">{i + 1}</td><td className="center">{people[h.actor_id] || ""}</td><td>{date}</td><td>{statusLabel(h.to_code)}</td><td /><td /><td /><td>{row.postpone_date || ""}</td><td>{h.note || ""}</td><td /><td /><td /></tr>;
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="accordion panel-group" id="accordion_4" style={{ margin: "15px 10px" }}>
+        <div className="panel panel-default system-accordion-panel">
+          <div className="panel-heading system-accordion-heading">
+            <h4 className="panel-title system-accordion-title">
+              <button type="button" className="accordion-toggle accordion-toggle-styled system-accordion-toggle" onClick={() => setOpen((prev) => ({ ...prev, notes: !prev.notes }))}>
+                الملاحظات على الشحنة
+                <span className="badgeTap system-accordion-count">{notes.length}</span>
+              </button>
+            </h4>
+          </div>
+          {open.notes && (
+            <div className="panel-collapse collapse in" id="collapse_3_4">
+              <div className="panel-body">
+                <div className="col-md-12">
+                  <ul className="comments-list" id="comments-list" style={{ marginTop: 0, padding: 0, listStyle: "none" }}>
+                    <li>
+                      <div className="comment-main-level row" style={{ marginBottom: 10 }}>
+                        <div className="col-md-6">
+                          <textarea className="form-control input-circle" id="recordNots" placeholder=" اكتب ملاحظتك  ..." rows={5} value={note} onChange={(e) => setNote(e.target.value)} style={{ borderRadius: 3, background: "#ececec" }} />
+                        </div>
+                        <div className="col-md-6">
+                          <div className="pull-left" style={{ marginTop: 3 }}>
+                            <button type="button" className="btn default" onClick={() => void addNote()} style={{ backgroundColor: "#c0cad8", marginTop: 16 }}><i className="fa fa-plus-circle" /> اضافة ملاحظة</button>
+                          </div>
+                        </div>
+                      </div>
+                    </li>
+                  </ul>
+                  {notes.map((n) => <div key={n.id}>{n.body}</div>)}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
       {section("sheets", `الشيتات التى توجد بها الشحنة ${sheets.length}`, sheets.map((s) => <div key={s.id}>شيت {s.sheet_no} — {s.sheet_type} — {s.status}</div>))}
       {section("sender", "بيانات الراسل", <div>فرع الراسل: فرع المهندسين — {row.sender_name || "نعام العاصمة"}</div>)}
       {section("chats", "المحادثات المتعلقة بالشحنة 0", <div>لا توجد محادثات محفوظة لهذه البوليصة.</div>)}
@@ -912,7 +992,7 @@ export function DetailPage() {
       {section("wa-official", "المحادثة الرسمية (WhatsApp Official) 0", <div>لا توجد رسائل.</div>)}
       {section("wa-auto", "رسائل WhatsApp (Automated) 0", <div>لا توجد رسائل.</div>)}
       {section("courier-msg", "رسائل من موبايل المندوب 0", <div>لا توجد رسائل.</div>)}
-    </div>
+    </>
   );
 }
 
