@@ -20,20 +20,32 @@ type Cash = {
   awaitingRemit: number;
 };
 
-async function fetchAll<T extends { id?: string }>(table: string, columns: string): Promise<T[]> {
+async function fetchAll<T extends Record<string, unknown>>(table: string, columns: string, key = "id"): Promise<T[]> {
   const page = 1000;
   const rows: T[] = [];
-  let lastId: string | null = null;
+  let lastKey: string | null = null;
   for (let i = 0; i < 40; i += 1) {
-    let query = (supabase as any).from(table).select(columns).order("id").limit(page);
-    if (lastId) query = query.gt("id", lastId);
+    let query = (supabase as any).from(table).select(columns).order(key).limit(page);
+    if (lastKey) query = query.gt(key, lastKey);
     const { data, error } = await query;
     if (error) throw error;
     const batch = (data || []) as T[];
     rows.push(...batch);
     if (batch.length < page) break;
-    lastId = batch[batch.length - 1]?.id || null;
-    if (!lastId) break;
+    lastKey = batch[batch.length - 1]?.[key] ? String(batch[batch.length - 1][key]) : null;
+    if (!lastKey) break;
+  }
+  return rows;
+}
+
+async function fetchPaged<T>(table: string, columns: string): Promise<T[]> {
+  const page = 1000;
+  const rows: T[] = [];
+  for (let from = 0; from < 40000; from += page) {
+    const { data, error } = await (supabase as any).from(table).select(columns).order("waybill").range(from, from + page - 1);
+    if (error) throw error;
+    rows.push(...((data || []) as T[]));
+    if (!data || data.length < page) break;
   }
   return rows;
 }
@@ -97,8 +109,8 @@ export function ShippingPerformanceDashboard() {
         const branchRows = await fetchAll<{ id: string; name: string }>("shipping_branches", "id, name");
         const collectionRows = await fetchAll<{ id: string; total_cod: number; created_at: string; courier_id: string | null }>("shipping_collection_reports", "id, total_cod, created_at, courier_id");
         const supplyRows = await fetchAll<{ id: string; row_net: number; header_amount: number; created_at: string; sender_name: string | null }>("shipping_supply_reports", "id, row_net, header_amount, created_at, sender_name");
-        const collectionItemRows = await fetchAll<{ id: string; waybill: string; cod: number }>("shipping_collection_items", "id, waybill, cod");
-        const supplyItemRows = await fetchAll<{ id: string; waybill: string }>("shipping_supply_items", "id, waybill");
+        const collectionItemRows = await fetchPaged<{ waybill: string; cod: number }>("shipping_collection_items", "waybill, cod");
+        const supplyItemRows = await fetchPaged<{ waybill: string }>("shipping_supply_items", "waybill");
         if (cancelled) return;
         const idMap = new Map(shipmentRows.map((row) => [row.waybill, row.id]));
         setShips(shipmentRows);
