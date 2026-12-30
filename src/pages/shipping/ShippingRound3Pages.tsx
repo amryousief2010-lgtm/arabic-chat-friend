@@ -334,84 +334,138 @@ function useShipmentQuery(status?: number | number[]) {
   return { rows, total, error, page, setPage, pageSize, setPageSize, filters, setFilters, applied, setApplied, load };
 }
 
-function BulkBar({ rows, onDone }: { rows: Shipment[]; onDone: () => void }) {
+function BulkBar({ rows, selected, onDone }: {
+  rows: Shipment[];
+  selected: string[];
+  onDone: () => void;
+}) {
   const { roles } = useAuth();
-  const [selected, setSelected] = useState<string[]>([]);
+  const navigate = useNavigate();
   const [next, setNext] = useState("");
-  const cod = rows.reduce((s, r) => s + (Number(r.cod) || 0), 0);
+  const [msg, setMsg] = useState("");
+  const [codOpen, setCodOpen] = useState(false);
+  const [codValue, setCodValue] = useState("");
+  const [statusOpen, setStatusOpen] = useState(false);
+  const chosen = rows.filter((r) => selected.includes(r.id));
+  const cod = chosen.reduce((s, r) => s + (Number(r.cod) || 0), 0);
+  const bills = chosen.map((r) => r.waybill).join(",");
+  const requireSelection = () => {
+    if (chosen.length) { setMsg(""); return true; }
+    setMsg("حدد شحنة واحدة على الأقل");
+    return false;
+  };
   const exportRows = () => {
-    const chosen = rows.filter((r) => selected.includes(r.id));
-    const list = chosen.length ? chosen : rows;
-    const csv = ["waybill,recipient,cod,status", ...list.map((r) => `${r.waybill},${r.recipient_name || ""},${r.cod ?? ""},${r.status_code}`)].join("\n");
+    if (!requireSelection()) return;
+    const csv = ["waybill,recipient,cod,status", ...chosen.map((r) => `${r.waybill},${r.recipient_name || ""},${r.cod ?? ""},${r.status_code}`)].join("\n");
     const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url; a.download = "shipments.csv"; a.click();
     URL.revokeObjectURL(url);
+    setMsg(`تم تصدير ${chosen.length} شحنة`);
+  };
+  const openCod = () => {
+    if (!requireSelection()) return;
+    if (!shippingCan(roles, "edit_cod")) { setMsg("ليست لديك صلاحية تعديل المحصل"); return; }
+    if (chosen.length !== 1) { setMsg("تعديل المحصل يتم لشحنة واحدة"); return; }
+    setCodValue(String(chosen[0].cod ?? ""));
+    setCodOpen(true);
+  };
+  const saveCod = async () => {
+    const row = chosen[0];
+    if (!row) return;
+    const value = codValue.trim() === "" ? null : Number(codValue);
+    if (value != null && !Number.isFinite(value)) { setMsg("مبلغ التحصيل غير صالح"); return; }
+    const { error } = await (supabase as any).from("shipping_shipments").update({ cod: value, updated_at: new Date().toISOString() }).eq("id", row.id);
+    if (error) { setMsg(error.message); return; }
+    setCodOpen(false);
+    setMsg(`تم تعديل محصل ${row.waybill}`);
+    onDone();
   };
   const applyStatus = async () => {
     if (!shippingCan(roles, "change_status")) return;
-    if (!selected.length || !next) return;
-    if (!window.confirm(`تأكيد تعديل حالة ${selected.length} شحنة إلى ${statusLabel(Number(next))}؟`)) return;
-    for (const id of selected) {
-      const row = rows.find((r) => r.id === id);
-      if (!row || !canTransition(row.status_code, Number(next))) continue;
-      await (supabase as any).from("shipping_shipments").update({ status_code: Number(next), updated_at: new Date().toISOString() }).eq("id", id);
-      await (supabase as any).from("shipping_status_history").insert({ shipment_id: id, from_code: row.status_code, to_code: Number(next), note: "تعديل جماعي" });
+    if (!requireSelection() || !next) { setMsg("اختر الحالة والشحنات"); return; }
+    if (!window.confirm(`تأكيد تعديل حالة ${chosen.length} شحنة إلى ${statusLabel(Number(next))}؟`)) return;
+    let changed = 0;
+    for (const row of chosen) {
+      if (!canTransition(row.status_code, Number(next))) continue;
+      await (supabase as any).from("shipping_shipments").update({ status_code: Number(next), updated_at: new Date().toISOString() }).eq("id", row.id);
+      await (supabase as any).from("shipping_status_history").insert({ shipment_id: row.id, from_code: row.status_code, to_code: Number(next), note: "تعديل جماعي" });
+      changed += 1;
     }
+    setMsg(changed ? `تم تعديل حالة ${changed} شحنة` : "لا يمكن نقل الشحنات المحددة إلى هذه الحالة");
     onDone();
+  };
+  const go = (path: string) => {
+    if (!requireSelection()) return;
+    navigate(path);
   };
   return (
     <form id="makeActions" onSubmit={(e) => e.preventDefault()}>
-      <span id="msg-notSelect" style={{ color: "red" }} />
+      <span id="msg-notSelect" style={{ color: "red" }}>{msg}</span>
       <div className="tools shipping-actions">
-        <input className="counter-select" type="hidden" />
-        <div className="icons-actions no-pointer">
+        <input className="counter-select" type="hidden" value={chosen.length} />
+        <button type="button" className="icons-actions" title="عدد" onClick={() => setMsg(chosen.length ? `المحدد ${chosen.length} من ${rows.length}` : "حدد شحنة واحدة على الأقل")}>
           <Package {...ACTION_ICON} />
-          <span className="shipping-action__label">عدد<span className="shipping-action__value" id="shippingsCounter">{rows.length}</span></span>
-        </div>
-        <div className="icons-actions no-pointer">
+          <span className="shipping-action__label">عدد<span className="shipping-action__value" id="shippingsCounter">{chosen.length}</span></span>
+        </button>
+        <button type="button" className="icons-actions" title="مبلغ التحصيل" onClick={openCod}>
           <Wallet {...ACTION_ICON} />
           <span className="shipping-action__label">مبلغ التحصيل<span className="shipping-action__value" id="shippingsPriceCount">{cod}</span></span>
-        </div>
-        <Link className="icons-actions hidden-print change-target" to="/shipping/dispatch" title="توجيه البيك أب للمناديب">
+        </button>
+        <button type="button" className="icons-actions hidden-print change-target" title="توجيه البيك أب للمناديب" onClick={() => go(`/shipping/dispatch?ids=${chosen.map((r) => r.id).join(",")}`)}>
           <Forward {...ACTION_ICON} />
           <span className="shipping-action__label">توجيه البيك أب للمناديب</span>
-        </Link>
-        <Link className="icons-actions hidden-print" to="/shipping/sheets?type=travel" title="التوجيه لوكلاء ميجا">
+        </button>
+        <button type="button" className="icons-actions hidden-print" title="التوجيه لوكلاء ميجا" onClick={() => go(`/shipping/sheets?type=travel&waybills=${encodeURIComponent(bills)}`)}>
           <Truck {...ACTION_ICON} />
           <span className="shipping-action__label">التوجيه لوكلاء ميجا</span>
-        </Link>
-        <Link className="icons-actions hidden-print" to="/shipping/members" title="توجيه الشحنات إلى شبكة الوكلاء">
+        </button>
+        <button type="button" className="icons-actions hidden-print" title="توجيه الشحنات إلى شبكة الوكلاء" onClick={() => go(`/shipping/members?ids=${chosen.map((r) => r.id).join(",")}`)}>
           <NetworkIcon />
           <span className="shipping-action__label">توجيه الشحنات إلى شبكة الوكلاء</span>
-        </Link>
-        <div className="icons-actions hidden-print change-target getstatus" title="تعديل حالة الشحنات" onClick={() => setSelected(rows.map((r) => r.id))}>
+        </button>
+        <button type="button" className="icons-actions hidden-print change-target getstatus" title="تعديل حالة الشحنات" onClick={() => { if (requireSelection()) setStatusOpen(true); }}>
           <SquarePen {...ACTION_ICON} />
           <span className="shipping-action__label">تعديل حالة الشحنات</span>
-        </div>
-        <Link className="icons-actions hidden-print" to="/shipping/scan" title="Scan">
+        </button>
+        <button type="button" className="icons-actions hidden-print" title="Scan" onClick={() => go(`/shipping/scan?waybills=${encodeURIComponent(bills)}`)}>
           <ScanBarcode {...ACTION_ICON} />
           <span className="shipping-action__label">Scan</span>
-        </Link>
-        <Link className="icons-actions hidden-print" to="/shipping/print/sheets" title="طباعة">
+        </button>
+        <button type="button" className="icons-actions hidden-print" title="طباعة" onClick={() => { if (requireSelection()) window.print(); }}>
           <Printer {...ACTION_ICON} />
           <span className="btn-print"><span className="shipping-action__label">طباعة</span></span>
-        </Link>
+        </button>
         <button type="button" className="icons-actions hidden-print" title="تصدير شيت" onClick={exportRows}>
           <ClipboardList {...ACTION_ICON} />
           <span className="shipping-action__label">تصدير شيت</span>
         </button>
-        <Link className="icons-actions hidden-print" to={selected[0] ? `/shipping/print/label/${rows.find((r) => r.id === selected[0])?.waybill}` : "/shipping"} title="طباعة ملصق">
+        <button type="button" className="icons-actions hidden-print" title="طباعة ملصق" onClick={() => go(`/shipping/print/label/${chosen[0]?.waybill || ""}`)}>
           <ThermalPrinterIcon />
           <span className="btn-print"><span className="shipping-action__label">طباعة ملصق</span></span>
-        </Link>
-        <Link className="icons-actions hidden-print" to="/shipping/whatsapp" title="WhatsApp">
+        </button>
+        <button type="button" className="icons-actions hidden-print" title="WhatsApp" onClick={() => {
+          if (!requireSelection()) return;
+          const phone = chosen[0]?.phone1;
+          if (!phone) { setMsg("لا يوجد موبايل للشحنة المحددة"); return; }
+          window.open(`https://wa.me/2${phone}`, "_blank", "noopener,noreferrer");
+          setMsg(`تم فتح واتساب ${chosen[0].waybill}`);
+        }}>
           <MessageCircle {...ACTION_ICON} />
           <span className="btn-print"><span className="shipping-action__label">WhatsApp</span></span>
-        </Link>
+        </button>
       </div>
-      {shippingCan(roles, "change_status") && (
+      {codOpen && chosen[0] && (
+        <div className="shipping-cod-edit" id="cod-edit" role="dialog" aria-label="تعديل المحصل">
+          <label>تعديل المحصل {chosen[0].waybill}
+            <input className="form-control input-circle" value={codValue} onChange={(e) => setCodValue(e.target.value)} />
+          </label>
+          <button type="button" className="btn blue" onClick={() => void saveCod()}>حفظ المحصل</button>
+          <button type="button" className="btn btn-default" onClick={() => setCodOpen(false)}>إلغاء</button>
+        </div>
+      )}
+      {shippingCan(roles, "change_status") && statusOpen && (
         <div className="row">
           <div className="col-md-3 hidden-print" style={{ width: "auto", float: "right" }}>
             <div className="d-flex my-3">
@@ -468,7 +522,7 @@ export function AllShipmentsPage({ status, title }: { status?: number | number[]
         onSearch={() => { q.setPage(0); q.setApplied(q.filters); }}
         onReset={() => { q.setFilters(EMPTY_FILTERS); q.setApplied(EMPTY_FILTERS); q.setPage(0); }}
       />
-      <BulkBar rows={q.rows} onDone={() => void q.load()} />
+      <BulkBar rows={q.rows} selected={selected} onDone={() => void q.load()} />
       <div className="colvis-wrapper hidden-print">
         <div className="dropdown colvis-dropdown-group">
           <button type="button" className="btn btn-default dropdown-toggle colvis-toggle-btn" onClick={() => setColsOpen((v) => !v)}>
@@ -1129,7 +1183,8 @@ export function DetailPage() {
 }
 
 export function ScanPage() {
-  const [text, setText] = useState("");
+  const incomingWaybills = new URLSearchParams(useLocation().search).get("waybills") || "";
+  const [text, setText] = useState(incomingWaybills.split(",").filter(Boolean).join("\n"));
   const [byPhone, setByPhone] = useState(false);
   const [result, setResult] = useState<string>("");
   const [found, setFound] = useState<Shipment[]>([]);
@@ -1257,7 +1312,7 @@ export function CheckPage() {
         </div>
       </div>
       <FilterBar filters={q.filters} setFilters={q.setFilters} onSearch={() => { q.setPage(0); q.setApplied(q.filters); }} onReset={() => { q.setFilters(EMPTY_FILTERS); q.setApplied(EMPTY_FILTERS); }} />
-      <BulkBar rows={q.rows} onDone={() => void q.load()} />
+      <BulkBar rows={q.rows} selected={[]} onDone={() => void q.load()} />
       <div className="colvis-wrapper hidden-print">
         <button type="button" className="btn btn-default dropdown-toggle colvis-toggle-btn">
           <i className="fa fa-columns" />
@@ -1815,7 +1870,9 @@ export function CourierShipmentsPage() {
 
 export function SheetsPage() {
   const lookups = useShippingLookups();
-  const type = new URLSearchParams(useLocation().search).get("type") || "pickup";
+  const sheetParams = new URLSearchParams(useLocation().search);
+  const type = sheetParams.get("type") || "pickup";
+  const incomingWaybills = sheetParams.get("waybills") || "";
   const [rows, setRows] = useState<any[]>([]);
   const [day, setDay] = useState<number | null>(null);
   const [waybill, setWaybill] = useState("");
@@ -1833,8 +1890,9 @@ export function SheetsPage() {
     if (sheetNo) q = q.eq("sheet_no", Number(sheetNo));
     const { data } = await q;
     let list = data || [];
-    if (waybill.trim()) {
-      const ship = await (supabase as any).from("shipping_shipments").select("id").ilike("waybill", `%${waybill.trim()}%`).limit(20);
+    const billFilter = waybill.trim() || incomingWaybills.split(",")[0] || "";
+    if (billFilter) {
+      const ship = await (supabase as any).from("shipping_shipments").select("id").ilike("waybill", `%${billFilter}%`).limit(20);
       const ids = (ship.data || []).map((r: any) => r.id);
       const items = ids.length ? await (supabase as any).from("shipping_sheet_items").select("sheet_id").in("shipment_id", ids) : { data: [] };
       const sheetIds = new Set((items.data || []).map((r: any) => r.sheet_id));
@@ -1842,7 +1900,7 @@ export function SheetsPage() {
     }
     setRows(list);
   };
-  useEffect(() => { void load(); }, [type]);
+  useEffect(() => { void load(); }, [type, incomingWaybills]);
   const shown = rows.filter((r) => !day || new Date(r.created_at).getDate() === day);
   return (
     <>

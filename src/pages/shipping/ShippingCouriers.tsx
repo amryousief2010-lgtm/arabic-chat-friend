@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -75,6 +75,7 @@ function useBranches() {
 }
 
 export function MembersPage() {
+  const routedIds = new URLSearchParams(useLocation().search).get("ids") || "";
   const { roles, user } = useAuth();
   const branches = useBranches();
   const [rows, setRows] = useState<Courier[]>([]);
@@ -99,6 +100,7 @@ export function MembersPage() {
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle>الأعضاء — المناديب</CardTitle>
+        {routedIds && <div className="text-sm">شحنات محددة للتوجيه: {routedIds.split(",").filter(Boolean).length}</div>}
         {shippingCan(roles, "add_member") && <Button asChild><Link to="/shipping/members/new">اضافة عضو</Link></Button>}
       </CardHeader>
       <CardContent className="space-y-2">
@@ -322,6 +324,7 @@ export function DispatchPage() {
   const [scan, setScan] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [sheets, setSheets] = useState<any[]>([]);
+  const requestedIds = new URLSearchParams(useLocation().search).get("ids") || "";
 
   const load = useCallback(async () => {
     const c = await (supabase as any).from("shipping_couriers").select("*").eq("active", true).order("display_name");
@@ -333,6 +336,11 @@ export function DispatchPage() {
     setSheets((sh.data || []).filter((r: any) => visibleForShippingScope(r.branch_id, scopeBranch)));
   }, [user?.id]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const ids = requestedIds.split(",").map((id) => id.trim()).filter(Boolean);
+    if (!ids.length || !ready.length) return;
+    setPicked(ids.filter((id) => ready.some((row) => row.id === id)));
+  }, [requestedIds, ready]);
 
   const toggle = (id: string) => setPicked((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
 

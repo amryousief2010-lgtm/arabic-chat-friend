@@ -744,3 +744,70 @@
   .zx-shell.zx-embedded .modern-search-group { width: auto; }
   .zx-shell.zx-embedded .ai-bot-label { font-size: 12px; }
 }
+
+.zx-shell .colvis-wrapper { position: relative; }
+.zx-shell .colvis-menu-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: auto;
+  z-index: 40;
+  display: block;
+  width: 280px;
+  max-height: 420px;
+  overflow: auto;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid #c8d5eb;
+  border-radius: 6px;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12);
+}
+.zx-shell .colvis-actions,
+.zx-shell .colvis-search-box { display: flex; gap: 8px; margin-bottom: 8px; }
+.zx-shell .colvis-search-box input { width: 100%; }
+.zx-shell .colvis-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.zx-shell .colvis-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 4px 6px;
+  white-space: nowrap;
+  line-height: 20px;
+}
+.zx-shell .colvis-item input[type="checkbox"] {
+  position: static;
+  float: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: 0 0 16px;
+}
+.zx-shell .colvis-title {
+  display: inline;
+  position: static;
+  float: none;
+}
+.zx-shell #status option,
+.zx-shell #action option {
+  color: #183b70;
+  background: #fff;
+}
+.zx-shell .shipping-cod-edit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid #c8d5eb;
+  border-radius: 6px;
+}
+.zx-shell .shipping-cod-edit label { display: flex; align-items: center; gap: 8px; margin: 0; }
+.zx-shell .shipping-cod-edit input { width: 140px; }

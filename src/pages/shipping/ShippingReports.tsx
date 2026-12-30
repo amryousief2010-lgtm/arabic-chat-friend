@@ -54,7 +54,20 @@ function ReportTable({ title, rows, printTo }: { title: string; rows: Row[]; pri
   );
 }
 
+async function fetchAllRows<T>(table: string, columns: string): Promise<T[]> {
+  const page = 1000;
+  const rows: T[] = [];
+  for (let from = 0; from < 40000; from += page) {
+    const { data, error } = await (supabase as any).from(table).select(columns).order("id").range(from, from + page - 1);
+    if (error) throw error;
+    rows.push(...((data || []) as T[]));
+    if (!data || data.length < page) break;
+  }
+  return rows;
+}
+
 function useReportData() {
+  const { user, loading: authLoading } = useAuth();
   const [ships, setShips] = useState<ReportShipment[]>([]);
   const [couriers, setCouriers] = useState<any[]>([]);
   const [govs, setGovs] = useState<any[]>([]);
@@ -63,32 +76,46 @@ function useReportData() {
   const [supply, setSupply] = useState<any[]>([]);
   const [collections, setCollections] = useState<any[]>([]);
   const [ops, setOps] = useState<any[]>([]);
+  const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   useEffect(() => {
+    if (authLoading || !user?.id) return;
+    let cancelled = false;
+    setReady(false);
     void (async () => {
-      const [s, c, g, b, sf, su, co, op] = await Promise.all([
-        (supabase as any).from("shipping_shipments").select("waybill, status_code, cod, created_at, updated_at, courier_id, branch_id, governorate_id, failure_reason_id, sender_name").limit(5000),
-        (supabase as any).from("shipping_couriers").select("id, display_name, branch_id"),
-        (supabase as any).from("shipping_governorates").select("id, name"),
-        (supabase as any).from("shipping_branches").select("id, name"),
-        (supabase as any).from("shipping_safes").select("*"),
-        (supabase as any).from("shipping_supply_reports").select("*"),
-        (supabase as any).from("shipping_collection_reports").select("*"),
-        (supabase as any).from("shipping_fin_ops").select("op_type, amount, expense_branch, sender_branch, created_at"),
-      ]);
-      setShips(s.data || []);
-      setCouriers(c.data || []);
-      setGovs(g.data || []);
-      setBranches(b.data || []);
-      setSafes(sf.data || []);
-      setSupply(su.data || []);
-      setCollections(co.data || []);
-      setOps(op.data || []);
+      try {
+        const [s, c, g, b, sf, su, co, op] = await Promise.all([
+          fetchAllRows<ReportShipment>("shipping_shipments", "id, waybill, status_code, cod, created_at, updated_at, courier_id, branch_id, governorate_id, failure_reason_id, sender_name"),
+          fetchAllRows<any>("shipping_couriers", "id, display_name, branch_id"),
+          fetchAllRows<any>("shipping_governorates", "id, name"),
+          fetchAllRows<any>("shipping_branches", "id, name"),
+          fetchAllRows<any>("shipping_safes", "*"),
+          fetchAllRows<any>("shipping_supply_reports", "*"),
+          fetchAllRows<any>("shipping_collection_reports", "*"),
+          fetchAllRows<any>("shipping_fin_ops", "id, op_type, amount, expense_branch, sender_branch, created_at"),
+        ]);
+        if (cancelled) return;
+        setShips(s);
+        setCouriers(c);
+        setGovs(g);
+        setBranches(b);
+        setSafes(sf);
+        setSupply(su);
+        setCollections(co);
+        setOps(op);
+        setLoadError(null);
+      } catch (err) {
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : "تعذر تحميل اللوحة");
+      } finally {
+        if (!cancelled) setReady(true);
+      }
     })();
-  }, []);
+    return () => { cancelled = true; };
+  }, [authLoading, user?.id]);
   const govName = (id: string | null | undefined) => govs.find((g) => g.id === id)?.name || "بدون محافظة";
   const courierName = (id: string | null | undefined) => couriers.find((c) => c.id === id)?.display_name || "بدون مندوب";
   const branchName = (id: string | null | undefined) => branches.find((b) => b.id === id)?.name || "بدون فرع";
-  return { ships, couriers, safes, supply, collections, ops, govName, courierName, branchName };
+  return { ships, couriers, safes, supply, collections, ops, govName, courierName, branchName, ready, loadError };
 }
 
 export function ReportsIndexPage() {
@@ -173,6 +200,8 @@ export function SummaryDashboardPage() {
 
 function ClerkSummaryDashboard() {
   const data = useReportData();
+  if (!data.ready) return <div className="p-6">جاري تحميل لوحة الملخص…</div>;
+  if (data.loadError) return <div className="p-6 text-destructive">{data.loadError}</div>;
   const delivered = data.ships.filter((s) => s.status_code === 5);
   const returned = data.ships.filter((s) => [7, 8, 14].includes(s.status_code));
   const collected = data.collections.reduce((n, r) => n + (Number(r.total_cod) || 0), 0);
@@ -194,6 +223,8 @@ function ClerkSummaryDashboard() {
 
 export function HomeDashboardPage() {
   const data = useReportData();
+  if (!data.ready) return <div className="p-6">جاري تحميل لوحة الشحن…</div>;
+  if (data.loadError) return <div className="p-6 text-destructive">{data.loadError}</div>;
   const collected = data.ships.filter((s) => s.status_code === 5).reduce((n, s) => n + (Number(s.cod) || 0), 0);
   const revenue = data.ops.filter((o) => ["تكلفة التوصيل", "تكلفة الارتجاع", "تكلفة وزن زائد"].includes(o.op_type)).reduce((n, o) => n + (Number(o.amount) || 0), 0);
   const expenses = data.ops.filter((o) => String(o.op_type || "").includes("مصروف") || o.op_type === "أجور و مرتبات").reduce((n, o) => n + (Number(o.amount) || 0), 0);
