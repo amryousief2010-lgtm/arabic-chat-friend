@@ -1,4 +1,5 @@
 import { ReactNode, Suspense, createContext, lazy, useCallback, useContext } from "react";
+import { useLocation } from "react-router-dom";
 import AppSidebar from "./AppSidebar";
 import MobileNavigation from "./MobileNavigation";
 import PullToRefreshIndicator from "./PullToRefresh";
@@ -47,6 +48,7 @@ const DashboardLayoutInner = ({ children }: DashboardLayoutProps) => {
   // children without sidebar/header/widgets so the parent app shell is not duplicated.
   const isEmbed = typeof window !== "undefined"
     && new URLSearchParams(window.location.search).get("embed") === "1";
+  const shippingShell = useLocation().pathname.startsWith("/shipping");
 
   // Enable real-time order notifications + daily/weekly role reminders
   useOrderNotifications();
@@ -75,6 +77,14 @@ const DashboardLayoutInner = ({ children }: DashboardLayoutProps) => {
   const { currentIndex, totalPages, canGoNext, canGoPrev } = useSwipeNavigation({
     isEnabled: isMobile,
   });
+
+  if (shippingShell) {
+    return (
+      <DashboardLayoutContext.Provider value={true}>
+        {children}
+      </DashboardLayoutContext.Provider>
+    );
+  }
 
   if (isEmbed) {
     return (

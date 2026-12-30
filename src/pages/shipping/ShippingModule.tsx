@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -13,8 +13,22 @@ import {
 import { isShippingCourierOnly, maskShippingPhone, shippingCan } from "@/lib/shipping/permissions";
 import { visibleForShippingScope } from "@/lib/shipping/employeeRoles";
 import { normalizeImportPhone } from "@/lib/shipping/importNormalize";
-import { formatSyncIndicator } from "@/lib/shipping/liveSync";
+import { formatSyncIndicator, orderCod } from "@/lib/shipping/liveSync";
 import { parseWaybillList } from "@/lib/shipping/print";
+import { cairoDay, cairoStamp, prepaidOf, productTextFromItems } from "@/lib/shipping/display";
+import { MISSING_SCREENS } from "@/lib/shipping/zodexNav";
+import { ZodexShippingShell } from "@/components/shipping/ZodexShippingShell";
+import {
+  AddBranchPage, BranchDashboardPage, BranchKpisPage, BranchShipmentsPage,
+  CashSheetsPage, DeletedFinOpsPage, ExportFinPage, ExportShipmentsPage,
+  InventoryLogPage, NoAreaShipmentsPage, NoDataPage, NotesPage, OperatingShipmentsPage,
+  OverdueOperatingPage, ShipperAccountsPage, ShipperShipmentsPage, StoreOperatingPage,
+} from "./ShippingWorkingScreens";
+import {
+  AddSheetPage, AiNeededPage, AllShipmentsPage, BranchTimingsPage, CheckPage, CourierShipmentsPage,
+  DelayedPage, DetailPage, ExcelUploadPage, HomePage, InventoryPage, NewShipmentPage, PickupPage,
+  ReturnsPage, ScanPage, SellerAppPage, SheetsPage, TermsPage,
+} from "./ShippingRound3Pages";
 
 const WaybillPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.WaybillPrintPage })));
 const DispatchPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.DispatchPrintPage })));
@@ -52,7 +66,6 @@ const AccountsImportPage = lazy(() => import("./ShippingAccounts").then((m) => (
 const ReportsIndexPage = lazy(() => import("./ShippingReports").then((m) => ({ default: m.ReportsIndexPage })));
 const ReportPage = lazy(() => import("./ShippingReports").then((m) => ({ default: m.ReportPage })));
 const SummaryDashboardPage = lazy(() => import("./ShippingReports").then((m) => ({ default: m.SummaryDashboardPage })));
-const HomeDashboardPage = lazy(() => import("./ShippingReports").then((m) => ({ default: m.HomeDashboardPage })));
 const TasksPage = lazy(() => import("./ShippingModules").then((m) => ({ default: m.TasksPage })));
 const ChatsPage = lazy(() => import("./ShippingModules").then((m) => ({ default: m.ChatsPage })));
 const ClientRequestsPage = lazy(() => import("./ShippingModules").then((m) => ({ default: m.ClientRequestsPage })));
@@ -75,63 +88,23 @@ type Shipment = {
   postpone_date: string | null;
   created_at: string;
   branch_id: string | null;
+  sender_name?: string | null;
 };
 
-const NAV = [
-  ["/shipping", "كافة الشحنات"],
-  ["/shipping/new", "اضافة شحنة"],
-  ["/shipping/pickup", "طلبات البيك أب"],
-  ["/shipping/scan", "قراءة الباركود"],
-  ["/shipping/postponed", "الشحنات المؤجلة"],
-  ["/shipping/failed", "فشل التسليم"],
-  ["/shipping/returns", "متابعة المرتجعات"],
-  ["/shipping/sheets", "الشيتات"],
-  ["/shipping/inventory", "جرد الشحنات"],
-  ["/shipping/branches", "الفروع"],
-  ["/shipping/areas", "الأحياء والأسعار"],
-  ["/shipping/import", "استيراد زودكس"],
-  ["/shipping/members", "الأعضاء"],
-  ["/shipping/dispatch", "شيت التوزيع"],
-  ["/shipping/receive-couriers", "الاستلام من المناديب"],
-  ["/shipping/kpis", "مؤشرات المناديب"],
-  ["/shipping/courier-stats", "إحصائيات المندوب اليومية"],
-  ["/shipping/courier-turnover", "دوران المندوب"],
-  ["/shipping/locations", "لوكيشن المناديب"],
-  ["/shipping/staff", "مستويات الإدارة"],
-  ["/shipping/courier", "شحناتي"],
-  ["/shipping/accounts", "العمليات المالية"],
-  ["/shipping/accounts/safes", "الخزن"],
-  ["/shipping/accounts/collections", "تقارير التحصيل"],
-  ["/shipping/accounts/supply", "تقارير التوريد"],
-  ["/shipping/accounts/expenses", "المصروفات"],
-  ["/shipping/accounts/cash", "تقرير الخزنة"],
-  ["/shipping/accounts/branches", "تكاليف الفروع"],
-  ["/shipping/accounts/review", "مراجعة المحاسب"],
-  ["/shipping/accounts/import", "استيراد الحسابات"],
-  ["/shipping/reports", "التقارير"],
-  ["/shipping/dashboard", "لوحة الملخص"],
-  ["/shipping/home", "لوحة الشحن"],
-  ["/shipping/tasks", "التاسكات"],
-  ["/shipping/chats", "المحادثات"],
-  ["/shipping/requests", "طلبات العملاء"],
-  ["/shipping/complaints", "الشكاوي"],
-  ["/shipping/whatsapp", "واتساب"],
-  ["/shipping/stock", "مخزون الراسل"],
-] as const;
-
-const COURIER_NAV = [
-  ["/shipping/courier", "شحناتي اليوم"],
-] as const;
-
-function useShipments(status?: number | number[]) {
+function useShipments(status?: number | number[], page = 0, pageSize = 50, search = "") {
   const { user } = useAuth();
   const [rows, setRows] = useState<Shipment[]>([]);
+  const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
-    let q = (supabase as any).from("shipping_shipments").select("*").order("created_at", { ascending: false }).limit(500);
+    const from = page * pageSize;
+    let q = (supabase as any).from("shipping_shipments").select("id, waybill, recipient_name, phone1, phone2, address, status_code, cod, shipping_fee, product_text, notes, created_at, updated_at, branch_id, courier_id, sender_name, order_id", { count: "planned" }).order("created_at", { ascending: false }).order("id", { ascending: false }).range(from, from + pageSize - 1);
     if (typeof status === "number") q = q.eq("status_code", status);
     if (Array.isArray(status)) q = q.in("status_code", status);
-    const { data, error: err } = await q;
+    const term = search.trim();
+    if (term) q = q.or(`waybill.ilike.%${term}%,phone1.ilike.%${term}%,recipient_name.ilike.%${term}%`);
+    const { data, error: err, count } = await q;
+    setTotal(count ?? 0);
     if (err) setError(err.message);
     let scopeBranch: string | null = null;
     if (user?.id) {
@@ -139,9 +112,9 @@ function useShipments(status?: number | number[]) {
       scopeBranch = scope.data?.branch_id ?? null;
     }
     setRows(((data || []) as Shipment[]).filter((r) => visibleForShippingScope(r.branch_id, scopeBranch)));
-  }, [status, user?.id]);
+  }, [status, user?.id, page, pageSize, search]);
   useEffect(() => { void load(); }, [load]);
-  return { rows, error, load };
+  return { rows, total, error, load };
 }
 
 function ShipmentTable({ rows, fullPhone }: { rows: Shipment[]; fullPhone: boolean }) {
@@ -171,7 +144,7 @@ function ShipmentTable({ rows, fullPhone }: { rows: Shipment[]; fullPhone: boole
             {filtered.map((r) => (
               <tr key={r.id} className="border-t">
                 <td className="p-2 font-mono"><Link className="text-primary underline" to={`/shipping/${r.waybill}`}>{r.waybill}</Link></td>
-                <td className="p-2 whitespace-nowrap">{r.created_at?.slice(0, 10)}</td>
+                <td className="p-2 whitespace-nowrap">{cairoDay(r.created_at)}</td>
                 <td className="p-2">{r.recipient_name || "—"}</td>
                 <td className="p-2 font-mono" dir="ltr">{maskShippingPhone(r.phone1, fullPhone)}</td>
                 <td className="p-2 max-w-[180px] truncate">{r.address || "—"}</td>
@@ -188,9 +161,64 @@ function ShipmentTable({ rows, fullPhone }: { rows: Shipment[]; fullPhone: boole
   );
 }
 
-function ListPage({ status, title, printTo }: { status?: number | number[]; title: string; printTo?: string }) {
+function ShipmentBulkBar({ rows }: { rows: Shipment[] }) {
   const { roles } = useAuth();
-  const { rows, error } = useShipments(status);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [next, setNext] = useState("");
+  const cod = rows.reduce((s, r) => s + (Number(r.cod) || 0), 0);
+  const exportRows = () => {
+    const chosen = rows.filter((r) => selected.includes(r.id));
+    const list = chosen.length ? chosen : rows;
+    const csv = ["waybill,recipient,cod,status", ...list.map((r) => `${r.waybill},${r.recipient_name || ""},${r.cod ?? ""},${r.status_code}`)].join("\n");
+    const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "shipments.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  const applyStatus = async () => {
+    if (!shippingCan(roles, "change_status")) return;
+    if (!selected.length || !next) return;
+    if (!window.confirm(`تأكيد تعديل حالة ${selected.length} شحنة إلى ${statusLabel(Number(next))}؟`)) return;
+    for (const id of selected) {
+      const row = rows.find((r) => r.id === id);
+      if (!row || !canTransition(row.status_code, Number(next))) continue;
+      await (supabase as any).from("shipping_shipments").update({ status_code: Number(next), updated_at: new Date().toISOString() }).eq("id", id);
+      await (supabase as any).from("shipping_status_history").insert({ shipment_id: id, from_code: row.status_code, to_code: Number(next), note: "تعديل جماعي" });
+    }
+    window.location.reload();
+  };
+  return (
+    <div className="zx-actions">
+      <span>عدد {rows.length}</span>
+      <span>مبلغ التحصيل {cod}</span>
+      <button type="button" className="zx-btn" onClick={() => setSelected(rows.map((r) => r.id))}>تحديد الصفحة</button>
+      <Link className="zx-btn" to="/shipping/dispatch">توجيه البيك أب للمناديب</Link>
+      <Link className="zx-btn" to="/shipping/scan">Scan</Link>
+      <Link className="zx-btn" to="/shipping/print/sheets">طباعة</Link>
+      <button type="button" className="zx-btn" onClick={exportRows}>تصدير شيت</button>
+      <Link className="zx-btn" to={selected[0] ? `/shipping/print/label/${rows.find((r) => r.id === selected[0])?.waybill}` : "/shipping"}>طباعة ملصق</Link>
+      <Link className="zx-btn" to="/shipping/whatsapp">WhatsApp</Link>
+      {shippingCan(roles, "change_status") && (
+        <>
+          <select value={next} onChange={(e) => setNext(e.target.value)}>
+            <option value="">تعديل حالة الشحنات</option>
+            {SHIPPING_STATUSES.map((s) => <option key={s.code} value={s.code}>{s.nameAr}</option>)}
+          </select>
+          <button type="button" className="zx-btn" onClick={() => void applyStatus()}>تنفيذ</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function OldListPage({ status, title, printTo }: { status?: number | number[]; title: string; printTo?: string }) {
+  const { roles } = useAuth();
+  const [page, setPage] = useState(0);
+  const search = new URLSearchParams(useLocation().search).get("q") || "";
+  const { rows, total, error } = useShipments(status, page, 50, search);
   const fullPhone = shippingCan(roles, "view_shipment");
   return (
     <Card>
@@ -199,17 +227,55 @@ function ListPage({ status, title, printTo }: { status?: number | number[]; titl
         {printTo && <Button variant="outline" asChild><Link to={printTo}>طباعة الإيصال</Link></Button>}
       </CardHeader>
       <CardContent>
+        <ShipmentBulkBar rows={rows} />
         {error && <div className="text-destructive text-sm mb-2">{error}</div>}
+        <div className="text-sm mb-2">العدد الكلي: {total} — الصفحة {page + 1} من {Math.max(1, Math.ceil(total / 50))}</div>
         <ShipmentTable rows={rows} fullPhone={fullPhone} />
+        <div className="zx-actions">
+          <button type="button" className="zx-btn" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>السابق</button>
+          <button type="button" className="zx-btn" disabled={(page + 1) * 50 >= total} onClick={() => setPage((p) => p + 1)}>التالي</button>
+        </div>
       </CardContent>
     </Card>
   );
 }
 
-function NewShipmentPage() {
+function OldNewShipmentPage() {
   const nav = useNavigate();
-  const [form, setForm] = useState({ waybill: "", recipient_name: "", phone1: "", address: "", cod: "", product_text: "", service_type_id: "1" });
+  const [form, setForm] = useState({
+    waybill: "", sender_name: "نعام العاصمة", sender_phone: "", sender_address: "",
+    recipient_name: "", phone1: "", phone2: "", client_code: "", address: "", area: "",
+    shipping_fee: "", location: "", product_text: "", cod: "", service_type_id: "1",
+    description: "", order_number: "", flyer: "", notes: "", weight: "", size: "", quantity: "",
+  });
   const [err, setErr] = useState<string | null>(null);
+  const [prefillMsg, setPrefillMsg] = useState<string | null>(null);
+  const set = (key: keyof typeof form, value: string) => setForm((prev) => ({ ...prev, [key]: value }));
+
+  const prefillFromOrder = async () => {
+    const orderNumber = form.order_number.trim();
+    if (!orderNumber) { setPrefillMsg("اكتب رقم الطلب أولاً"); return; }
+    const { data: order } = await (supabase as any).from("orders")
+      .select("id, order_number, total, delivery_fee, notes, delivery_address, deposit_amount, vodafone_cash_amount, instapay_amount, bank_transfer_amount, other_amount, customers(name, phone, phone2, address)")
+      .eq("order_number", orderNumber).maybeSingle();
+    if (!order) { setPrefillMsg("رقم الطلب غير موجود"); return; }
+    const { data: items } = await (supabase as any).from("order_items").select("quantity, product_name, is_gift, offer_name").eq("order_id", order.id);
+    const customer = order.customers || {};
+    const cod = orderCod(Number(order.total), prepaidOf(order));
+    setForm((prev) => ({
+      ...prev,
+      recipient_name: customer.name || prev.recipient_name,
+      phone1: customer.phone || prev.phone1,
+      phone2: customer.phone2 || prev.phone2,
+      address: order.delivery_address || customer.address || prev.address,
+      shipping_fee: order.delivery_fee != null ? String(order.delivery_fee) : prev.shipping_fee,
+      cod: cod != null ? String(cod) : prev.cod,
+      product_text: productTextFromItems(items || [], prev.product_text),
+      notes: order.notes || prev.notes,
+    }));
+    setPrefillMsg("تم ملء بيانات الطلب. الإرسال إلى زودكس لم يتغير.");
+  };
+
   const save = async () => {
     setErr(null);
     const waybill = form.waybill.trim().toUpperCase();
@@ -218,35 +284,73 @@ function NewShipmentPage() {
       return;
     }
     const { data: user } = await supabase.auth.getUser();
+    let orderId: string | null = null;
+    if (form.order_number.trim()) {
+      const { data: order } = await (supabase as any).from("orders").select("id").eq("order_number", form.order_number.trim()).maybeSingle();
+      orderId = order?.id ?? null;
+    }
     const { error } = await (supabase as any).from("shipping_shipments").insert({
-      waybill, recipient_name: form.recipient_name, phone1: normalizeImportPhone(form.phone1), address: form.address,
-      cod: Number(form.cod), product_text: form.product_text, service_type_id: Number(form.service_type_id),
-      status_code: 1, sender_name: "نعام العاصمة", sender_zodex_id: 215, created_by: user.user?.id,
+      waybill, recipient_name: form.recipient_name, phone1: normalizeImportPhone(form.phone1), phone2: form.phone2 || null,
+      address: form.address, cod: Number(form.cod), shipping_fee: form.shipping_fee ? Number(form.shipping_fee) : null,
+      product_text: form.product_text, notes: form.notes || null, service_type_id: Number(form.service_type_id),
+      status_code: 1, sender_name: form.sender_name || "نعام العاصمة", sender_zodex_id: 215, created_by: user.user?.id,
+      order_id: orderId, pieces: form.quantity && Number.isInteger(Number(form.quantity)) ? Number(form.quantity) : null,
     });
     if (error) { setErr(error.message); return; }
     nav(`/shipping/${waybill}`);
   };
   return (
-    <Card>
-      <CardHeader><CardTitle>اضافة شحنة — الراسل نعام العاصمة</CardTitle></CardHeader>
-      <CardContent className="grid gap-2 max-w-xl">
-        <Input placeholder="رقم البوليصة ZX" value={form.waybill} onChange={(e) => setForm({ ...form, waybill: e.target.value })} />
-        <Input placeholder="اسم المستلم *" value={form.recipient_name} onChange={(e) => setForm({ ...form, recipient_name: e.target.value })} />
-        <Input placeholder="موبايل 1 *" value={form.phone1} onChange={(e) => setForm({ ...form, phone1: e.target.value })} />
-        <Input placeholder="العنوان *" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-        <Input placeholder="مبلغ التحصيل *" value={form.cod} onChange={(e) => setForm({ ...form, cod: e.target.value })} />
-        <Input placeholder="اسم المنتج" value={form.product_text} onChange={(e) => setForm({ ...form, product_text: e.target.value })} />
-        <select className="border rounded h-10 px-2" value={form.service_type_id} onChange={(e) => setForm({ ...form, service_type_id: e.target.value })}>
-          {SERVICE_TYPES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
-        {err && <div className="text-destructive text-sm">{err}</div>}
-        <Button onClick={() => void save()}>حفظ</Button>
-      </CardContent>
-    </Card>
+    <div className="zx-card">
+      <h2>اضافة شحنة</h2>
+      <div className="zx-grid">
+        <label>الراسل *<Input value={form.sender_name} onChange={(e) => set("sender_name", e.target.value)} /></label>
+        <label>اسم الراسل الفرعى<Input value={form.sender_name} onChange={(e) => set("sender_name", e.target.value)} /></label>
+        <label>رقم الراسل الفرعى<Input value={form.sender_phone} onChange={(e) => set("sender_phone", e.target.value)} /></label>
+        <label>عنوان الراسل الفرعى<Input value={form.sender_address} onChange={(e) => set("sender_address", e.target.value)} /></label>
+        <label>منطقة الراسل الفرعى<Input value={form.area} onChange={(e) => set("area", e.target.value)} /></label>
+      </div>
+      <h2>بيانات المستلم (المرسل اليه)</h2>
+      <div className="zx-grid">
+        <label>موبايل 1 *<Input value={form.phone1} onChange={(e) => set("phone1", e.target.value)} placeholder="اكتب رقم الموبايل ثم أضغط Enter" /></label>
+        <label>الاسم *<Input value={form.recipient_name} onChange={(e) => set("recipient_name", e.target.value)} /></label>
+        <label>موبايل 2<Input value={form.phone2} onChange={(e) => set("phone2", e.target.value)} /></label>
+        <label>كود العميل<Input value={form.client_code} onChange={(e) => set("client_code", e.target.value)} /></label>
+        <label>العنوان *<Input value={form.address} onChange={(e) => set("address", e.target.value)} /></label>
+        <label>المنطقة *<Input value={form.area} onChange={(e) => set("area", e.target.value)} /></label>
+        <label>تكلفة الشحن<Input value={form.shipping_fee} onChange={(e) => set("shipping_fee", e.target.value)} /></label>
+        <label>رابط الموقع كاملاً<Input value={form.location} onChange={(e) => set("location", e.target.value)} /></label>
+      </div>
+      <h2>بيانات الشحنة</h2>
+      <div className="zx-grid">
+        <label>اسم المنتج<textarea value={form.product_text} onChange={(e) => set("product_text", e.target.value)} /></label>
+        <label>مبلغ التحصيل *<Input value={form.cod} onChange={(e) => set("cod", e.target.value)} /></label>
+        <label>نوع الخدمة
+          <select value={form.service_type_id} onChange={(e) => set("service_type_id", e.target.value)}>
+            {SERVICE_TYPES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </label>
+        <label>الوصف<textarea value={form.description} onChange={(e) => set("description", e.target.value)} /></label>
+        <label>رقم الطلب
+          <div className="flex gap-2">
+            <Input value={form.order_number} onChange={(e) => set("order_number", e.target.value)} />
+            <Button type="button" variant="outline" onClick={() => void prefillFromOrder()}>سحب من الطلب</Button>
+          </div>
+        </label>
+        <label>رقم الفلاير<Input value={form.flyer} onChange={(e) => set("flyer", e.target.value)} /></label>
+        <label>الملاحظات<textarea value={form.notes} onChange={(e) => set("notes", e.target.value)} /></label>
+        <label>الوزن<Input value={form.weight} onChange={(e) => set("weight", e.target.value)} /></label>
+        <label>الحجم<Input value={form.size} onChange={(e) => set("size", e.target.value)} /></label>
+        <label>العدد<Input value={form.quantity} onChange={(e) => set("quantity", e.target.value)} /></label>
+        <label>رقم البوليصة ZX<Input value={form.waybill} onChange={(e) => set("waybill", e.target.value)} /></label>
+      </div>
+      {prefillMsg && <p className="text-sm mt-2">{prefillMsg}</p>}
+      {err && <div className="text-destructive text-sm">{err}</div>}
+      <div className="zx-actions"><button type="button" className="zx-btn" onClick={() => void save()}>أضافة</button></div>
+    </div>
   );
 }
 
-function DetailPage() {
+function OldDetailPage() {
   const { waybill = "" } = useParams();
   const { roles } = useAuth();
   const [row, setRow] = useState<Shipment | null>(null);
@@ -264,7 +368,22 @@ function DetailPage() {
     if (!data) return;
     const h = await (supabase as any).from("shipping_status_history").select("*").eq("shipment_id", data.id).order("created_at", { ascending: false });
     const n = await (supabase as any).from("shipping_notes").select("*").eq("shipment_id", data.id).order("created_at", { ascending: false });
-    setHistory(h.data || []);
+    let historyRows = h.data || [];
+    if (!historyRows.length) {
+      const imported = await (supabase as any).from("zodex_import_rows").select("payload").eq("waybill", data.waybill).eq("dataset", "shipments").limit(1).maybeSingle();
+      const payload = imported.data?.payload;
+      if (payload) {
+        historyRows = [{
+          id: "import-" + data.waybill,
+          created_at: payload["تاريخ اخر حالة"] || payload["اخر تغيير بالحالة"] || data.updated_at,
+          from_code: null,
+          to_code: data.status_code,
+          note: payload["حالة الشحنة"] || statusLabel(data.status_code),
+          actor_id: payload["المندوب"] || payload["الأدمن"] || null,
+        }];
+      }
+    }
+    setHistory(historyRows);
     setNotes(n.data || []);
   }, [waybill]);
   useEffect(() => { void load(); }, [load]);
@@ -313,6 +432,16 @@ function DetailPage() {
   const nexts = SHIPPING_STATUSES.find((s) => s.code === row.status_code)?.next || [];
   return (
     <div className="space-y-3">
+      <div className="zx-actions" style={{ background: "#111", padding: 8, borderRadius: 8 }}>
+        {row.phone1 && <a className="zx-btn" href={`tel:${row.phone1}`}>اتصال بالمرسل اليه</a>}
+        <Link className="zx-btn" to="/shipping/scan">عدد مرات الفحص</Link>
+        <Link className="zx-btn" to="/shipping/inventory">عدد مرات الجرد</Link>
+        <Link className="zx-btn" to="/shipping/whatsapp">ارسال رسالة</Link>
+        <Link className="zx-btn" to={`/shipping/print/label/${row.waybill}?size=landscape`}>طباعة</Link>
+        <Link className="zx-btn" to={`/shipping/print/label/${row.waybill}`}>طباعة ملصق</Link>
+        <span className="zx-btn">تكاليف الشحن: {row.shipping_fee ?? "—"}</span>
+        <Link className="zx-btn" to="/shipping/tasks">اضافة تاسك</Link>
+      </div>
       <Card>
         <CardHeader><CardTitle className="font-mono">{row.waybill}</CardTitle></CardHeader>
         <CardContent className="grid sm:grid-cols-2 gap-2 text-sm">
@@ -324,6 +453,7 @@ function DetailPage() {
           <div>الشحن: {row.shipping_fee ?? "—"}</div>
           <div>تكلفة المرتجع: {returnCostAllowed(row.status_code) ? (row.return_fee ?? "—") : "تُسجل بعد تقفيل المرتجع"}</div>
           <div>المنتج: {row.product_text}</div>
+          <div>التاريخ: {cairoStamp(row.created_at)}</div>
         </CardContent>
       </Card>
       <Card>
@@ -340,8 +470,9 @@ function DetailPage() {
             </select>
           )}
           {(Number(to) === 6 || Number(to) === 800) && <Input type="date" value={postpone} onChange={(e) => setPostpone(e.target.value)} />}
-          <Button onClick={() => void changeStatus()}>حفظ الحالة</Button>
-          <Button variant="outline" asChild><Link to={`/shipping/print/label/${row.waybill}`}>طباعة / ليبل</Link></Button>
+          <Button onClick={() => { if (window.confirm("تأكيد تعديل حالة الشحنة؟")) void changeStatus(); }}>حفظ الحالة</Button>
+          <Button variant="outline" asChild><Link to={`/shipping/print/label/${row.waybill}`}>طباعة ملصق</Link></Button>
+          <Button variant="outline" asChild><Link to={`/shipping/print/label/${row.waybill}?size=landscape`}>طباعة</Link></Button>
           {msg && <div className="text-destructive text-sm w-full">{msg}</div>}
         </CardContent>
       </Card>
@@ -358,14 +489,15 @@ function DetailPage() {
       <Card>
         <CardHeader><CardTitle>سجل الحالات</CardTitle></CardHeader>
         <CardContent className="text-sm space-y-1">
-          {history.map((h) => <div key={h.id}>{h.created_at?.slice(0, 16)} — {statusLabel(h.from_code)} ← {statusLabel(h.to_code)}</div>)}
+          {history.map((h) => <div key={h.id}>{cairoStamp(h.created_at)} — {h.actor_id || "—"} — {h.from_code == null ? "—" : statusLabel(h.from_code)} ← {h.note || statusLabel(h.to_code)} — {h.reason_id || "—"}</div>)}
+          {!history.length && <div>لا يوجد سجل حالات محفوظ لهذه البوليصة.</div>}
         </CardContent>
       </Card>
     </div>
   );
 }
 
-function ScanPage() {
+function OldScanPage() {
   const [text, setText] = useState("");
   const [result, setResult] = useState<string>("");
   const receive = async () => {
@@ -382,17 +514,24 @@ function ScanPage() {
     setResult(`تم استلام ${ok} من ${bills.length}`);
   };
   return (
-    <Card>
-      <CardHeader><CardTitle>قراءة الباركود — استلام في المخزن</CardTitle></CardHeader>
-      <CardContent className="space-y-2">
-        <textarea className="w-full min-h-[160px] border rounded p-2 font-mono" value={text} onChange={(e) => setText(e.target.value)} placeholder="الصق أرقام البوالص، كل بوليصة في سطر" />
-        <Button onClick={() => void receive()}>استلام فى المخزن</Button>
-        <Button variant="outline" asChild>
-          <Link to={`/shipping/print/scan?bills=${encodeURIComponent(parseWaybillList(text).join(","))}`}>طباعة إيصال الاستلام</Link>
-        </Button>
-        {result && <div>{result}</div>}
-      </CardContent>
-    </Card>
+    <div className="grid md:grid-cols-[280px_1fr] gap-3">
+      <div className="zx-card">
+        <h2>قراءة الباركود</h2>
+        <label className="text-sm flex items-center gap-2"><input type="checkbox" /> رقم الموبيل</label>
+        <textarea className="w-full min-h-[160px] border rounded p-2 font-mono mt-2" value={text} onChange={(e) => setText(e.target.value)} placeholder="رقم البوليصة..." />
+        <button type="button" className="zx-green mt-2" onClick={() => void receive()}>تنفيذ</button>
+        {result && <div className="mt-2">{result}</div>}
+      </div>
+      <div className="zx-card">
+        <div className="zx-actions">
+          <span>عدد الشحنات تحت الفحص: {parseWaybillList(text).length}</span>
+          <button type="button" className="zx-btn" onClick={() => { setText(""); setResult(""); }}>ازالة شحنات الفحص</button>
+        </div>
+        <h2>كافة الشحنات</h2>
+        <p className="text-sm text-muted-foreground">امسح البوليصة ثم اضغط تنفيذ لاستلامها في المخزن. نفس مسار الباركود السابق.</p>
+        <Link to={`/shipping/print/scan?bills=${encodeURIComponent(parseWaybillList(text).join(","))}`}>طباعة إيصال الاستلام</Link>
+      </div>
+    </div>
   );
 }
 
@@ -420,37 +559,86 @@ function SimpleTablePage({ table, title, cols }: { table: string; title: string;
   );
 }
 
-function SheetsPage() {
+function OldSheetsPage() {
   const [rows, setRows] = useState<any[]>([]);
-  const load = () => (supabase as any).from("shipping_sheets").select("*").order("created_at", { ascending: false }).then(({ data }: any) => setRows(data || []));
-  useEffect(() => { void load(); }, []);
-  const add = async (sheet_type: string) => {
-    await (supabase as any).from("shipping_sheets").insert({ sheet_type });
-    void load();
-  };
+  const [page, setPage] = useState(1);
+  useEffect(() => {
+    void (supabase as any).from("shipping_sheets").select("*").eq("sheet_type", "pickup").order("created_at", { ascending: false }).then(({ data }: any) => setRows(data || []));
+  }, []);
   return (
-    <Card>
-      <CardHeader><CardTitle>الشيتات</CardTitle></CardHeader>
-      <CardContent className="space-y-2">
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => void add("pickup")}>شيت بيك أب</Button>
-          <Button variant="outline" onClick={() => void add("courier")}>شيت مندوب</Button>
-          <Button variant="outline" onClick={() => void add("returned")}>شيت مرتجع</Button>
-          <Button variant="outline" onClick={() => void add("travel")}>شيت سفر</Button>
-          <Button variant="outline" asChild><Link to="/shipping/print/sheets">طباعة</Link></Button>
+    <div>
+      <h2>شيتات البيك أب</h2>
+      <div className="zx-actions">{Array.from({ length: 31 }, (_, i) => i + 1).map((n) => (
+        <button key={n} type="button" className={n === page ? "zx-btn orange" : "zx-btn"} onClick={() => setPage(n)}>{n}</button>
+      ))}</div>
+      <div className="zx-filter-bar">
+        <div className="zx-filter-grid">
+          <label>رقم البوليصة<input /></label>
+          <label>الراسل<select><option>اختار</option><option>نعام العاصمة</option></select></label>
+          <label>المندوب<select><option>اختار</option></select></label>
+          <label>من<input type="date" /></label>
+          <label>إلي<input type="date" /></label>
+          <label>رقم الشيت<input /></label>
         </div>
-        {rows.map((r) => (
-          <div key={r.id} className="border rounded p-2 text-sm flex justify-between gap-2">
-            <span>شيت {r.sheet_type} رقم {r.sheet_no} — {r.status}</span>
-            <Link className="text-primary underline" to={`/shipping/print/dispatch/${r.id}`}>طباعة الشيت</Link>
-          </div>
-        ))}
-      </CardContent>
-    </Card>
+        <button type="button" className="zx-btn mt-2">بحث</button>
+      </div>
+      <div className="zx-actions">
+        <Link className="zx-btn" to="/shipping/sheets/new">اضافة شيت</Link>
+        <Link className="zx-btn" to="/shipping/print/sheets">تصدير</Link>
+      </div>
+      {rows.slice((page - 1) * 20, page * 20).map((r) => (
+        <div key={r.id} className="zx-card">شيت بيك أب رقم {r.sheet_no} — {r.status} <Link to={`/shipping/print/dispatch/${r.id}`}>طباعة الشيت</Link></div>
+      ))}
+    </div>
   );
 }
 
-function InventoryPage() {
+function OldAddSheetPage() {
+  const [waybills, setWaybills] = useState("");
+  const [rows, setRows] = useState<any[]>([]);
+  const [msg, setMsg] = useState("");
+  const find = async () => {
+    const bills = parseWaybillList(waybills);
+    if (!bills.length) { setRows([]); return; }
+    const { data } = await (supabase as any).from("shipping_shipments").select("id, waybill, recipient_name, status_code, cod, sender_name").in("waybill", bills);
+    setRows(data || []);
+  };
+  const save = async () => {
+    if (!rows.length) { setMsg("أضف بوالص قبل إنشاء الشيت"); return; }
+    const { data, error } = await (supabase as any).from("shipping_sheets").insert({ sheet_type: "pickup" }).select("id").maybeSingle();
+    if (error) { setMsg(error.message); return; }
+    if (data?.id) {
+      await (supabase as any).from("shipping_sheet_items").insert(rows.map((r) => ({ sheet_id: data.id, shipment_id: r.id })));
+    }
+    setMsg("تم إنشاء الشيت");
+  };
+  return (
+    <div className="zx-card">
+      <h2>إضافة شيت بيك أب</h2>
+      <div className="zx-form-row">
+        <label>المندوب</label><select><option>اختار</option></select>
+        <label>الراسل</label><select><option>اختار</option><option>نعام العاصمة</option></select>
+      </div>
+      <div className="zx-actions">
+        <label><input type="radio" name="sheet-search" defaultChecked /> رقم البوليصة</label>
+        <label><input type="radio" name="sheet-search" /> رقم الطلب</label>
+        <label><input type="radio" name="sheet-search" /> كود العميل</label>
+        <label><input type="radio" name="sheet-search" /> رقم الهاتف</label>
+      </div>
+      <textarea className="w-full min-h-[100px] border rounded p-2" value={waybills} onChange={(e) => setWaybills(e.target.value)} />
+      <div>عدد الشحنات: {rows.length}</div>
+      <button type="button" className="zx-btn" onClick={() => void find()}>بحث</button>
+      <table className="table table-striped table-bordered table-condensed">
+        <thead><tr>{["رقم البوليصة", "الراسل", "المرسل اليه", "حالة الشحنة", "مبلغ التحصيل"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+        <tbody>{rows.map((r) => <tr key={r.id}><td>{r.waybill}</td><td>{r.sender_name || "نعام العاصمة"}</td><td>{r.recipient_name}</td><td>{statusLabel(r.status_code)}</td><td>{r.cod}</td></tr>)}</tbody>
+      </table>
+      <button type="button" className="zx-btn" onClick={() => void save()}>اضافة</button>
+      {msg && <p>{msg}</p>}
+    </div>
+  );
+}
+
+function OldInventoryPage() {
   const [text, setText] = useState("");
   const [msg, setMsg] = useState("");
   const run = async () => {
@@ -466,8 +654,10 @@ function InventoryPage() {
     <Card>
       <CardHeader><CardTitle>جرد الشحنات</CardTitle></CardHeader>
       <CardContent className="space-y-2">
-        <textarea className="w-full min-h-[140px] border rounded p-2 font-mono" value={text} onChange={(e) => setText(e.target.value)} placeholder="امسح البوالص الموجودة فعليًا" />
-        <Button onClick={() => void run()}>تسجيل الجرد</Button>
+        <label>فرع: <select><option>اختار فرع</option></select></label>
+        <textarea className="w-full min-h-[140px] border rounded p-2 font-mono" value={text} onChange={(e) => setText(e.target.value)} placeholder="ضع المؤشر هنا وقم بمسح البوالص بالباركود مباشرة (كل بوليصة في سطر)..." />
+        <div>سكان ارقام البوالص الموجودة فعلياً في الفرع: {parseWaybillList(text).length} بوليصة مدخلة</div>
+        <Button onClick={() => void run()}>بدء مطابقة الشحنات</Button>
         <Button variant="outline" asChild><Link to="/shipping/print/inventory">طباعة تقرير الجرد</Link></Button>
         {msg && <div>{msg}</div>}
       </CardContent>
@@ -518,15 +708,266 @@ function AreasPage() {
 }
 
 function ImportPage() {
-  const [msg, setMsg] = useState("الاستيراد الفعلي مؤجل. الجداول جاهزة لملفات زودكس: الشحنات والملاحظات والسجل، للراسل نعام فقط. فرق المطابقة المطلوب = 0.");
+  const [msg, setMsg] = useState("جاري قراءة عدد الشحنات المستوردة…");
+  const load = async () => {
+    const [{ count: shipments }, { count: imported }, batches] = await Promise.all([
+      (supabase as any).from("shipping_shipments").select("id", { count: "exact", head: true }),
+      (supabase as any).from("shipping_shipments").select("id", { count: "exact", head: true }).eq("source", "zodex_import"),
+      (supabase as any).from("shipping_import_batches").select("id", { count: "exact", head: true }),
+    ]);
+    setMsg(`الشحنات في النظام: ${shipments ?? 0}. المستورد من زودكس: ${imported ?? 0}. دفعات الاستيراد المسجّلة: ${batches.count ?? 0}. القائمة تعرض كل الصفحات، وليست أول 500 فقط.`);
+  };
+  useEffect(() => { void load(); }, []);
   return (
     <Card>
       <CardHeader><CardTitle>استيراد زودكس</CardTitle></CardHeader>
       <CardContent className="text-sm space-y-2">
         <p>{msg}</p>
-        <Button variant="outline" onClick={() => setMsg("لا يوجد باتش مستورد بعد. difference يُحسب بعد التحميل عبر shipping_import_reconcile.")}>فحص المطابقة</Button>
+        <Button variant="outline" onClick={() => void load()}>فحص المطابقة</Button>
       </CardContent>
     </Card>
+  );
+}
+
+function OldHomePage() {
+  return (
+    <div>
+      <div className="zx-home-split">
+        <div className="zx-home-actions">
+          <Link className="zx-btn" to="/shipping/courier">تطبيق المندوب</Link>
+          <Link className="zx-btn" to="/shipping/seller-app">تطبيق البائع</Link>
+          <Link className="zx-btn" to="/shipping/import">تنزيل فورم الاكسيل</Link>
+        </div>
+        <div className="zx-home-actions">
+          <Link className="zx-btn orange" to="/shipping/new">اضف طلب</Link>
+          <Link className="zx-btn" to="/shipping/complaints">اضافة شكوى</Link>
+          <Link className="zx-btn" to="/shipping/terms">الشروط والأحكام</Link>
+        </div>
+      </div>
+      <div className="zx-stat mt-4">
+        <div>الإحصائيات</div>
+        <Link to="/shipping/dashboard" className="text-white underline">الذهاب للإحصائيات</Link>
+      </div>
+    </div>
+  );
+}
+
+function MissingPage() {
+  const { slug = "" } = useParams();
+  const title = MISSING_SCREENS[slug] || slug;
+  return (
+    <div className="zx-card">
+      <h2>{title}</h2>
+      <p>هذه الشاشة موجودة في قائمة زودكس ولم تُبنَ بعد في COC. لا توجد بيانات معروضة.</p>
+    </div>
+  );
+}
+
+function OldCheckPage() {
+  const [waybill, setWaybill] = useState("");
+  const [rows, setRows] = useState<Shipment[]>([]);
+  const [searched, setSearched] = useState(false);
+  const search = async () => {
+    let q = (supabase as any).from("shipping_shipments").select("id, waybill, recipient_name, phone1, address, status_code, cod, product_text, created_at, sender_name").order("created_at", { ascending: false }).limit(50);
+    if (waybill.trim()) q = q.ilike("waybill", `%${waybill.trim()}%`);
+    const { data } = await q;
+    setRows(data || []);
+    setSearched(true);
+  };
+  return (
+    <div>
+      <div className="zx-filter-bar">
+        <div className="zx-filter-grid">
+          <label>رقم البوليصة<input value={waybill} onChange={(e) => setWaybill(e.target.value)} /></label>
+          <label>رقم الطلب<input /></label>
+          <label>الراسل<select><option>اختار</option><option>نعام العاصمة</option></select></label>
+          <label>عهدة العضو<select><option>اختار</option></select></label>
+          <label>حالة الشحنة<select><option>اختار</option></select></label>
+          <label>الحالة من<input type="date" /></label>
+          <label>الحالة الى<input type="date" /></label>
+          <label>المدينة<select><option>اختار المدينة</option></select></label>
+        </div>
+        <button type="button" className="zx-btn mt-2" onClick={() => void search()}>بحث</button>
+      </div>
+      <div className="zx-actions">
+        <span>عدد</span><span>مبلغ التحصيل</span><span>طباعة</span><span>طباعة ملصق</span><span>Scan</span>
+      </div>
+      <table className="table table-striped table-bordered table-condensed">
+        <thead><tr>{["رقم البوليصة", "التاريخ", "الراسل", "المرسل اليه", "المنطقة", "مبلغ التحصيل", "موبايل 1", "حالة الشحنة"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id}>
+              <td><Link to={`/shipping/${r.waybill}`}>{r.waybill}</Link></td>
+              <td>{cairoDay(r.created_at)}</td>
+              <td>{r.sender_name || "نعام العاصمة"}</td>
+              <td>{r.recipient_name}</td>
+              <td>{r.address}</td>
+              <td>{r.cod}</td>
+              <td dir="ltr">{r.phone1}</td>
+              <td>{statusLabel(r.status_code)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {searched && !rows.length && <p>لا يوجد نتائج</p>}
+    </div>
+  );
+}
+
+function OldCourierShipmentsPage() {
+  const [courier, setCourier] = useState("");
+  const [rows, setRows] = useState<any[]>([]);
+  const [couriers, setCouriers] = useState<any[]>([]);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    void (supabase as any).from("shipping_couriers").select("id, display_name").order("display_name").then(({ data }: any) => setCouriers(data || []));
+  }, []);
+  const show = async () => {
+    let q = (supabase as any).from("shipping_shipments").select("id, waybill, recipient_name, status_code, cod, created_at, courier_id").eq("status_code", 4).order("created_at", { ascending: false }).limit(50);
+    if (courier) q = q.eq("courier_id", courier);
+    const { data } = await q;
+    setRows(data || []);
+    setShown(true);
+  };
+  return (
+    <div className="zx-card">
+      <h2>شحنات المناديب</h2>
+      <div className="zx-form-row">
+        <label>المندوب</label>
+        <select value={courier} onChange={(e) => setCourier(e.target.value)}>
+          <option value="">من فضلك اختار</option>
+          {couriers.map((c) => <option key={c.id} value={c.id}>{c.display_name}</option>)}
+        </select>
+        <label>شيت</label>
+        <select><option>من فضلك اختار</option></select>
+      </div>
+      <button type="button" className="zx-btn" onClick={() => void show()}>عرض</button>
+      {shown && (
+        <table className="table table-striped table-bordered table-condensed">
+          <thead><tr>{["البوليصة", "المستلم", "الحالة", "التحصيل", "التاريخ"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+          <tbody>{rows.map((r) => <tr key={r.id}><td><Link to={`/shipping/${r.waybill}`}>{r.waybill}</Link></td><td>{r.recipient_name}</td><td>{statusLabel(r.status_code)}</td><td>{r.cod}</td><td>{cairoDay(r.created_at)}</td></tr>)}</tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+function DeletedShipmentsPage() {
+  const [rows, setRows] = useState<any[]>([]);
+  useEffect(() => {
+    void (supabase as any).from("shipping_deleted_shipments").select("*").order("created_at", { ascending: false }).limit(50).then(({ data }: any) => setRows(data || []));
+  }, []);
+  return (
+    <div className="zx-card">
+      <h2>الشحنات المحذوفة</h2>
+      {!rows.length && <p>لا توجد شحنات محذوفة معروضة.</p>}
+      {rows.map((r) => <div key={r.id}>{r.waybill || r.id}</div>)}
+    </div>
+  );
+}
+
+function OldPickupPage() {
+  const [rows, setRows] = useState<any[]>([]);
+  useEffect(() => {
+    void (supabase as any).from("shipping_shipments").select("id, waybill, sender_name, address, recipient_name").in("status_code", [1, 2, 32]).limit(50).then(({ data }: any) => setRows(data || []));
+  }, []);
+  const groups = new Map<string, any[]>();
+  for (const row of rows) {
+    const key = row.sender_name || "نعام العاصمة";
+    groups.set(key, [...(groups.get(key) || []), row]);
+  }
+  return (
+    <div>
+      <div className="zx-filter-bar">
+        <div className="zx-filter-grid">
+          <label>الفرع<select><option>اختار الفرع</option></select></label>
+          <label>المدينة<select><option>اختار المدينة</option></select></label>
+          <label>المنطقة<select><option>اختار المنطقة</option></select></label>
+          <label>من<input type="date" /></label>
+          <label>إلي<input type="date" /></label>
+        </div>
+        <button type="button" className="zx-btn mt-2">بحث</button>
+      </div>
+      <div className="zx-actions">
+        <Link className="zx-btn" to="/shipping/sheets/new">اضف شيت</Link>
+        <Link className="zx-btn" to="/shipping/print/pickup">طباعة</Link>
+        <span>فحص الشحنات</span>
+        <span>توجيه البيك أب للمناديب</span>
+      </div>
+      <table className="table table-striped table-bordered table-condensed">
+        <thead><tr>{["", "الراسل", "المنطقة", "العنوان", "عدد الشحنات", "الربط بطلبات العملاء"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+        <tbody>
+          {[...groups.entries()].map(([sender, list]) => (
+            <tr key={sender}>
+              <td><input type="checkbox" /></td>
+              <td>{sender}</td>
+              <td>{list[0]?.address || "—"}</td>
+              <td>{list[0]?.address || "—"}</td>
+              <td>{list.length}</td>
+              <td>الربط بطلبات العملاء</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function OldReturnsPage() {
+  const [rows, setRows] = useState<any[]>([]);
+  useEffect(() => {
+    void (supabase as any).from("shipping_shipments").select("id, waybill, sender_name, recipient_name, status_code, updated_at, address").in("status_code", [7, 14, 19, 20, 21, 22, 24, 25, 27, 28, 31]).order("updated_at", { ascending: false }).limit(50).then(({ data }: any) => setRows(data || []));
+  }, []);
+  return (
+    <div>
+      <div className="zx-filter-bar">
+        <div className="zx-filter-grid">
+          <label>الراسل<select><option>اختار الراسل</option><option>نعام العاصمة</option></select></label>
+          <label>فرع<select><option>اختار الفرع</option></select></label>
+          <label>المحاولة<select><option>كل المحاولات</option></select></label>
+          <label>المحافظة<select><option>اختار المحافظة</option></select></label>
+          <label>المندوب<select><option>اختار المندوب</option></select></label>
+        </div>
+        <button type="button" className="zx-btn mt-2">بحث</button>
+      </div>
+      <div className="zx-actions">
+        <button type="button" className="zx-btn">نسخ الشحنات</button>
+        <button type="button" className="zx-btn">رفض الاستلام و تم دفع الشحن</button>
+        <button type="button" className="zx-btn">رفض الاستلام و رفض الدفع</button>
+      </div>
+      <table className="table table-striped table-bordered table-condensed">
+        <thead><tr>{["", "رقم البوليصة", "الراسل", "المنطقة", "العميل", "حالة الشحنة الحالية", "اخر تغيير بالحالة"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+        <tbody>{rows.map((r) => <tr key={r.id}><td><input type="checkbox" /></td><td><Link to={`/shipping/${r.waybill}`}>{r.waybill}</Link></td><td>{r.sender_name || "نعام العاصمة"}</td><td>{r.address}</td><td>{r.recipient_name}</td><td>{statusLabel(r.status_code)}</td><td>{cairoStamp(r.updated_at)}</td></tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
+
+function OldDelayedPage() {
+  const [rows, setRows] = useState<any[]>([]);
+  useEffect(() => {
+    void (supabase as any).from("shipping_shipments").select("postpone_date, waybill").in("status_code", [6, 800]).limit(500).then(({ data }: any) => setRows(data || []));
+  }, []);
+  const groups = new Map<string, number>();
+  for (const row of rows) {
+    const day = row.postpone_date || "بدون تاريخ";
+    groups.set(day, (groups.get(day) || 0) + 1);
+  }
+  return (
+    <div>
+      <div className="zx-card">
+        <div className="zx-form-row">
+          <label>من التاريخ</label><input type="date" />
+          <label>إلي التاريخ</label><input type="date" />
+          <label>الفرع</label><select><option>اختار</option></select>
+        </div>
+        <button type="button" className="zx-btn">بحث</button>
+      </div>
+      <table className="table table-striped table-bordered table-condensed">
+        <thead><tr><th>تاريخ التأجيل</th><th>عدد كافة الشحنات</th></tr></thead>
+        <tbody>{[...groups.entries()].map(([day, count]) => <tr key={day}><td>{day}</td><td>{count}</td></tr>)}</tbody>
+      </table>
+    </div>
   );
 }
 
@@ -562,26 +1003,8 @@ export default function ShippingModule() {
   const { roles } = useAuth();
   const location = useLocation();
   const courierOnly = isShippingCourierOnly(roles);
-  const items = courierOnly ? COURIER_NAV : NAV;
   const printRoute = location.pathname.startsWith("/shipping/print/");
-  return (
-    <div dir="rtl" className="p-3 md:p-5 space-y-3" style={{ ["--ship-violet" as any]: "#5b2d8e", ["--ship-orange" as any]: "#e8772e" }}>
-      {!printRoute && (
-      <>
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-bold" style={{ color: "#5b2d8e" }}>الشحن — CAPITAL Express</h1>
-        <span className="text-xs text-muted-foreground">الراسل: نعام العاصمة</span>
-      </div>
-      {!courierOnly && <ShippingSyncIndicator />}
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {items.map(([to, label]) => (
-          <NavLink key={to} to={to} end={to === "/shipping" || to === "/shipping/courier"} className={({ isActive }) => `whitespace-nowrap rounded-full px-3 py-1 text-sm border ${isActive ? "bg-[#5b2d8e] text-white" : "bg-white"}`}>
-            {label}
-          </NavLink>
-        ))}
-      </div>
-      </>
-      )}
+  const body = (
       <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">جاري التحميل…</div>}>
         <Routes>
           <Route path="print/label/:waybill" element={<WaybillPrintPage />} />
@@ -593,13 +1016,40 @@ export default function ShippingModule() {
           <Route path="print/scan" element={<ScanPrintPage />} />
           <Route path="print/receive" element={<ReceivePrintPage />} />
           <Route path="print/inventory" element={<InventoryPrintPage />} />
-          <Route index element={courierOnly ? <Navigate to="/shipping/courier" replace /> : <ListPage title="كافة الشحنات" />} />
+          <Route index element={courierOnly ? <Navigate to="/shipping/courier" replace /> : <AllShipmentsPage title="كافة الشحنات" />} />
           <Route path="new" element={<NewShipmentPage />} />
-          <Route path="pickup" element={<ListPage title="طلبات البيك أب" status={[1, 2, 32]} printTo="/shipping/print/pickup" />} />
+          <Route path="pickup" element={<PickupPage />} />
           <Route path="scan" element={<ScanPage />} />
-          <Route path="postponed" element={<ListPage title="الشحنات المؤجلة" status={[6, 800]} />} />
-          <Route path="failed" element={<ListPage title="فشل التسليم" status={13} />} />
-          <Route path="returns" element={<ListPage title="متابعة المرتجعات" status={[7, 14, 19, 20, 21, 22, 24, 25, 27, 28, 31]} printTo="/shipping/print/returns" />} />
+          <Route path="check" element={<CheckPage />} />
+          <Route path="deleted" element={<DeletedShipmentsPage />} />
+          <Route path="sheets/new" element={<AddSheetPage />} />
+          <Route path="courier-shipments" element={<CourierShipmentsPage />} />
+          <Route path="add-ai" element={<AiNeededPage title="اضافة شحنة بالذكاء الاصطناعي" />} />
+          <Route path="no-area-ai" element={<AiNeededPage title="شحنات بدون مناطق بالذكاء الاصطناعي" />} />
+          <Route path="missing/:slug" element={<MissingPage />} />
+          <Route path="shipper-shipments" element={<ShipperShipmentsPage />} />
+          <Route path="operating" element={<OperatingShipmentsPage />} />
+          <Route path="overdue-operating" element={<OverdueOperatingPage />} />
+          <Route path="stores-operating" element={<StoreOperatingPage />} />
+          <Route path="no-area" element={<NoAreaShipmentsPage />} />
+          <Route path="export" element={<ExportShipmentsPage />} />
+          <Route path="excel-ai" element={<ExcelUploadPage ai />} />
+          <Route path="notes" element={<NotesPage />} />
+          <Route path="shipper-accounts" element={<ShipperAccountsPage />} />
+          <Route path="deleted-fin" element={<DeletedFinOpsPage />} />
+          <Route path="cash-sheets" element={<CashSheetsPage />} />
+          <Route path="export-fin" element={<ExportFinPage />} />
+          <Route path="branches/new" element={<AddBranchPage />} />
+          <Route path="branch-kpis" element={<BranchKpisPage />} />
+          <Route path="inventory-log" element={<InventoryLogPage />} />
+          <Route path="branch-dashboard" element={<BranchDashboardPage />} />
+          <Route path="branch-shipments" element={<BranchShipmentsPage />} />
+          <Route path="branch-timings" element={<BranchTimingsPage />} />
+          <Route path="seller-app" element={<SellerAppPage />} />
+          <Route path="terms" element={<TermsPage />} />
+          <Route path="postponed" element={<DelayedPage />} />
+          <Route path="failed" element={<AllShipmentsPage title="فشل التسليم" status={13} />} />
+          <Route path="returns" element={<ReturnsPage />} />
           <Route path="sheets" element={<SheetsPage />} />
           <Route path="inventory" element={<InventoryPage />} />
           <Route path="branches" element={<SimpleTablePage table="shipping_branches" title="الفروع" cols={["name", "zodex_id", "is_agouza_alias"]} />} />
@@ -630,7 +1080,7 @@ export default function ShippingModule() {
           <Route path="reports" element={<ReportsIndexPage />} />
           <Route path="reports/:reportId" element={<ReportPage />} />
           <Route path="dashboard" element={<SummaryDashboardPage />} />
-          <Route path="home" element={<HomeDashboardPage />} />
+          <Route path="home" element={<HomePage />} />
           <Route path="tasks" element={<TasksPage />} />
           <Route path="chats" element={<ChatsPage />} />
           <Route path="requests" element={<ClientRequestsPage />} />
@@ -642,6 +1092,12 @@ export default function ShippingModule() {
           <Route path=":waybill" element={courierOnly ? <Navigate to="/shipping/courier" replace /> : <DetailPage />} />
         </Routes>
       </Suspense>
-    </div>
+  );
+  if (printRoute) return <div dir="rtl">{body}</div>;
+  return (
+    <ZodexShippingShell>
+      {body}
+      {!courierOnly && !location.pathname.startsWith("/shipping/home") && <ShippingSyncIndicator />}
+    </ZodexShippingShell>
   );
 }

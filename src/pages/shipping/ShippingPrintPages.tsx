@@ -5,6 +5,7 @@ import { ShippingBarcode } from "@/components/shipping/ShippingBarcode";
 import { ShippingPrintLayout } from "@/components/shipping/ShippingPrintLayout";
 import { sheetTotals } from "@/lib/shipping/commissions";
 import { dash, money, parseWaybillList, sumCod, totalRow, type LabelSize } from "@/lib/shipping/print";
+import { productTextFromItems } from "@/lib/shipping/display";
 import { statusLabel } from "@/lib/shipping/statusModel";
 import {
   deliveryReturnRows, pickupByDay, rate, shipmentAgeRows, ZODEX_REPORTS, type ReportShipment,
@@ -92,22 +93,60 @@ function SignBoxes({ left, right }: { left: string; right: string }) {
 export function WaybillPrintPage() {
   const { waybill = "" } = useParams();
   const [params, setParams] = useSearchParams();
-  const size = (params.get("size") === "a4" ? "a4" : "100x150") as LabelSize;
+  const sizeParam = params.get("size");
+  const size = (sizeParam === "a4" || sizeParam === "landscape" ? sizeParam : "100x150") as LabelSize;
   const [row, setRow] = useState<Ship | null>(null);
   const [names, setNames] = useState({ area: null as string | null, governorate: null as string | null, branch: null as string | null });
   useEffect(() => {
     void (async () => {
       const { data } = await (supabase as any).from("shipping_shipments").select("*").eq("waybill", waybill.toUpperCase()).maybeSingle();
+      if (data?.order_id) {
+        const items = await (supabase as any).from("order_items").select("quantity, product_name, is_gift, offer_name").eq("order_id", data.order_id);
+        data.product_text = productTextFromItems(items.data || [], data.product_text);
+      }
       setRow(data);
       if (data) setNames(await loadNames({ area: data.area_id, gov: data.governorate_id, branch: data.branch_id }));
     })();
   }, [waybill]);
   if (!row) return <div className="p-6">الشحنة غير موجودة</div>;
+  if (size === "landscape") {
+    return (
+      <ShippingPrintLayout title="بوليصة شحن" page="label" labelSize="landscape">
+        <div className="shipping-print-toolbar no-print">
+          <button type="button" onClick={() => setParams({ size: "100x150" })}>100×150 مم</button>
+          <button type="button" onClick={() => setParams({ size: "landscape" })}>بوليصة أفقية</button>
+          <Link to={`/shipping/${row.waybill}`}>رجوع</Link>
+        </div>
+        <div className="shipping-label" data-testid="waybill-landscape" style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr 1fr", gap: 8, border: "1px solid #222", padding: 8 }}>
+          <div>
+            <ShippingBarcode value={row.waybill} height={48} />
+            <div style={{ fontWeight: 800 }}>{row.waybill}</div>
+            <div>المرسل اليه: {dash(row.recipient_name)}</div>
+            <div>موبايل: <span dir="ltr">{dash(row.phone1)}</span></div>
+            <div>العنوان: {dash(row.address)}</div>
+          </div>
+          <div>
+            <div>التحصيل: {money(row.cod)}</div>
+            <div>تكلفة الشحن: {money((row as any).shipping_fee)}</div>
+            <div>المنتج: {dash(row.product_text)}</div>
+            <div>ملاحظات: {dash(row.notes)}</div>
+          </div>
+          <div>
+            <div>الراسل: {dash(row.sender_name) === "—" ? "نعام العاصمة" : row.sender_name}</div>
+            <div>الفرع: {dash(names.branch)}</div>
+            <div>المنطقة: {dash(names.area)}</div>
+            <div>الحالة: {statusLabel(row.status_code)}</div>
+          </div>
+        </div>
+      </ShippingPrintLayout>
+    );
+  }
   return (
     <ShippingPrintLayout title="ليبل بوليصة" page="label" labelSize={size}>
       <div className="shipping-print-toolbar no-print">
         <button type="button" onClick={() => setParams({ size: "100x150" })}>100×150 مم</button>
         <button type="button" onClick={() => setParams({ size: "a4" })}>A4</button>
+        <button type="button" onClick={() => setParams({ size: "landscape" })}>بوليصة أفقية</button>
         <Link to={`/shipping/${row.waybill}`}>رجوع</Link>
       </div>
       <div className="shipping-label" data-testid="waybill-label">

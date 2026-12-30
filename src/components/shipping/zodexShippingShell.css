@@ -1,0 +1,607 @@
+.zx-shell {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  overflow: auto;
+  direction: rtl;
+  background: #eef1f5;
+}
+.zx-shell .page-content { min-height: 1001px; }
+.zx-shell .company-logo { max-height: 36px; width: auto; }
+.zx-shell .ai-bot-label { font-weight: 700; }
+.zx-shell .page-footer-inner { color: #662D8C; font-size: 12px; }
+.zx-shell .modern-breadcrumb { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.zx-shell .modern-breadcrumb-actions { display: flex; gap: 6px; }
+.zx-shell .btn.blue,
+.zx-shell .zx-btn.blue { background: #1f1f1f; border-color: #1f1f1f; color: #fff; }
+.zx-shell .status-pill {
+  display: inline-block;
+  background: #c800ff;
+  color: #fff;
+  border-radius: 999px;
+  padding: 4px 14px;
+  font-size: 12px;
+  min-width: 92px;
+  text-align: center;
+}
+.zx-shell .wa-icon { color: #25d366; font-size: 18px; }
+.zx-shell .zx-add-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+.zx-shell .zx-add-row > label {
+  display: grid;
+  grid-template-columns: 34% 66%;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-weight: 400;
+}
+.zx-shell .zx-add-row .form-control,
+.zx-shell .zx-add-row input,
+.zx-shell .zx-add-row select,
+.zx-shell .zx-add-row textarea {
+  border: 1px dashed #9aa3ad;
+  border-radius: 4px;
+  min-height: 34px;
+  width: 100%;
+}
+.zx-shell .zx-filter-actions { display: flex; gap: 8px; justify-content: flex-start; margin-top: 8px; }
+.zx-shell .icons-actions { display: inline-flex; flex-direction: column; align-items: center; }
+.zx-shell.navigation-shell { --color-sidebar: #662D8C !important; --color-navbar: #4b2168 !important; }
+.zx-shell .page-sidebar-wrapper,
+.zx-shell .page-sidebar { background: #662D8C !important; }
+.zx-shell .page-logo { background: #4b2168 !important; }
+.zx-shell .panel-heading.system-accordion-heading { background: #000 !important; background-color: #000 !important; color: #fff !important; }
+.zx-shell .filter-search.col-md-3 { width: 216px !important; float: right; margin: 0 0 16px 15px; padding: 0; }
+.zx-shell .shipping-actions .icons-actions { flex: 0 0 85px !important; width: 85px !important; min-width: 85px !important; max-width: 85px !important; min-height: 109px !important; margin: 6px 0 10px 10px; box-sizing: border-box; }
+.zx-shell .shipping-actions { display: flex; justify-content: flex-start; gap: 0; }
+.zx-shell #add_shipment_form { margin-top: 8px; }
+.zx-shell #example thead th { box-sizing: border-box; }
+.zx-shell #example.zx-all-shipments { table-layout: fixed; width: 1634px; }
+.zx-shell #example.zx-all-shipments > thead > tr > th,
+.zx-shell #example.zx-all-shipments > tbody > tr > td,
+.zx-shell #makeActions #example > thead > tr > th,
+.zx-shell #makeActions #example > tbody > tr > td,
+.zx-shell #sheet_form #example > thead > tr > th,
+.zx-shell #sheet_form #example > tbody > tr > td { display: table-cell !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(1) { width: 61px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(2) { width: 113.6px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(3) { width: 139.4px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(4) { width: 91.2px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(5) { width: 160.2px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(6) { width: 98.3px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(7) { width: 123.3px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(8) { width: 114.9px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(9) { width: 104.5px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(10) { width: 238.5px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(11) { width: 140.4px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(12) { width: 149.6px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(13) { width: 99.1px !important; }
+.zx-shell .tools { display: flex; flex-wrap: wrap; align-items: flex-start; }
+.zx-shell .tools .icons-actions { width: 85px; min-height: 109px; margin: 6px 0 10px 10px; box-sizing: border-box; }
+.zx-shell .index_btns .ship-home-btn.is-excel { margin-left: -12.3px !important; }
+.zx-shell #makeActions #example { margin-top: 0 !important; }
+.zx-shell .innerLR #example.zx-all-shipments { margin-top: 0 !important; }
+.zx-shell #compare_form label { display: block; width: 100%; }
+.zx-shell #returned_data .filter-search > label { width: 33.333%; float: right; }
+.zx-shell #returned_data { margin-top: -20px; }
+.zx-shell #returned_data + .buttons { margin-top: -24px !important; }
+.zx-shell .innerLR #example { margin-top: -20px; }
+.zx-shell .ship-stat-hero { margin-top: -3px; }
+.zx-shell .zx-all-shipments-scroll { margin-top: -75px; }
+.zx-shell #add_shipment_form .row { margin-top: 10px; }
+.zx-shell #add_shipment_form .section > .row { margin-top: 0; }
+.zx-shell #add_shipment_form .section > .row > .row { margin-top: 10px; }
+.zx-shell .page-sidebar-menu > li.open > .sub-menu { display: block !important; }
+.zx-shell .page-sidebar-menu .sub-menu > li > a { display: flex !important; align-items: center; height: auto !important; min-height: 28.4px; padding: 4px 12px !important; line-height: 20px; box-sizing: border-box; white-space: normal !important; overflow: visible !important; }
+.zx-shell #add-shipment .section { margin: 5px 0 0; padding: 8px; }
+.zx-shell #add-shipment h3 { margin: 0 0 10px; padding: 0 7.5px; font-size: 23px; line-height: 25.3px; }
+.zx-shell #add-shipment input.zx-detail-edit { width: 26px; min-width: 26px; height: 34px; padding: 0; background: #000 !important; border-color: #000 !important; color: transparent; }
+.zx-shell #add_shipment_form .mt-3 select#printSelect { width: 210px !important; display: inline-block; }
+.zx-shell #add_shipment_form { margin-top: 0; }
+.zx-shell #add_shipment_form .section:nth-of-type(2),
+.zx-shell #add_shipment_form .section:nth-of-type(3) { margin-top: 0; }
+.zx-shell #add_shipment_form label { left: 0; }
+.zx-shell #add_shipment_form .section:nth-of-type(3) label { left: 0; }
+.zx-shell #add_shipment_form .section:nth-of-type(3) input.dashed-border-green { left: 0; }
+.zx-shell #Filter_section .filter-search { display: block; min-height: 62px; margin-bottom: 0; }
+.zx-shell #Filter_section .filter-search > label,
+.zx-shell #Filter_section .filter-search > .col-md-8 { float: none; width: 100%; display: block; padding: 0; }
+.zx-shell #Filter_section .filter-search > label { height: 18px; margin: 0 0 8px; font-size: 12px; white-space: nowrap; }
+.zx-shell #Filter_section .filter-search .form-control { height: 36px; min-height: 36px; }
+
+/* Round 10: match snapshot computed label/control metrics on the screens still over 4 px. */
+.zx-shell #returned_data .filter-search { width: 33.333% !important; float: right; min-height: 0; margin: 0 0 8px; padding: 2px 15px !important; }
+.zx-shell #returned_data .filter-search > label { float: right; width: 124.25px; display: block; margin: 7px 0 5px; padding: 0 !important; font-size: 14px; line-height: 16.8px; height: auto; }
+.zx-shell #returned_data .filter-search > .col-md-8 { float: right; width: 66.667%; display: block; padding: 0 !important; }
+.zx-shell #returned_data select.form-control { width: 248.5px; height: 34px; min-height: 34px; font-size: 14px; }
+.zx-shell #returned_data { margin-top: -6px; }
+.zx-shell #returned_data + .buttons { margin-top: 10px !important; }
+.zx-shell .portlet-body .table-scroll.hide_part { margin-top: 12px !important; margin-right: -21px; }
+.zx-shell .portlet-body #table { width: 1614px; }
+.zx-shell #returned_data .get_returned_data { position: relative; top: -11px; left: -10px; }
+.zx-shell .innerLR > .table-scroll #example { margin-top: -78px; }
+
+.zx-shell .innerLR .panel-body:not(#Filter_section) .filter-search { width: 25% !important; float: right; min-height: 0; padding: 2px 15px !important; }
+.zx-shell .innerLR .panel-body:not(#Filter_section) .filter-search > label { float: right; width: 33.333%; display: block; margin: 7px 0 5px; padding: 0 !important; font-size: 14px; line-height: 16.8px; height: auto; }
+.zx-shell .innerLR .panel-body:not(#Filter_section) .filter-search > .col-md-8 { float: right; width: 66.667%; display: block; padding: 0 !important; }
+.zx-shell .innerLR .panel-body:not(#Filter_section) select.form-control,
+.zx-shell .innerLR .panel-body:not(#Filter_section) input.form-control { height: 34px; min-height: 34px; font-size: 14px; }
+.zx-shell .innerLR #makeActions #example { margin-top: -63px !important; }
+.zx-shell .innerLR .btn-delete-ok.pull-right { margin-top: -8px; }
+
+.zx-shell #add-shipment { margin-top: 62px; }
+.zx-shell #add-shipment label.col-md-4 { width: 33.333%; }
+.zx-shell #add-shipment label.col-md-4 { margin-left: 4px; }
+.zx-shell #add_shipment_form { margin-top: 8px; }
+.zx-shell #add_shipment_form .section:nth-of-type(2) { margin-top: 5px; }
+.zx-shell #add_shipment_form .section:nth-of-type(3) { margin-top: 5px; }
+.zx-shell #add_shipment_form .section:nth-of-type(3) input.dashed-border-green { margin-left: 11px; }
+
+.zx-shell #compare_form .btn.compare { position: relative; top: 25px; }
+.zx-shell #compare_form .col-md-8 > .form-group { margin-right: 0; position: relative; left: 27px; }
+
+.zx-shell .search.no-print #search_form { margin-top: -21px; }
+.zx-shell .search.no-print #search_form label { margin-right: -5px; }
+.zx-shell .cash-report-wrapper .filter-fields-row { margin-top: -6px; }
+.zx-shell .report-total-label { position: relative; left: -17px; }
+.zx-shell .cash-report-wrapper .btn-modern-primary { position: relative; left: 10px; }
+.zx-shell .scan-shippings-page { margin-top: -5px; }
+.zx-shell .scan-card-title { margin-right: 0; }
+.zx-shell .scan-shippings-page { position: relative; left: -13px; }
+.zx-shell .scan-clear-btn { position: relative; left: 10px; }
+.zx-shell .index_btns .ship-home-btn.is-excel { transform: translateX(12.3px); margin-left: 0 !important; }
+.zx-shell .delayed-table-card { margin-top: 12px; }
+.zx-shell .days_filter + .search { margin-top: 0; }
+.zx-shell .days_filter + .search label { margin-top: 0; }
+.zx-shell .days_filter + .search { margin-top: -7px; }
+.zx-shell #sheet_form { margin-top: -4px; }
+.zx-shell #sheet_form label.col-md-6 { margin-top: 0; }
+
+/* Cycle 3: beat table.dataTable margin !important and finish the remaining offsets. */
+.zx-shell .innerLR > .table-scroll #example { margin-top: -32px !important; }
+.zx-shell .innerLR .shipping-filter-actions { margin-top: -11px; }
+.zx-shell .innerLR #makeActions #example { margin-top: -45px !important; }
+.zx-shell .innerLR .btn-delete-ok.pull-right { margin-top: 2px; }
+.zx-shell #returned_data { margin-top: -13px; }
+.zx-shell .portlet-body .table-scroll.hide_part { position: relative; left: -21px; top: 10px; }
+.zx-shell .scan-shippings-page { left: 13px; }
+.zx-shell #compare_form .col-md-8 > .form-group { left: -27px; }
+.zx-shell #compare_form .col-md-4 .form-group { position: relative; left: -8px; top: 3px; }
+.zx-shell .cash-report-wrapper .btn-modern-primary { left: -10px; }
+.zx-shell .report-total-label { left: 17px; }
+.zx-shell .days_filter + .search { margin-top: 0; }
+.zx-shell #sheet_form { margin-top: 12px; }
+.zx-shell #add_shipment_form .section:nth-of-type(3) input.dashed-border-green { margin-left: 0; position: relative; left: -11px; }
+.zx-shell #add-shipment label.col-md-4 { margin-left: 0; position: relative; left: -4px; }
+
+/* Cycle 4 */
+.zx-shell #add_shipment_form label { position: relative; }
+.zx-shell #add_shipment_form .section:nth-of-type(3) label { left: 11px; }
+.zx-shell .innerLR #makeActions #example { margin-top: -55px !important; }
+.zx-shell .scan-clear-btn { left: -23px; }
+.zx-shell .zx-check-page .shipping-filter-actions .btn-delete-ok { position: relative; top: -11px; }
+.zx-shell #returned_data .filter-search > label { left: 5px; position: relative; }
+.zx-shell #returned_data .get_returned_data { top: -4px; }
+.zx-shell .portlet-body .table-scroll.hide_part { top: 17px; }
+.zx-shell #sheet_form label.col-md-6 { position: relative; top: 21px; }
+.zx-shell .report-total-banner { position: relative; left: -7px; }
+.zx-shell .report-total-label { left: 0; }
+.zx-shell .cash-report-wrapper .report-header-title { position: relative; left: 17px; top: 3px; }
+.zx-shell #compare_form .btn.compare { left: -8px; }
+.zx-shell #compare_form .col-md-8 > .form-group { top: 6px; }
+
+/* Round 11: restore snapshot section spacing after the add-shipment fields were hidden. */
+.zx-shell #add_shipment_form { margin-top: 0; }
+.zx-shell #add_shipment_form > .section { margin-top: 5px; }
+.zx-shell #add_shipment_form label,
+.zx-shell #add-shipment label,
+.zx-shell #add_shipment_form .section:nth-of-type(3) label,
+.zx-shell #add_shipment_form .section:nth-of-type(3) input.dashed-border-green { position: relative; top: 0; left: 0; }
+.zx-shell #add_shipment_form .row,
+.zx-shell #add-shipment .row { margin-left: -7.5px; margin-right: -7.5px; }
+.zx-shell #add_shipment_form .row { padding-left: 7.5px; padding-right: 7.5px; }
+.zx-shell #add-shipment .row > [class*="col-"],
+.zx-shell #add-shipment .row > h3 { padding-left: 7.5px; padding-right: 7.5px; }
+.zx-shell #add-shipment .section:nth-of-type(3) { margin-top: 12px; }
+.zx-shell #add-shipment .section:nth-of-type(4) { margin-top: 5px; }
+.zx-shell #add_shipment_form .section > .row { position: relative; left: 7.5px; }
+.zx-shell #add_shipment_form h3 { display: block; padding-left: 0; padding-right: 0; position: relative; left: -10px; width: 1635px; max-width: none; }
+.zx-shell .pickup-actions .icons-actions { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: #222; text-decoration: none; background: transparent; border: 0; min-height: 68px !important; height: 68px !important; }
+.zx-shell .pickup-actions .icons-actions i { font-size: 22px; line-height: 1; }
+.zx-shell #makeActions #example { table-layout: fixed; width: 1635px; }
+.zx-shell .innerLR #makeActions #example { margin-top: 20.7px !important; }
+.zx-shell #makeActions #example > thead > tr > th:nth-child(1),
+.zx-shell #makeActions #example > tbody > tr > td:nth-child(1) { width: 61px !important; }
+.zx-shell #makeActions #example > thead > tr > th:nth-child(2),
+.zx-shell #makeActions #example > tbody > tr > td:nth-child(2) { width: 244.5px !important; }
+.zx-shell #makeActions #example > thead > tr > th:nth-child(3),
+.zx-shell #makeActions #example > tbody > tr > td:nth-child(3) { width: 264.3px !important; }
+.zx-shell #makeActions #example > thead > tr > th:nth-child(4),
+.zx-shell #makeActions #example > tbody > tr > td:nth-child(4) { width: 242.8px !important; }
+.zx-shell #makeActions #example > thead > tr > th:nth-child(5),
+.zx-shell #makeActions #example > tbody > tr > td:nth-child(5) { width: 343.8px !important; }
+.zx-shell #makeActions #example > thead > tr > th:nth-child(6),
+.zx-shell #makeActions #example > tbody > tr > td:nth-child(6) { width: 479.6px !important; }
+.zx-shell #search_form .search-btn { width: 227px !important; height: 36px; margin: 8px 15px 0 0; background: #000 !important; border-color: #000 !important; border-radius: 33px !important; color: #fff !important; position: relative; left: 14px; }
+.zx-shell #search_form { margin-top: -9px; }
+.zx-shell #search_form select { height: 36px; }
+.zx-shell .delayed-table-card #table { table-layout: fixed; width: 100%; }
+.zx-shell .delayed-table-card #table th:nth-child(1),
+.zx-shell .delayed-table-card #table td:nth-child(1) { width: 200px; height: 49.5px; box-sizing: border-box; }
+.zx-shell .delayed-table-card #table th:nth-child(2),
+.zx-shell .delayed-table-card #table td:nth-child(2) { width: auto; height: 49.5px; box-sizing: border-box; }
+.zx-shell #add_shipment_form #printSelect { width: 210px !important; min-width: 210px; position: relative; left: 4.6px; }
+.zx-shell #add_shipment_form .submit-btn { position: relative; left: 16.2px; top: -4.2px; }
+.zx-shell #add_shipment_form .section:nth-of-type(3) { margin-top: 18.4px; }
+.zx-shell #add_shipment_form .mt-3 { margin-top: 2.6px !important; }
+.zx-shell #add_shipment_form .row > [class*="col-"] { padding-left: 7.5px; padding-right: 7.5px; }
+.zx-shell .index_btns .ship-home-btn { white-space: nowrap; }
+.zx-shell .index_btns .ship-home-btn.is-excel { transform: none; margin-left: 0 !important; }
+.zx-shell .index_btns-group:first-child .ship-home-btn:nth-child(1) { width: 145.9px; }
+.zx-shell .index_btns-group:first-child .ship-home-btn:nth-child(2) { width: 127.1px; }
+.zx-shell .index_btns-group:last-child .ship-home-btn.is-primary { width: 115.4px; }
+.zx-shell .innerLR .panel-body:not(#Filter_section) .filter-search { margin: 0 0 16px 0 !important; }
+.zx-shell #search_form .search-btn { left: 14.5px; }
+.zx-shell .delayed-table-card #table thead th { height: 41.6px !important; }
+
+/* Round 13: geometry after the commercial theme stylesheet was removed. */
+.zx-shell .zx-all-shipments-scroll,
+.zx-shell .zx-all-shipments-scroll .dataTables_wrapper,
+.zx-shell .zx-all-shipments-scroll .table-scrollable {
+  width: 1636px !important;
+  max-width: 1636px !important;
+}
+.zx-shell #example.zx-all-shipments { width: 1634px !important; margin-right: 1px; }
+.zx-shell .shipping-actions { justify-content: flex-start !important; gap: 4px !important; }
+.zx-shell .shipping-actions .icons-actions {
+  flex: 0 0 85px !important;
+  width: 85px !important;
+  margin: 6px 0 10px 0 !important;
+}
+.zx-shell #sheet_form { width: 80% !important; margin-top: 20px !important; margin-left: auto; margin-right: 0; }
+.zx-shell #sheet_form .row { margin-left: -7.5px; margin-right: -7.5px; }
+.zx-shell #returned_data .filter-search,
+.zx-shell #returned_data .col-md-3 { width: 25% !important; }
+.zx-shell .cash-report-wrapper .filter-fields-row { display: flex; align-items: flex-end; gap: 10px; width: 100%; }
+.zx-shell .cash-report-wrapper .filter-field-group { width: 678.4px !important; flex: 0 0 678.4px !important; }
+.zx-shell .cash-report-wrapper .filter-field-group label { display: block; width: 678.4px; height: 14.4px; margin: 0 0 11px; font-size: 12px; line-height: 14.4px; }
+.zx-shell .scan-shippings-page { left: 0 !important; width: 1636px; }
+.zx-shell .scan-grid { width: 1636px; margin: 0; grid-template-columns: 380px 1240px; }
+.zx-shell .scan-card-footer { display: flex; justify-content: flex-end; }
+.zx-shell .scan-mode-toggle { display: flex; width: 135.5px; min-height: 33px; margin-right: auto; }
+.zx-shell .ship-stat-hero-title { width: 117.3px; font-size: 22px; line-height: 26.4px; }
+.zx-shell .ship-stat-hero { margin-top: 7.8px; }
+.zx-shell #add_shipment_form label,
+.zx-shell #add_shipment_form h3 { line-height: 16.8px; }
+.zx-shell #add_shipment_form label { height: 16.8px; padding-top: 0; margin-top: 7px; }
+.zx-shell #add_shipment_form .submit-btn { left: -50.5px; }
+.zx-shell #add_shipment_form #printSelect { left: -54.1px; }
+.zx-shell #add_shipment_form .mt-3 { margin-top: 18px !important; }
+.zx-shell #Filter_section { margin-top: 13px; }
+.zx-shell .shipping-actions { position: relative; right: 7px; }
+.zx-shell .scan-grid { position: relative; top: 28.6px; right: -15px; }
+.zx-shell .scan-card:last-child { min-height: 268.4px; height: 268.4px; }
+.zx-shell .scan-card:last-child .scan-card-footer { position: relative; justify-content: flex-start; }
+.zx-shell .scan-card:last-child .scan-submit-btn { position: absolute; left: 0; top: 0; }
+.zx-shell .portlet-body #table { table-layout: fixed; width: 1614px; margin-right: 8.8px; }
+.zx-shell .portlet-body #table thead th { height: 37.1px !important; padding-top: 4px; padding-bottom: 4px; }
+.zx-shell .portlet-body #table thead th:nth-child(1) { width: 61px !important; }
+.zx-shell .portlet-body #table thead th:nth-child(2) { width: 113.6px !important; }
+.zx-shell .portlet-body #table thead th:nth-child(3) { width: 79.7px !important; }
+.zx-shell .portlet-body #table thead th:nth-child(4) { width: 86.2px !important; }
+.zx-shell .portlet-body #table thead th:nth-child(5) { width: 76px !important; }
+.zx-shell .portlet-body #table thead th:nth-child(6) { width: 124px !important; }
+.zx-shell .portlet-body #table thead th:nth-child(7) { width: 102.8px !important; }
+.zx-shell .portlet-body #table thead th:nth-child(8) { width: 147.7px !important; }
+.zx-shell .portlet-body #table thead th:nth-child(9) { width: 129.9px !important; }
+.zx-shell .portlet-body #table thead th:nth-child(10) { width: 119.4px !important; }
+.zx-shell .portlet-body #table thead th:nth-child(11) { width: 116px !important; }
+.zx-shell .portlet-body #table thead th:nth-child(12) { width: 159.1px !important; }
+.zx-shell .portlet-body #table thead th:nth-child(13) { width: 125px !important; }
+.zx-shell .portlet-body #table thead th:nth-child(14) { width: 104.2px !important; }
+.zx-shell .portlet-body #table thead th:nth-child(15) { width: 69.4px !important; }
+.zx-shell .zx-check-page #makeActions #example { table-layout: fixed; width: 1636px; }
+.zx-shell .zx-check-page #makeActions #example > thead > tr > th:nth-child(1) { width: 50px !important; }
+.zx-shell .zx-check-page #makeActions #example > thead > tr > th:nth-child(2) { width: 150.2px !important; }
+.zx-shell .zx-check-page #makeActions #example > thead > tr > th:nth-child(3) { width: 99.3px !important; }
+.zx-shell .zx-check-page #makeActions #example > thead > tr > th:nth-child(4) { width: 105.4px !important; }
+.zx-shell .zx-check-page #makeActions #example > thead > tr > th:nth-child(5) { width: 141.9px !important; }
+.zx-shell .zx-check-page #makeActions #example > thead > tr > th:nth-child(6) { width: 130px !important; }
+.zx-shell .zx-check-page #makeActions #example > thead > tr > th:nth-child(7) { width: 114px !important; }
+.zx-shell .zx-check-page #makeActions #example > thead > tr > th:nth-child(8) { width: 151.9px !important; }
+.zx-shell .zx-check-page #makeActions #example > thead > tr > th:nth-child(9) { width: 111.4px !important; }
+.zx-shell .zx-check-page #makeActions #example > thead > tr > th:nth-child(10) { width: 140.8px !important; }
+.zx-shell .zx-check-page #makeActions #example > thead > tr > th:nth-child(11) { width: 138.5px !important; }
+.zx-shell .zx-check-page #makeActions #example > thead > tr > th:nth-child(12) { width: 171.8px !important; }
+.zx-shell .zx-check-page #makeActions #example > thead > tr > th:nth-child(13) { width: 131px !important; }
+.zx-shell #search_form { margin-top: 8px; }
+.zx-shell #search_form label { margin-top: 16.7px; }
+.zx-shell #sheet_form .col-md-8 { margin-top: 10px !important; }
+.zx-shell #cash_report_form { margin-top: -8px; }
+.zx-shell .cash-report-wrapper .report-header-toolbar { margin-top: -32px; }
+.zx-shell #compare_form { position: relative; right: 9px; top: -11px; }
+.zx-shell #add-shipment label { min-height: 33.6px; height: auto; }
+.zx-shell .shipping-actions.pickup-actions .icons-actions { flex-basis: 50px !important; width: 50px !important; min-width: 50px !important; max-width: 50px !important; height: 50px !important; min-height: 50px !important; }
+.zx-shell #Filter_section h3.report-header-title { width: 173.4px; margin-right: auto; }
+.zx-shell .cash-report-wrapper:not(#Filter_section) h3.report-header-title { width: 236.7px; margin-right: auto; }
+.zx-shell .innerLR .panel-body:not(#Filter_section) { margin-top: 21px; }
+.zx-shell #Filter_section { margin-top: 13px; }
+.zx-shell .portlet-body .table-scroll.hide_part { position: relative; top: 43.8px; left: -2.7px; }
+.zx-shell .scan-grid { top: 28.6px; }
+.zx-shell .scan-clear-btn { position: relative; left: 6px; }
+.zx-shell .pickup-actions { justify-content: flex-start; gap: 40px !important; padding-right: 6px; }
+.zx-shell .pickup-actions .icons-actions:first-child { width: 45px !important; min-width: 45px !important; max-width: 45px !important; flex-basis: 45px !important; }
+.zx-shell #compare_form { left: -9px; right: auto; }
+.zx-shell .cash-report-wrapper .table-scroll { margin-top: 31.5px; }
+.zx-shell #cash_report_form { margin-top: -28px; }
+.zx-shell #add-shipment .section:nth-of-type(4),
+.zx-shell #add-shipment .section:nth-of-type(5) { margin-top: -8px; }
+.zx-shell #add_shipment_form label[for],
+.zx-shell #add_shipment_form .mt-3 label { width: 131.8px; }
+.zx-shell #search_form { margin-top: -9px; }
+.zx-shell #search_form label { margin-top: 7.7px; }
+.zx-shell #sheet_form label.col-md-6 { margin-top: -5px; }
+.zx-shell .delayed-card { position: relative; left: 6px; }
+.zx-shell #add_shipment_form .mt-3 { position: relative; left: -19px; }
+.zx-shell .shipping-actions:not(.pickup-actions) { margin-top: -51.8px; }
+.zx-shell .zx-check-page .shipping-actions { margin-top: -63.2px; }
+.zx-shell .colvis-wrapper { position: relative; top: -43px; }
+.zx-shell .zx-check-page .colvis-wrapper { top: -43px; }
+.zx-shell #search_form { margin-top: 0; }
+.zx-shell .delayed-card { left: 0; }
+.zx-shell #returned_data .row { display: flex; flex-wrap: wrap; }
+.zx-shell #returned_data .filter-search {
+  display: flex !important;
+  flex-direction: row;
+  align-items: center;
+  width: 402.8px !important;
+  float: none !important;
+}
+.zx-shell #returned_data .filter-search > label { float: none !important; width: 124.3px !important; margin: 0 !important; }
+.zx-shell #returned_data .filter-search > .col-md-8 { float: none !important; width: 248.5px !important; }
+.zx-shell #returned_data { margin-top: 1.6px; }
+.zx-shell .scan-mode-toggle { margin-right: 0; margin-left: auto; }
+.zx-shell .scan-card { min-height: 372.4px; }
+.zx-shell .scan-submit-btn { width: 76.9px; height: 38px; min-height: 38px; }
+.zx-shell .scan-clear-btn { width: 177.4px; height: 38px; }
+.zx-shell .cash-report-wrapper .report-header-title { width: auto; height: 15.4px; line-height: 15.4px; font-size: 13px; }
+.zx-shell .cash-report-wrapper h3.report-header-title { display: inline-flex; }
+.zx-shell #cash_report_form { margin-top: -25.4px; }
+.zx-shell .cash-report-wrapper .btn-modern-primary { width: 79.8px; }
+.zx-shell .cash-report-wrapper .btn-modern-export { width: 133.3px; }
+.zx-shell #compare_form .col-md-8 { width: 1057.7px; }
+.zx-shell #compare_form .col-md-8 label { display: block; width: 1057.7px; }
+.zx-shell .delayed-table-card { margin-top: 19.6px; }
+.zx-shell #search_form label { height: 16.8px; line-height: 16.8px; }
+.zx-shell #sheet_form label.col-md-6 { height: 24px; line-height: 24px; }
+.zx-shell #add-shipment label { line-height: 16.8px; }
+
+/* Round 15: restore icon tiles, then close remaining filter/table spacing. */
+.zx-shell #Filter_section:not(.cash-report-wrapper) {
+  margin-top: 0 !important;
+  padding: 20px 16px !important;
+}
+.zx-shell #Filter_section:not(.cash-report-wrapper) .row {
+  display: flex;
+  flex-wrap: nowrap;
+  column-gap: 15px;
+  width: 1602px;
+  margin: 0 0 16px !important;
+  position: relative;
+  left: 15px;
+}
+.zx-shell #Filter_section:not(.cash-report-wrapper) .form-group > .row:nth-child(4) {
+  margin-bottom: 0 !important;
+}
+.zx-shell #accordion_1:has(#Filter_section) {
+  margin-top: 25.2px !important;
+}
+.zx-shell #Filter_section:not(.cash-report-wrapper) .shipping-filter-actions {
+  position: relative;
+  left: -25px;
+  top: 15px;
+  width: auto !important;
+  flex: 1 1 280px;
+  min-height: 62px;
+  margin: 0 0 16px !important;
+  justify-content: flex-end;
+  align-items: flex-end;
+}
+.zx-shell .shipping-actions:not(.pickup-actions) {
+  margin-top: -14px !important;
+}
+.zx-shell #Filter_section:not(.cash-report-wrapper) .filter-search,
+.zx-shell #Filter_section:not(.cash-report-wrapper) .filter-search.col-md-3 {
+  flex: 0 0 216px !important;
+  width: 216px !important;
+  max-width: 216px !important;
+  margin: 0 !important;
+}
+.zx-shell #Filter_section:not(.cash-report-wrapper) .form-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.zx-shell .colvis-toggle-btn {
+  width: 188px !important;
+  min-width: 188px;
+}
+.zx-shell .colvis-wrapper {
+  display: flex;
+  justify-content: flex-start;
+}
+.zx-shell table#example.zx-all-shipments > thead > tr > th,
+.zx-shell .zx-check-page table#example > thead > tr > th {
+  height: 37.1px !important;
+  padding-top: 9px !important;
+  padding-bottom: 9px !important;
+  box-sizing: border-box !important;
+}
+.zx-shell #add-shipment label {
+  min-height: 16.8px !important;
+  height: 16.8px !important;
+}
+.zx-shell #compare_form {
+  left: 0 !important;
+  right: auto !important;
+}
+.zx-shell #compare_form .col-md-8 label {
+  width: 1057.7px;
+}
+.zx-shell table.table#example > thead > tr > th {
+  height: 37.1px !important;
+  line-height: 17.1px !important;
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+}
+.zx-shell #example.zx-all-shipments {
+  margin-top: 10px !important;
+}
+.zx-shell .zx-check-page #example {
+  table-layout: fixed !important;
+  width: 1636px !important;
+  margin-top: -7.3px !important;
+}
+.zx-shell .zx-check-page #example > thead > tr > th:nth-child(1) { width: 50px !important; }
+.zx-shell .zx-check-page #example > thead > tr > th:nth-child(2) { width: 150.2px !important; }
+.zx-shell .zx-check-page #example > thead > tr > th:nth-child(3) { width: 99.3px !important; }
+.zx-shell .zx-check-page #example > thead > tr > th:nth-child(4) { width: 105.4px !important; }
+.zx-shell .zx-check-page #example > thead > tr > th:nth-child(5) { width: 141.9px !important; }
+.zx-shell .zx-check-page #example > thead > tr > th:nth-child(6) { width: 130px !important; }
+.zx-shell .zx-check-page #example > thead > tr > th:nth-child(7) { width: 114px !important; }
+.zx-shell .zx-check-page #example > thead > tr > th:nth-child(8) { width: 151.9px !important; }
+.zx-shell .zx-check-page #example > thead > tr > th:nth-child(9) { width: 111.4px !important; }
+.zx-shell .zx-check-page #example > thead > tr > th:nth-child(10) { width: 140.8px !important; }
+.zx-shell .zx-check-page #example > thead > tr > th:nth-child(11) { width: 138.5px !important; }
+.zx-shell .zx-check-page #example > thead > tr > th:nth-child(12) { width: 171.8px !important; }
+.zx-shell .zx-check-page #example > thead > tr > th:nth-child(13) { width: 131px !important; }
+.zx-shell #add-shipment label.col-md-4 {
+  height: auto !important;
+  min-height: 16.8px !important;
+  line-height: 16.8px !important;
+  white-space: normal;
+}
+.zx-shell .zx-check-page #Filter_section .shipping-filter-actions {
+  top: 26px;
+}
+.zx-shell .zx-check-page .colvis-toggle-btn {
+  width: 181.9px !important;
+  min-width: 181.9px;
+}
+.zx-shell .scan-table-wrap,
+.zx-shell #myTable {
+  position: relative;
+  top: -6.9px;
+}
+.zx-shell #myTable thead th {
+  height: 39.1px !important;
+}
+.zx-shell .scan-card:first-child .scan-submit-btn {
+  position: relative;
+  top: 46.6px;
+}
+.zx-shell .scan-card:last-child .scan-submit-btn {
+  top: 39.3px !important;
+}
+.zx-shell .pickup-pager {
+  position: relative;
+  top: -48.9px;
+}
+.zx-shell .pickup-pager select {
+  width: 397.8px;
+}
+.zx-shell .zx-check-page #accordion_1:has(#Filter_section) {
+  margin-top: 13.8px !important;
+}
+.zx-shell .scan-card {
+  min-height: 418px !important;
+}
+.zx-shell .cash-report-wrapper .filter-field-group label {
+  height: 14.4px !important;
+  line-height: 14.4px !important;
+}
+.zx-shell #cash_report_form {
+  margin-top: -5px !important;
+}
+.zx-shell .cash-report-wrapper .filter-actions-group {
+  position: relative;
+  top: -27.6px;
+}
+.zx-shell #compare_form .col-md-8 {
+  position: relative;
+  left: 25px;
+}
+.zx-shell .pickup-actions {
+  position: relative;
+  left: -8px;
+}
+
+/* Round 16 blocks must win over the spacing offsets above. */
+.zx-shell .sticky-shipment-header {
+  display: flex !important;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  background: #1a2f3b !important;
+  color: #fff !important;
+}
+.zx-shell .cash-report-wrapper .report-header-toolbar { margin-top: 0 !important; }
+.zx-shell .cash-report-wrapper .report-header-title,
+.zx-shell .cash-report-wrapper h3.report-header-title {
+  height: auto !important;
+  line-height: 1.3 !important;
+  width: auto !important;
+}
+.zx-shell .report-total-banner {
+  display: flex !important;
+  background: #1e293b !important;
+  color: #fff !important;
+}
+.zx-shell .report-total-badge { background: #10b981 !important; color: #fff !important; }
+.zx-shell .cash-report-wrapper .btn-modern-primary,
+.zx-shell .cash-report-wrapper .btnSubmit { background: #2563eb !important; color: #fff !important; }
+.zx-shell .cash-report-wrapper .btn-modern-export { background: #16a34a !important; color: #fff !important; }
+.zx-shell .cash-report-wrapper .filter-actions-group { top: 0 !important; }
+.zx-shell #compare_form .btn.compare {
+  background: #3598dc !important;
+  border-color: #2a80b9 !important;
+  color: #fff !important;
+}
+.zx-shell .ship-home-btn.is-primary { background: #111 !important; border-color: #111 !important; color: #fff !important; }
+.zx-shell .ship-stat-hero { background: #111 !important; }
+.zx-shell .scan-mode-toggle {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+}
+.zx-shell .scan-mode-toggle input[type="checkbox"] { opacity: 0; width: 0; height: 0; margin: 0; }
+.zx-shell #search_form .sheets-search-btn { width: 100px !important; }
+.zx-shell .zodex-date-input { position: relative; display: block; width: 100%; }
+.zx-shell .zodex-date-picker {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.zx-shell #sheet_form #waybills,
+.zx-shell #sheet_form #orders,
+.zx-shell #sheet_form #clients,
+.zx-shell #sheet_form #search_field {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+  position: absolute;
+}

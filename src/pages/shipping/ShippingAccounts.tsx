@@ -12,6 +12,7 @@ import {
   supplyLine, supplyReportTotals,
 } from "@/lib/shipping/accounts";
 import { returnCostAllowed, statusLabel } from "@/lib/shipping/statusModel";
+import { openZodexDatePicker, ZodexDateInput } from "@/components/shipping/ZodexDateInput";
 
 function money(n: number | null | undefined) {
   return Number(n || 0).toLocaleString("en-US");
@@ -357,36 +358,108 @@ export function ExpensesPage() {
 
 export function CashReportPage() {
   const [report, setReport] = useState<any>(null);
-  useEffect(() => {
-    void (supabase as any).rpc("shipping_cash_report").then(({ data }: any) => setReport(data || null));
-  }, []);
+  const [safes, setSafes] = useState<any[]>([]);
+  const [branches, setBranches] = useState<any[]>([]);
+  const [branch, setBranch] = useState("");
+  const [to, setTo] = useState("");
+  const [shown, setShown] = useState<any[]>([]);
+  const load = async () => {
+    const [{ data: cash }, { data: safeRows }, { data: branchRows }] = await Promise.all([
+      (supabase as any).rpc("shipping_cash_report"),
+      (supabase as any).from("shipping_safes").select("id, display_name, imported_balance, imported_advances, branch_name").order("display_name"),
+      (supabase as any).from("shipping_branches").select("id, name").order("name"),
+    ]);
+    setReport(cash || null);
+    setSafes(safeRows || []);
+    setBranches(branchRows || []);
+    const branchName = (branchRows || []).find((b: any) => b.id === branch)?.name;
+    setShown((safeRows || []).filter((s: any) => !branchName || s.branch_name === branchName || !s.branch_name));
+  };
+  useEffect(() => { void load(); }, []);
   const revenue = Number(report?.revenue) || 0;
   const expenses = Number(report?.expenses) || 0;
   const net = Number(report?.net_profit) || 0;
   const history = report?.history_source === "zodex_cash_report";
+  const safeTotal = shown.reduce((s, r) => s + (Number(r.imported_balance) || 0), 0);
+  const exportExcel = () => {
+    const lines = ["عضو إدارة,الرصيد,السلف", ...shown.map((s) => `${s.display_name},${s.imported_balance ?? ""},${s.imported_advances ?? ""}`), `الإجمالي,${safeTotal},`, `ايراد,${revenue},`, `مصروفات,${expenses},`, `صافي,${net},`];
+    const blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "cash-report.csv"; a.click();
+    URL.revokeObjectURL(url);
+  };
   return (
-    <div className="space-y-3">
-      <Card>
-        <CardHeader><CardTitle>تقرير الخزنة</CardTitle></CardHeader>
-        <CardContent className="grid sm:grid-cols-3 gap-2 text-sm">
-          <div>الإيراد: {money(revenue)}</div>
-          <div>المصروفات: {money(expenses)}</div>
-          <div>صافي الربح: {money(net)}</div>
-          <div>عمولات المناديب: {money(report?.commissions)}</div>
-          <div className="sm:col-span-2 text-muted-foreground">
-            {history
-              ? "أرقام الفترة التاريخية حتى قطع الاستيراد مأخوذة من تقرير الخزنة في زودكس. عمليات COC بعد القطع تُضاف فوقها. الصافي = الإيراد − المصروفات."
-              : "تقرير زودكس غير مستورد بعد، والأرقام من عمليات COC فقط. الصافي = الإيراد − المصروفات."}
-          </div>
-          {history && (
-            <div className="sm:col-span-3 text-muted-foreground">
-              جزء زودكس: إيراد {money(revenue - (Number(report?.coc_revenue) || 0))} — مصروفات {money(expenses - (Number(report?.coc_expenses) || 0))}.
-              جزء COC بعد القطع: {Number(report?.coc_ops) || 0} عملية، إيراد {money(report?.coc_revenue)}، مصروفات {money(report?.coc_expenses)}.
+    <>
+      <div className="row" style={{ margin: 0 }}><div className="error_message" /></div>
+      <div className="portlet-body" style={{ paddingTop: 0 }}>
+        <div className="clearfix">
+          <div className="cash-report-wrapper hidden-print" id="Filter_section">
+            <div className="report-header-toolbar">
+              <h3 className="report-header-title"><i className="fa fa-filter" /><span>خيارات وتصفية التقرير</span></h3>
             </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+            <form id="cash_report_form" onSubmit={(e) => { e.preventDefault(); void load(); }}>
+              <input type="hidden" name="type" />
+              <div className="filter-fields-row">
+                <div className="filter-field-group filter-search">
+                  <label>فرع</label>
+                  <select className="inputs" id="store" value={branch} onChange={(e) => setBranch(e.target.value)}>
+                    <option value="">اختار فرع</option>
+                    {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>
+                </div>
+                <div className="filter-field-group filter-search" style={{ zIndex: 1 }}>
+                  <label>إلي التاريخ</label>
+                  <div className="input-group date form_datetime custom-date-group">
+                    <ZodexDateInput className="inputs form-control" id="to" value={to} onChange={setTo} />
+                    <span className="input-group-btn"><button type="button" className="btn default date-set" onClick={openZodexDatePicker}><i className="fa fa-calendar" /></button></span>
+                  </div>
+                </div>
+                <div className="filter-actions-group">
+                  <button type="submit" className="btnSubmit btn-modern-primary"><i className="fa fa-search" /><span>بحث</span></button>
+                  <button type="button" className="btn-modern-export" onClick={exportExcel}><i className="fa fa-file-excel-o" /><span>تحويل للأكسيل</span></button>
+                  <span className="load-msg" style={{ display: "inline-flex", alignItems: "center", gap: 6 }} />
+                </div>
+              </div>
+            </form>
+          </div>
+          <div className="cash-report-wrapper">
+            <div className="report-header-toolbar">
+              <h3 className="report-header-title"><i className="fa fa-users" /><span>اجمالي الارصدة مع اعضاء الادارة</span></h3>
+            </div>
+            <div className="report-total-banner">
+              <div className="report-total-item">
+                <div className="report-total-label"><i className="fa fa-calculator" /><span>اجمالي الارصدة مع اعضاء الادارة:</span></div>
+                <div className="report-total-badge"><i className="fa fa-money" style={{ fontSize: 16, opacity: 0.95 }} /><span>{money(safeTotal)}</span><small>EGP</small></div>
+              </div>
+            </div>
+            <div className="table-scroll">
+              <table className="table modern-status-table js-table-sortable">
+                <thead>
+                  <tr>
+                    <th style={{ textAlign: "start", paddingInlineStart: 24 }}>عضو إدارة</th>
+                    <th style={{ width: 170, textAlign: "center" }}>الرصيد</th>
+                    <th style={{ width: 170, textAlign: "center" }}>السلف</th>
+                    <th style={{ width: 200, textAlign: "center" }}>حسابات الموظف</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((s) => (
+                    <tr key={s.id}>
+                      <td style={{ textAlign: "start", paddingInlineStart: 24 }}><div className="user-name-cell">{s.display_name}</div></td>
+                      <td style={{ textAlign: "center" }}><span className="cash-pill">{s.imported_balance ?? "—"}</span></td>
+                      <td style={{ textAlign: "center" }}><span className="cash-pill">{s.imported_advances ?? "—"}</span></td>
+                      <td style={{ textAlign: "center" }}><Link className="btn-account-link" to="/shipping/accounts">عرض حسابات العضو</Link></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="sr-only">الإيراد {money(revenue)} المصروفات {money(expenses)} الصافي {money(net)} {history ? "zodex" : "coc"}</div>
+          </div>
+        </div>
+      </div>
+    </>
   );
 }
 
