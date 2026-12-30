@@ -1096,8 +1096,8 @@ export default function ShippingModule() {
   if (printRoute) return <div dir="rtl">{body}</div>;
   return (
     <ZodexShippingShell>
-      {!courierOnly && <ShippingSyncIndicator />}
       {body}
+      {!courierOnly && !location.pathname.startsWith("/shipping/home") && <ShippingSyncIndicator />}
     </ZodexShippingShell>
   );
 }

@@ -2,7 +2,23 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   Bell, ChevronDown, Grid2x2, Home, Menu, MessageCircle, Rocket, Search, Users, Wallet, FileText, Target, MapPinned, LifeBuoy,
+  Plus, Trash2, Puzzle, Disc, BarChart3, type LucideIcon,
 } from "lucide-react";
+
+const SUB_ICONS: Record<string, LucideIcon> = {
+  "icon-users": Users,
+  "icon-rocket": Rocket,
+  "icon-grid": Grid2x2,
+  "icon-trash": Trash2,
+  "icon-plus": Plus,
+  "icon-speech": MessageCircle,
+  "icon-puzzle": Puzzle,
+  "icon-wallet": Wallet,
+  "icon-disc": Disc,
+  "icon-docs": FileText,
+  "icon-bar-chart": BarChart3,
+  "icon-home": Home,
+};
 import { useAuth } from "@/hooks/useAuth";
 import { shippingCan } from "@/lib/shipping/permissions";
 import { ZODEX_NAV, type ZodexNavItem } from "@/lib/shipping/zodexNav";
@@ -111,7 +127,7 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
                   <div className="zx-sub">
                     {item.children.map((child) => (
                       <NavLink key={child.label + child.to} to={child.to || "/shipping"} className={({ isActive }) => `zx-subitem${isActive ? " is-active" : ""}`}>
-                        <i className={child.icon || "icon-arrow-left"} aria-hidden="true" />
+                        {(() => { const SubIcon = SUB_ICONS[child.icon || ""] || ChevronDown; return <SubIcon size={13} />; })()}
                         {child.label}
                       </NavLink>
                     ))}

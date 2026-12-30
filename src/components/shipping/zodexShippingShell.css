@@ -38,7 +38,8 @@
 .zx-filter-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .zx-filter-grid input, .zx-filter-grid select { min-height: 34px; border-radius: 4px; border: 0; padding: 4px 8px; }
 .zx-green { background: #2e7d32; color: #fff; border: 0; border-radius: 6px; padding: 8px 16px; }
-.zx-home-split { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.zx-home-split { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; margin-top: 8px; }
+.zx-home-actions { justify-content: flex-start; }
 .zx-stat { width: 420px; min-height: 92px; }
 .zx-chevron { margin-inline-start: auto; }
 .zx-footer { margin-top: auto; color: #fff; font-size: 11px; padding: 12px; text-decoration: none; }

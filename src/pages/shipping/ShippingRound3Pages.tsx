@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -157,8 +157,10 @@ function useShipmentQuery(status?: number | number[]) {
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [applied, setApplied] = useState<Filters>(EMPTY_FILTERS);
   const search = new URLSearchParams(useLocation().search).get("q") || "";
+  const seq = useRef(0);
 
   const load = useCallback(async () => {
+    const id = ++seq.current;
     const from = page * 50;
     let q = (supabase as any).from("shipping_shipments")
       .select("id, waybill, recipient_name, phone1, phone2, address, status_code, cod, shipping_fee, product_text, notes, created_at, updated_at, branch_id, courier_id, sender_name, order_id, area_id, governorate_id, service_type_id, postpone_date, pieces", { count: "planned" })
@@ -171,6 +173,7 @@ function useShipmentQuery(status?: number | number[]) {
       q = q.eq("order_id", order?.id || "00000000-0000-0000-0000-000000000000");
     }
     const { data, error: err, count } = await q;
+    if (id !== seq.current) return;
     setTotal(count ?? 0);
     if (err) setError(err.message); else setError(null);
     let scopeBranch: string | null = null;
@@ -178,6 +181,7 @@ function useShipmentQuery(status?: number | number[]) {
       const scope = await (supabase as any).from("shipping_user_scopes").select("branch_id").eq("user_id", user.id).maybeSingle();
       scopeBranch = scope.data?.branch_id ?? null;
     }
+    if (id !== seq.current) return;
     setRows(((data || []) as Shipment[]).filter((r) => visibleForShippingScope(r.branch_id, scopeBranch)));
   }, [status, user?.id, page, applied, search]);
   useEffect(() => { void load(); }, [load]);
