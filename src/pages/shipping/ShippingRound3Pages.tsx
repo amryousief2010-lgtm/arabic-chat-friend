@@ -782,7 +782,7 @@ export function ScanPage() {
     setResult(`تم استلام ${ok} من ${tokens.length}`);
   };
   return (
-    <div className="grid md:grid-cols-[280px_1fr] gap-3">
+    <div className="grid md:grid-cols-[280px_1fr] gap-3" style={{ maxWidth: "100%", overflow: "hidden" }}>
       <div className="zx-card">
         <h2>قراءة الباركود</h2>
         <button type="button" className={`zx-chip${byPhone ? " is-on" : ""}`} onClick={() => setByPhone((v) => !v)}>رقم الموبيل</button>
