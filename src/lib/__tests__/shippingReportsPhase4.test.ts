@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  COMPLAINT_STATUSES, COMPLAINT_TYPES, REQUEST_TYPES, TASK_STATUSES, TASK_TYPES,
+  COMPLAINT_STATUSES, COMPLAINT_TYPES, MERCHANT_CATEGORIES, MERCHANT_PRODUCTS_215,
+  REQUEST_STATUSES, REQUEST_TRANSPORTS, REQUEST_TYPES, TASK_STATUSES, TASK_TYPES,
   ZODEX_REPORTS, ageBucket, deliveryReturnRows, pickupByDay, rate, shipmentAgeRows,
 } from "../shipping/reports";
 
@@ -30,7 +31,25 @@ describe("shipping reports phase 4", () => {
     expect(TASK_TYPES).toHaveLength(14);
     expect(TASK_STATUSES).toHaveLength(9);
     expect(REQUEST_TYPES).toHaveLength(8);
+    expect(REQUEST_STATUSES).toHaveLength(8);
+    expect(REQUEST_TRANSPORTS).toHaveLength(4);
     expect(COMPLAINT_TYPES).toHaveLength(4);
     expect(COMPLAINT_STATUSES).toHaveLength(6);
+  });
+  it("uses the portal labels and codes, including the onhlold spelling", () => {
+    expect(TASK_TYPES[0]).toMatchObject({ label: "استفسار", code: "1" });
+    expect(TASK_TYPES[11].label).toBe("مكافاء");
+    expect(TASK_STATUSES[1]).toMatchObject({ label: "جارى التنفيذ", code: "onhold" });
+    expect(REQUEST_TYPES[5]).toMatchObject({ label: "تحديد ميعاد لشحنة", code: "تأجيل شحنة" });
+    expect(REQUEST_TRANSPORTS.map((t) => t.code)).toEqual(["motorcycle", "minivan", "pickup_car", "truck"]);
+    expect(COMPLAINT_STATUSES[1].code).toBe("onhlold");
+  });
+  it("seeds the 11 stock categories and 24 sender-215 products with blank SKUs", () => {
+    expect(MERCHANT_CATEGORIES).toHaveLength(11);
+    expect(MERCHANT_CATEGORIES.map((c) => c.id)).toEqual([14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 25]);
+    expect(MERCHANT_PRODUCTS_215).toHaveLength(24);
+    expect(MERCHANT_PRODUCTS_215.every((p) => p.sku === "")).toBe(true);
+    expect(MERCHANT_PRODUCTS_215.find((p) => p.id === 156)).toMatchObject({ name: "كباب", price: 190, stock: 24, shelf: "1" });
+    expect(MERCHANT_PRODUCTS_215.find((p) => p.id === 131)).toMatchObject({ name: "لحم نعام مشفي", stock: 13 });
   });
 });
