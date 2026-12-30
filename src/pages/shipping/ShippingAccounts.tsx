@@ -13,6 +13,11 @@ import {
 } from "@/lib/shipping/accounts";
 import { returnCostAllowed, statusLabel } from "@/lib/shipping/statusModel";
 import { openZodexDatePicker, ZodexDateInput } from "@/components/shipping/ZodexDateInput";
+import { useAuth } from "@/hooks/useAuth";
+
+function canWriteShippingAccounts(roles: readonly string[] | null | undefined) {
+  return !!roles?.some((role) => ["accountant", "shipping_ops_manager", "general_manager", "executive_manager"].includes(role));
+}
 
 function money(n: number | null | undefined) {
   return Number(n || 0).toLocaleString("en-US");
@@ -26,6 +31,8 @@ function when(value: string | null | undefined) {
 }
 
 export function FinOpsPage() {
+  const { roles } = useAuth();
+  const canWrite = canWriteShippingAccounts(roles);
   const [rows, setRows] = useState<any[]>([]);
   const [form, setForm] = useState({ op_type: "كاش", amount: "", from_name: "", to_name: "", waybill: "", notes: "" });
   const [msg, setMsg] = useState<string | null>(null);
@@ -64,7 +71,7 @@ export function FinOpsPage() {
           <Input placeholder="البوليصة" value={form.waybill} onChange={(e) => setForm({ ...form, waybill: e.target.value })} />
           <Input placeholder="ملاحظات" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           <p className="text-xs text-muted-foreground sm:col-span-2">طريقة الدفع تتبع نوع العملية. التصحيح بقيد عكسي فقط، بلا حذف.</p>
-          <Button onClick={() => void save()}>حفظ</Button>
+          {canWrite && <Button onClick={() => void save()}>حفظ</Button>}
           {msg && <div className="text-sm text-destructive">{msg}</div>}
         </CardContent>
       </Card>
@@ -84,7 +91,7 @@ export function FinOpsPage() {
                   <td className="p-2 font-mono">{r.waybill || "—"}</td>
                   <td className="p-2">{r.blank_source ? "بلا مصدر" : "ظاهر"}</td>
                   <td className="p-2">{r.confirmed ? "نعم" : "لا"}</td>
-                  <td className="p-2">{!r.reverse_of && <Button size="sm" variant="outline" onClick={() => void reverse(r.id)}>قيد عكسي</Button>}</td>
+                  <td className="p-2">{canWrite && !r.reverse_of && <Button size="sm" variant="outline" onClick={() => void reverse(r.id)}>قيد عكسي</Button>}</td>
                 </tr>
               ))}
             </tbody>

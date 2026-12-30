@@ -128,7 +128,7 @@ describe("shipping live sync", () => {
   });
 
   it("formats the /shipping indicator from sync state", () => {
-    expect(formatSyncIndicator(null)).toEqual({ lastSync: "لم تتم بعد", mirrored: 0, pulled: 0, error: null });
+    expect(formatSyncIndicator(null)).toEqual({ lastSync: "لم تتم بعد", mirrored: 0, pulled: 0, error: "سحب زودكس لم يتم" });
     expect(formatSyncIndicator({ last_success_at: "2026-12-30T06:00:00Z", mirrored_count: 4, pulled_count: 7, last_error: "timeout" }))
       .toMatchObject({ lastSync: "2026-12-30T06:00:00Z", mirrored: 4, pulled: 7, error: "timeout" });
   });

@@ -157,7 +157,11 @@ export function formatSyncIndicator(state: {
     lastSync: state?.last_success_at || state?.last_sync_at || "لم تتم بعد",
     mirrored: Number(state?.mirrored_count || 0),
     pulled: Number(state?.pulled_count || 0),
-    error: state?.last_error ? String(state.last_error) : null,
+    error: state?.last_error
+      ? String(state.last_error)
+      : Number(state?.pulled_count || 0) === 0
+        ? "سحب زودكس لم يتم"
+        : null,
   };
 }
 
