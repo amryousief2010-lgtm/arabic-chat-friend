@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ACCOUNTANT_REVIEW_FLAGS, cashReport, collectionLine, FIN_OP_TYPES, PAYMENT_METHODS,
-  paymentMethodForType, supplyLine, supplyReportTotals,
+  isExpenseOp, paymentMethodForType, safeSourceKey, supplyLine, supplyReportTotals,
 } from "../shipping/accounts";
 
 describe("shipping accounts phase 3", () => {
@@ -29,13 +29,24 @@ describe("shipping accounts phase 3", () => {
       commissions: 143075, expenses: 1172066,
     });
     expect(report.revenue).toBe(1887792);
-    expect(report.netProfit).toBe(1887792 - 143075 - 1172066);
+    expect(report.netProfit).toBe(1887792 - 1172066);
   });
   it("keeps the accountant review flags visible", () => {
     expect(ACCOUNTANT_REVIEW_FLAGS.map((f) => f.flag)).toEqual([
       "fin_ops_blank_source_2074",
       "cash_report_vs_supply_reports_12156",
       "courier_commission_88472_vs_unpaid_0",
+      "expenses_blank_source_10",
     ]);
+    expect(ACCOUNTANT_REVIEW_FLAGS.map((f) => f.count)).toEqual([2074, 12156, 88472, 10]);
+  });
+  it("keys a safe with no membership code by name and type", () => {
+    expect(safeSourceKey("manager", null, "Help Desk")).toBe("manager:name:Help Desk");
+    expect(safeSourceKey("manager", "215", "نعام العاصمة")).toBe("manager:215");
+  });
+  it("treats unlisted expense names as expenses", () => {
+    expect(isExpenseOp("مصروفات - مواد و خامات / Material", "expenses")).toBe(true);
+    expect(isExpenseOp("مصروفات ‏- ‏مرتبات‏")).toBe(true);
+    expect(isExpenseOp("تكلفة التوصيل", "fin_ops_from_215")).toBe(false);
   });
 });

@@ -17,6 +17,13 @@ function money(n: number | null | undefined) {
   return Number(n || 0).toLocaleString("en-US");
 }
 
+function when(value: string | null | undefined) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("en-GB", { timeZone: "Africa/Cairo" });
+}
+
 export function FinOpsPage() {
   const [rows, setRows] = useState<any[]>([]);
   const [form, setForm] = useState({ op_type: "كاش", amount: "", from_name: "", to_name: "", waybill: "", notes: "" });
@@ -64,15 +71,17 @@ export function FinOpsPage() {
         <CardHeader><CardTitle>كافة العمليات المالية</CardTitle></CardHeader>
         <CardContent className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-muted/50"><tr>{["النوع", "من", "إلى", "القيمة", "البوليصة", "تأكيد", ""].map((h) => <th key={h} className="p-2 text-right">{h}</th>)}</tr></thead>
+            <thead className="bg-muted/50"><tr>{["التاريخ", "النوع", "من", "إلى", "القيمة", "البوليصة", "المصدر", "تأكيد", ""].map((h) => <th key={h} className="p-2 text-right">{h}</th>)}</tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} className="border-t">
+                  <td className="p-2 whitespace-nowrap">{when(r.created_at)}</td>
                   <td className="p-2">{r.op_type}{r.reverse_of ? " — عكسي" : ""}</td>
                   <td className="p-2">{r.from_name || "—"}</td>
                   <td className="p-2">{r.to_name || "—"}</td>
                   <td className="p-2">{money(r.amount)}</td>
                   <td className="p-2 font-mono">{r.waybill || "—"}</td>
+                  <td className="p-2">{r.blank_source ? "بلا مصدر" : "ظاهر"}</td>
                   <td className="p-2">{r.confirmed ? "نعم" : "لا"}</td>
                   <td className="p-2">{!r.reverse_of && <Button size="sm" variant="outline" onClick={() => void reverse(r.id)}>قيد عكسي</Button>}</td>
                 </tr>
@@ -301,23 +310,28 @@ export function SupplyReportDetailPage() {
 }
 
 export function ExpensesPage() {
+  const pageSize = 50;
   const [rows, setRows] = useState<any[]>([]);
   const [cats, setCats] = useState<any[]>([]);
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
   const [form, setForm] = useState({ op_type: "مصروفات اخرى", amount: "", notes: "", expense_branch: "فرع المهندسين" });
-  const load = async () => {
-    const ops = await (supabase as any).from("shipping_fin_ops").select("*").order("created_at", { ascending: false }).limit(300);
+  const load = async (nextPage = page) => {
+    const listed = await (supabase as any).rpc("shipping_list_expenses", { p_limit: pageSize, p_offset: nextPage * pageSize });
     const types = await (supabase as any).from("shipping_expense_categories").select("*");
-    const expenseNames = new Set((types.data || []).map((t: any) => t.name));
     setCats(types.data || []);
-    setRows((ops.data || []).filter((r: any) => expenseNames.has(r.op_type)));
+    setRows(listed.data?.rows || []);
+    setTotal(Number(listed.data?.total) || 0);
   };
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(page); }, [page]);
   const save = async () => {
     await (supabase as any).from("shipping_fin_ops").insert({
-      op_type: form.op_type, amount: Number(form.amount) || 0, notes: form.notes, expense_branch: form.expense_branch,
+      op_type: form.op_type, amount: Number(form.amount) || 0, notes: form.notes, expense_branch: form.expense_branch, source_dataset: "expenses",
     });
-    void load();
+    setPage(0);
+    void load(0);
   };
+  const pages = Math.max(1, Math.ceil(total / pageSize));
   return (
     <Card>
       <CardHeader><CardTitle>المصروفات</CardTitle></CardHeader>
@@ -330,7 +344,12 @@ export function ExpensesPage() {
           <Input placeholder="ملاحظات" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           <Button onClick={() => void save()}>اضافة مصروف</Button>
         </div>
-        {rows.map((r) => <div key={r.id} className="text-sm border-t py-1">{r.op_type} — {money(r.amount)} — {r.expense_branch || "—"} — {r.notes || ""}</div>)}
+        <div className="text-sm text-muted-foreground">{total} مصروف — صفحة {page + 1} من {pages}</div>
+        {rows.map((r) => <div key={r.id} className="text-sm border-t py-1">{when(r.created_at)} — {r.op_type} — {money(r.amount)} — {r.expense_branch || "—"} — {r.notes || ""}</div>)}
+        <div className="flex gap-2">
+          <Button variant="outline" disabled={page <= 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>السابق</Button>
+          <Button variant="outline" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)}>التالي</Button>
+        </div>
       </CardContent>
     </Card>
   );
@@ -338,30 +357,35 @@ export function ExpensesPage() {
 
 export function CashReportPage() {
   const [totals, setTotals] = useState<any[]>([]);
-  const [ops, setOps] = useState<any[]>([]);
+  const [live, setLive] = useState(() => cashReport({
+    shipping: 0, returns: 0, exchange: 0, overweight: 0, extra: 0, other: 0, commissions: 0, expenses: 0,
+  }));
   useEffect(() => {
     void (supabase as any).from("shipping_cash_totals").select("*").then(({ data }: any) => setTotals(data || []));
-    void (supabase as any).from("shipping_fin_ops").select("op_type, amount").then(({ data }: any) => setOps(data || []));
+    void (supabase as any).rpc("shipping_cash_report").then(({ data }: any) => {
+      if (!data) return;
+      setLive(cashReport({
+        shipping: Number(data.shipping) || 0,
+        returns: Number(data.returns) || 0,
+        exchange: Number(data.exchange) || 0,
+        overweight: Number(data.overweight) || 0,
+        extra: Number(data.extra) || 0,
+        other: Number(data.other) || 0,
+        commissions: Number(data.commissions) || 0,
+        expenses: Number(data.expenses) || 0,
+      }));
+    });
   }, []);
-  const sumType = (names: string[]) => ops.filter((o) => names.includes(o.op_type)).reduce((s, o) => s + (Number(o.amount) || 0), 0);
-  const live = cashReport({
-    shipping: sumType(["تكلفة التوصيل"]),
-    returns: sumType(["تكلفة الارتجاع"]),
-    exchange: sumType(["تسليم جزئي أو استبدال"]),
-    overweight: sumType(["تكلفة وزن زائد"]),
-    extra: sumType(["فاتورة خدمات اضافية"]),
-    other: sumType(["ايرادات اخرى", "نسبة تحصيل", "رسوم المتجر الإلكتروني"]),
-    commissions: sumType(["عمولات مناديب"]),
-    expenses: ops.filter((o) => FIN_OP_TYPES.find((t) => t.name === o.op_type)?.nature === "expense").reduce((s, o) => s + (Number(o.amount) || 0), 0),
-  });
   return (
     <div className="space-y-3">
       <Card>
         <CardHeader><CardTitle>تقرير الخزنة</CardTitle></CardHeader>
         <CardContent className="grid sm:grid-cols-3 gap-2 text-sm">
           <div>الإيراد المحسوب: {money(live.revenue)}</div>
-          <div>الهامش: {money(live.margin)}</div>
+          <div>المصروفات: {money(live.expenses)}</div>
           <div>صافي الربح: {money(live.netProfit)}</div>
+          <div>عمولات المناديب: {money(live.commissions)}</div>
+          <div className="sm:col-span-2 text-muted-foreground">الصافي = الإيراد − المصروفات، كما في زودكس. العمولة معروضة ولا تُطرح مرة ثانية.</div>
         </CardContent>
       </Card>
       <Card>
@@ -412,7 +436,7 @@ export function FinReviewPage() {
           <div key={r.flag} className="border rounded p-2 text-sm">
             <div className="font-medium">{r.label}</div>
             <div>{r.detail}</div>
-            <div>القيمة الظاهرة: {money(r.amount)}</div>
+            <div>القيمة الظاهرة: {r.amount == null ? "—" : money(r.amount)}</div>
           </div>
         ))}
       </CardContent>
