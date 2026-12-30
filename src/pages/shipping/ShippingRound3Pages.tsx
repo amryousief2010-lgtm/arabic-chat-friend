@@ -706,6 +706,11 @@ export function DetailPage() {
   };
   return (
     <div className="space-y-3">
+      <div className="zx-detail-bar">
+        <span>رقم البوليصة: <b>{row.waybill}</b></span>
+        <span>الراسل: <b>{row.sender_name || ""}</b></span>
+        <span>حالة الشحنة: <b>{statusLabel(row.status_code)}</b></span>
+      </div>
       <div className="zx-tiles">
         {row.phone1 && <IconTile icon="fa-solid fa-phone" label="اتصال بالمرسل اليه" to={`tel:${row.phone1}`} />}
         <IconTile icon="fa-solid fa-phone" label="اتصال بالتاجر" to="/shipping/members" />

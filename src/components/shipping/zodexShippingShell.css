@@ -12,7 +12,7 @@
 .zx-shell a.zx-home-btn.is-primary { background: #1f1f1f; color: #fff; }
 .zx-shell a.zx-crumb-btn { background: #662D8C; color: #fff; }
 .zx-shell a.zx-logo { color: #fff; }
-.zx-shell select, .zx-shell input, .zx-shell textarea { color: #333; background: #fff; }
+.zx-shell select, .zx-shell input, .zx-shell textarea { color: #333 !important; background: #fff !important; padding-inline: 8px; }
 
 .zx-shell .zx-header {
   position: fixed; top: 0; right: 0; left: 0; z-index: 90;
@@ -116,7 +116,7 @@
 .zx-btn.orange { background: #F37346; }
 .zx-btn.green { background: #26a69a; }
 
-.zx-tiles { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-start; margin: 8px 0 10px; }
+.zx-tiles { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin: 8px 0 10px; }
 .zx-tile {
   width: 86px; min-height: 72px; background: #fff; border: 1px solid #d9dee7; border-radius: 4px; color: #333; cursor: pointer;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; text-align: center; padding: 6px 4px;
@@ -128,7 +128,12 @@
 .zx-table-tools select { min-height: 28px; border: 1px solid #d5dbe3; border-radius: 3px; margin-inline-start: 6px; }
 .zx-table-wrap { overflow-x: auto; background: #fff; border: 1px solid #e6e8ee; }
 .zx-table { width: 100%; border-collapse: collapse; background: #fff; font-size: 12px; }
-.zx-table th, .zx-table td { border: 1px solid #eceff3; padding: 7px 8px; text-align: right; vertical-align: middle; height: 36px; }
+.zx-table th, .zx-table td { border: 1px solid #eceff3; padding: 7px 8px; text-align: right; vertical-align: middle; height: 36px; white-space: nowrap; }
+.zx-detail-bar {
+  display: flex; flex-wrap: wrap; gap: 18px; align-items: center;
+  background: #1f1f1f; color: #fff; border-radius: 4px; padding: 10px 14px; margin-bottom: 10px; font-size: 13px;
+}
+.zx-detail-bar b { color: #fff; }
 .zx-table th { background: #f3f5f8; font-weight: 600; white-space: nowrap; color: #444; }
 .zx-table tbody tr { background: #fff; }
 .zx-table tbody tr:hover { background: #fafbfc; }
@@ -172,6 +177,7 @@
 }
 .zx-add-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 10px; margin-bottom: 8px; }
 .zx-add-row label { display: grid; grid-template-columns: 42% 58%; gap: 6px; align-items: center; font-size: 13px; }
+.zx-add-row input, .zx-add-row select, .zx-add-row textarea { border: 1px dashed #9aa3ad; border-radius: 4px; min-height: 34px; }
 .zx-add-row .span-2 { grid-column: span 2; }
 .zx-section-title { font-size: 16px; font-weight: 600; margin: 16px 0 10px; }
 .zx-days { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
