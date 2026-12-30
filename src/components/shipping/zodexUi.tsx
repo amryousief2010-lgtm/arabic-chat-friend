@@ -12,7 +12,7 @@ export function Portlet({ title, children, defaultOpen = true }: { title: string
             </button>
           </h4>
         </div>
-        {open && <div className="panel-collapse in"><div className="panel-body">{children}</div></div>}
+        {open && <div className="panel-collapse in"><div className="panel-body" id="Filter_section">{children}</div></div>}
       </div>
     </div>
   );

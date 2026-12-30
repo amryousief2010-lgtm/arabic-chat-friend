@@ -205,7 +205,7 @@ function FilterBar({ filters, setFilters, onSearch, onReset }: {
             {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select></div></div>
       </div></div>
-      <div className="zx-filter-actions">
+      <div className="zx-filter-actions" style={{ clear: "both" }}>
         <button type="button" className="btn dark" onClick={onSearch}>بحث</button>
         <button type="button" className="btn default" onClick={onReset}>إزالة الفلاتر</button>
       </div>
@@ -290,11 +290,11 @@ function BulkBar({ rows, onDone }: { rows: Shipment[]; onDone: () => void }) {
   };
   return (
     <div>
-      <div className="zx-actions">
+      <div className="zx-actions" style={{ margin: 0 }}>
         <span>عدد {rows.length}</span>
         <span>مبلغ التحصيل {cod}</span>
       </div>
-      <div className="zx-tiles">
+      <div className="shipping-actions">
         <IconTile icon="fa-solid fa-check-double" label="تحديد الصفحة" onClick={() => setSelected(rows.map((r) => r.id))} />
         <IconTile icon="fa-solid fa-motorcycle" label="توجيه البيك أب للمناديب" to="/shipping/dispatch" />
         <IconTile icon="fa-solid fa-barcode" label="Scan" to="/shipping/scan" />
@@ -357,7 +357,7 @@ export function AllShipmentsPage({ status, title }: { status?: number | number[]
         onReset={() => { q.setFilters(EMPTY_FILTERS); q.setApplied(EMPTY_FILTERS); q.setPage(0); }}
       />
       <BulkBar rows={q.rows} onDone={() => void q.load()} />
-      <div className="zx-colvis">
+      <div className="zx-colvis" style={{ display: "none" }}>
         <button type="button" className="zx-btn light" onClick={() => setColsOpen((v) => !v)}>أعمدة إضافية : {visible.length}</button>
         {colsOpen && (
           <div className="zx-colvis-panel">
@@ -376,7 +376,7 @@ export function AllShipmentsPage({ status, title }: { status?: number | number[]
         )}
       </div>
       {q.error && <div className="text-destructive text-sm mb-2">{q.error}</div>}
-      <div className="zx-table-tools">
+      <div className="zx-table-tools" style={{ display: "none" }}>
         <label>
           عدد الصفوف
           <select value={q.pageSize} onChange={(e) => { q.setPageSize(Number(e.target.value)); q.setPage(0); }}>
@@ -385,7 +385,7 @@ export function AllShipmentsPage({ status, title }: { status?: number | number[]
         </label>
       </div>
       <div className="zx-table-wrap">
-        <table className="table table-striped table-bordered table-condensed">
+        <table id="example" className="table table-striped table-bordered table-condensed dataTable">
           <thead>
             <tr>
               <th><input type="checkbox" checked={q.rows.length > 0 && selected.length === q.rows.length} onChange={(e) => setSelected(e.target.checked ? q.rows.map((r) => r.id) : [])} /></th>
@@ -403,6 +403,15 @@ export function AllShipmentsPage({ status, title }: { status?: number | number[]
         </table>
       </div>
       {!q.rows.length && <div className="p-6 text-center">لا توجد شحنات</div>}
+      <div className="zx-table-tools">
+        <label>
+          عدد الصفوف
+          <select value={q.pageSize} onChange={(e) => { q.setPageSize(Number(e.target.value)); q.setPage(0); }}>
+            {[10, 25, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+        <button type="button" className="btn default" onClick={() => setColsOpen((v) => !v)}>أعمدة إضافية : {visible.length}</button>
+      </div>
       <Pager page={q.page} pageSize={q.pageSize} total={q.total} onPage={q.setPage} onPageSize={(size) => { q.setPageSize(size); q.setPage(0); }} />
       <span className="sr-only">{title}</span>
     </div>
@@ -483,103 +492,182 @@ export function NewShipmentPage() {
   };
 
   return (
-    <div className="portlet box">
-      <div className="portlet-body form form-horizontal">
-        <div className="zx-add-row row">
-          <label>الراسل *
-            <select className="form-control" value={form.sender_name} onChange={(e) => set("sender_name", e.target.value)}>
-              <option value="">اختار الراسل</option>
-              {lookups.senders.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </label>
-          <label>اسم الراسل الفرعى<input className="form-control" value={form.sender_name} onChange={(e) => set("sender_name", e.target.value)} /></label>
-          <label>رقم الراسل الفرعى<input className="form-control" value={form.sender_phone} onChange={(e) => set("sender_phone", e.target.value)} /></label>
-          <label>عنوان الراسل الفرعى<textarea className="form-control" value={form.sender_address} onChange={(e) => set("sender_address", e.target.value)} /></label>
+    <form id="add_shipment_form" className="form-horizontal" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <div className="section">
+        <div className="row">
+          <div className="row" style={{ marginTop: 10 }}>
+            <div className="col-lg-6 col-xs-12">
+              <label className="col-md-3">الراسل <span className="text-danger">*</span></label>
+              <div className="col-md-9">
+                <select className="form-control dashed-border-green" value={form.sender_name} onChange={(e) => set("sender_name", e.target.value)}>
+                  <option value="">اختار الراسل</option>
+                  {lookups.senders.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
+            </div>
+          </div>
+          <div className="row">
+            <div className="col-lg-6">
+              <label className="col-md-3">اسم الراسل الفرعى</label>
+              <div className="col-md-9"><input className="form-control" value={form.sender_name} onChange={(e) => set("sender_name", e.target.value)} /></div>
+            </div>
+            <div className="col-lg-6">
+              <label className="col-md-3">رقم الراسل الفرعى</label>
+              <div className="col-md-9"><input className="form-control fixNumbers" value={form.sender_phone} onChange={(e) => set("sender_phone", e.target.value)} /></div>
+            </div>
+          </div>
+          <div className="row">
+            <div className="col-lg-6">
+              <label className="col-md-3">عنوان الراسل الفرعى</label>
+              <div className="col-md-9"><textarea className="form-control" value={form.sender_address} onChange={(e) => set("sender_address", e.target.value)} /></div>
+            </div>
+            <div className="col-lg-6">
+              <label className="col-md-3">منطقة الراسل الفرعى</label>
+              <div className="col-md-9">
+                <select className="form-control" value={form.sender_area} onChange={(e) => set("sender_area", e.target.value)}>
+                  <option value="">--اختار المنطقة--</option>
+                  {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+              </div>
+            </div>
+          </div>
         </div>
-        <div className="zx-add-row">
-          <label>منطقة الراسل الفرعى
-            <select className="form-control" value={form.sender_area} onChange={(e) => set("sender_area", e.target.value)}>
-              <option value="">--اختار المنطقة--</option>
-              {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
-          </label>
+      </div>
+      <div className="section">
+        <div className="row"><h3>بيانات المستلم (المرسل اليه)</h3></div>
+        <div className="row">
+          <div className="col-lg-6 col-xs-12">
+            <label className="col-md-3">موبايل 1 <span className="text-danger">*</span></label>
+            <div className="col-md-9" style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+              <input className="form-control dashed-border-green fixNumbers" value={form.phone1} onChange={(e) => set("phone1", e.target.value)} placeholder="اكتب رقم الموبايل ثم أضغط Enter" style={{ flex: "1 1 145px", minWidth: 135 }} />
+              <button type="button" className="btn blue search_phone" onClick={() => void lookupPhone()}>بحث برقم الهاتف</button>
+              <button type="button" className="btn blue" title="عرض نسبة التسليم لهذا الرقم" onClick={() => void lookupPhone()}>استعلام</button>
+              <button type="button" className="btn blue" onClick={() => void lookupPhone()}>عرض الشحنات السابقة</button>
+            </div>
+          </div>
+          <div className="col-lg-6 col-xs-12">
+            <label className="col-md-2">الاسم <span className="text-danger">*</span></label>
+            <div className="col-md-10"><input className="form-control dashed-border-green" value={form.recipient_name} onChange={(e) => set("recipient_name", e.target.value)} /></div>
+          </div>
         </div>
-        <h3 className="zx-section-title">بيانات المستلم (المرسل اليه)</h3>
-        <div className="zx-add-row">
-          <label className="span-2">موبايل 1 *
-            <span className="zx-actions">
-              <input className="form-control" value={form.phone1} onChange={(e) => set("phone1", e.target.value)} placeholder="اكتب رقم الموبايل ثم أضغط Enter" />
-              <button type="button" className="btn dark" onClick={() => void lookupPhone()}>بحث برقم الهاتف</button>
-              <button type="button" className="btn default" title="عرض نسبة التسليم لهذا الرقم" onClick={() => void lookupPhone()}>استعلام</button>
-              <button type="button" className="btn default" onClick={() => void lookupPhone()}>عرض الشحنات السابقة</button>
-            </span>
-          </label>
-          <label>الاسم *<input className="form-control" value={form.recipient_name} onChange={(e) => set("recipient_name", e.target.value)} /></label>
-          <label>موبايل 2<input className="form-control" value={form.phone2} onChange={(e) => set("phone2", e.target.value)} /></label>
+        <div className="row">
+          <div className="col-lg-6 col-xs-12">
+            <label className="col-md-3">موبايل 2</label>
+            <div className="col-md-9"><input className="form-control fixNumbers" value={form.phone2} onChange={(e) => set("phone2", e.target.value)} /></div>
+          </div>
+          <div className="col-lg-6 col-xs-12">
+            <label className="col-md-2">كود العميل</label>
+            <div className="col-md-10"><input className="form-control" value={form.client_code} onChange={(e) => set("client_code", e.target.value)} /></div>
+          </div>
         </div>
-        <div className="zx-add-row">
-          <label>كود العميل<input className="form-control" value={form.client_code} onChange={(e) => set("client_code", e.target.value)} /></label>
-          <label>العنوان *<textarea className="form-control" value={form.address} onChange={(e) => set("address", e.target.value)} /></label>
-          <label>المنطقة *
-            <select className="form-control" value={form.area} onChange={(e) => set("area", e.target.value)}>
-              <option value="">--اختار المنطقة--</option>
-              {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
-          </label>
-          <label>تكلفة الشحن<input className="form-control" value={form.shipping_fee} onChange={(e) => set("shipping_fee", e.target.value)} /></label>
+        <div className="row">
+          <div className="col-lg-6 col-xs-12">
+            <label className="col-md-3">العنوان <span className="text-danger">*</span></label>
+            <div className="col-md-9"><textarea className="form-control dashed-border-green" value={form.address} onChange={(e) => set("address", e.target.value)} /></div>
+          </div>
+          <div className="col-lg-3 col-xs-12">
+            <label className="col-md-4">المنطقة <span className="text-danger">*</span></label>
+            <div className="col-md-8">
+              <select className="form-control dashed-border-green" value={form.area} onChange={(e) => set("area", e.target.value)}>
+                <option value="">--اختار المنطقة--</option>
+                {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="col-lg-3 col-xs-12">
+            <label className="col-md-4">تكلفة الشحن</label>
+            <div className="col-md-8"><input className="form-control" value={form.shipping_fee} onChange={(e) => set("shipping_fee", e.target.value)} /></div>
+          </div>
         </div>
-        <div className="zx-add-row">
-          <label>رابط الموقع كاملاً<input className="form-control" value={form.location} onChange={(e) => set("location", e.target.value)} /></label>
+        <div className="row">
+          <div className="col-lg-6 col-xs-12">
+            <label className="col-md-3">رابط الموقع كاملاً</label>
+            <div className="col-md-8"><input className="form-control fixNumbers" value={form.location} onChange={(e) => set("location", e.target.value)} /></div>
+          </div>
         </div>
-        <h3 className="zx-section-title">بيانات الشحنة</h3>
-        <div className="zx-add-row">
-          <label>اسم المنتج<textarea className="form-control" value={form.product_text} onChange={(e) => set("product_text", e.target.value)} /></label>
-          <label>مبلغ التحصيل *<input className="form-control" value={form.cod} onChange={(e) => set("cod", e.target.value)} /></label>
-          <label>نوع الخدمة
-            <select className="form-control" value={form.service_type_id} onChange={(e) => set("service_type_id", e.target.value)}>
-              <option value="">اختار نوع الخدمة</option>
-              {(lookups.services.length ? lookups.services : SERVICE_TYPES).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </label>
-          <label>الوصف<textarea className="form-control" value={form.description} onChange={(e) => set("description", e.target.value)} /></label>
+      </div>
+      <div className="section">
+        <div className="row"><h3>بيانات الشحنة</h3></div>
+        <div className="row">
+          <div className="col-lg-6 col-xs-12">
+            <label className="col-md-3 col-xs-2">اسم المنتج</label>
+            <div className="col-md-9 col-xs-10"><textarea className="form-control" value={form.product_text} onChange={(e) => set("product_text", e.target.value)} /></div>
+          </div>
+          <div className="col-md-3 col-xs-12">
+            <label className="col-md-4">مبلغ التحصيل <span className="text-danger">*</span></label>
+            <div className="col-md-8"><input className="form-control dashed-border-green fixNumbers" value={form.cod} onChange={(e) => set("cod", e.target.value)} /></div>
+          </div>
+          <div className="col-lg-3 col-xs-12">
+            <label className="col-lg-4">نوع الخدمة</label>
+            <div className="col-lg-8">
+              <select className="form-control" value={form.service_type_id} onChange={(e) => set("service_type_id", e.target.value)}>
+                <option value="">اختار نوع الخدمة</option>
+                {(lookups.services.length ? lookups.services : SERVICE_TYPES).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </div>
+          </div>
         </div>
-        <div className="zx-actions">
-          <button type="button" className="btn dark" onClick={() => void prefillFromOrder()}>سحب من المخزون</button>
+        <div className="row">
+          <div className="col-lg-6 col-xs-12">
+            <label className="col-lg-3">الوصف</label>
+            <div className="col-lg-6"><textarea className="form-control" value={form.description} onChange={(e) => set("description", e.target.value)} /></div>
+          </div>
+          <div className="col-lg-6 col-xs-12">
+            <div className="col-md-6">
+              <label className="col-md-4">رقم الطلب</label>
+              <div className="col-md-8"><input className="form-control" value={form.order_number} onChange={(e) => set("order_number", e.target.value)} /></div>
+            </div>
+            <div className="col-md-6">
+              <label className="col-md-4">رقم الفلاير</label>
+              <div className="col-md-8"><input className="form-control" value={form.flyer} onChange={(e) => set("flyer", e.target.value)} /></div>
+            </div>
+          </div>
         </div>
-        <div className="zx-add-row">
-          <label>رقم الطلب<input className="form-control" value={form.order_number} onChange={(e) => set("order_number", e.target.value)} /></label>
-          <label>رقم الفلاير<input className="form-control" value={form.flyer} onChange={(e) => set("flyer", e.target.value)} /></label>
-          <label>الملاحظات<textarea className="form-control" value={form.notes} onChange={(e) => set("notes", e.target.value)} /></label>
-          <label>الوزن<input className="form-control" value={form.weight} onChange={(e) => set("weight", e.target.value)} /></label>
+        <div className="row">
+          <div className="col-lg-6 col-xs-12">
+            <label className="col-md-3">الملاحظات</label>
+            <div className="col-md-9"><textarea className="form-control" value={form.notes} onChange={(e) => set("notes", e.target.value)} /></div>
+          </div>
+          <div className="col-lg-6 col-xs-12">
+            <div className="col-md-4"><label className="col-md-4">الوزن</label><div className="col-md-8"><input className="form-control" value={form.weight} onChange={(e) => set("weight", e.target.value)} /></div></div>
+            <div className="col-md-4"><label className="col-md-4">الحجم</label><div className="col-md-8"><input className="form-control" value={form.size} onChange={(e) => set("size", e.target.value)} /></div></div>
+            <div className="col-md-4"><label className="col-md-4">العدد</label><div className="col-md-8"><input className="form-control" value={form.quantity} onChange={(e) => set("quantity", e.target.value)} /></div></div>
+          </div>
         </div>
-        <div className="zx-add-row">
-          <label>الحجم<input className="form-control" value={form.size} onChange={(e) => set("size", e.target.value)} /></label>
-          <label>العدد<input className="form-control" value={form.quantity} onChange={(e) => set("quantity", e.target.value)} /></label>
-          <label>فرع
-            <select className="form-control" value={form.branch} onChange={(e) => set("branch", e.target.value)}>
-              <option value="">فرع المهندسين</option>
-              {lookups.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
-          </label>
-          <label>رقم البوليصة<input className="form-control" value={form.waybill} onChange={(e) => set("waybill", e.target.value)} /></label>
+        <div className="row">
+          <div className="col-lg-6 col-xs-12">
+            <label className="col-md-3">فرع</label>
+            <div className="col-md-9">
+              <select className="form-control dashed-border-green" value={form.branch} onChange={(e) => set("branch", e.target.value)}>
+                <option value="">فرع المهندسين</option>
+                {lookups.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="col-lg-6 col-xs-12">
+            <label className="col-md-3">رقم البوليصة</label>
+            <div className="col-md-9"><input className="form-control" value={form.waybill} onChange={(e) => set("waybill", e.target.value)} /></div>
+          </div>
         </div>
-        <div className="zx-add-row">
-          <label>تم الاستلام فى المخزن<input type="checkbox" checked={form.received} onChange={(e) => set("received", e.target.checked)} /></label>
-          <label>طباعة
-            <select className="form-control" value={form.print_type} onChange={(e) => set("print_type", e.target.value)}>
+        <div className="row" style={{ marginTop: 12 }}>
+          <div className="col-12">
+            <button type="button" className="btn blue" onClick={() => void prefillFromOrder()}>سحب من المخزون</button>
+            <label className="me-1 my-2"><input type="checkbox" checked={form.received} onChange={(e) => set("received", e.target.checked)} /> تم الاستلام فى المخزن</label>
+            <select className="me-3" value={form.print_type} onChange={(e) => set("print_type", e.target.value)}>
               <option value="label">ليبل 4*6 سم (التصميم الجديد)</option>
               <option value="landscape">بوليصة أفقية</option>
               <option value="none">بدون طباعة</option>
             </select>
-          </label>
+            <button className="btn blue submit-btn" style={{ width: 120 }} type="submit">أضافة</button>
+          </div>
         </div>
-        {prefillMsg && <p className="text-sm mt-2">{prefillMsg}</p>}
-        {err && <div className="text-destructive text-sm">{err}</div>}
-        <div className="zx-actions"><button type="button" className="btn dark" onClick={() => void save()}>أضافة</button></div>
+        {prefillMsg && <p>{prefillMsg}</p>}
+        {err && <div>{err}</div>}
       </div>
-    </div>
+    </form>
   );
 }
+
 
 export function DetailPage() {
   const { waybill = "" } = useParams();
