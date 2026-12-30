@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { openPrintWindow, escapeHtml, fmtNum } from "@/lib/printPdf";
 import { resolveCommission } from "@/lib/shipping/commissions";
 import {
-  ACCOUNTANT_REVIEW_FLAGS, cashReport, collectionLine, FIN_OP_TYPES, paymentMethodForType,
+  ACCOUNTANT_REVIEW_FLAGS, collectionLine, FIN_OP_TYPES, paymentMethodForType,
   supplyLine, supplyReportTotals,
 } from "@/lib/shipping/accounts";
 import { returnCostAllowed, statusLabel } from "@/lib/shipping/statusModel";
@@ -356,43 +356,34 @@ export function ExpensesPage() {
 }
 
 export function CashReportPage() {
-  const [totals, setTotals] = useState<any[]>([]);
-  const [live, setLive] = useState(() => cashReport({
-    shipping: 0, returns: 0, exchange: 0, overweight: 0, extra: 0, other: 0, commissions: 0, expenses: 0,
-  }));
+  const [report, setReport] = useState<any>(null);
   useEffect(() => {
-    void (supabase as any).from("shipping_cash_totals").select("*").then(({ data }: any) => setTotals(data || []));
-    void (supabase as any).rpc("shipping_cash_report").then(({ data }: any) => {
-      if (!data) return;
-      setLive(cashReport({
-        shipping: Number(data.shipping) || 0,
-        returns: Number(data.returns) || 0,
-        exchange: Number(data.exchange) || 0,
-        overweight: Number(data.overweight) || 0,
-        extra: Number(data.extra) || 0,
-        other: Number(data.other) || 0,
-        commissions: Number(data.commissions) || 0,
-        expenses: Number(data.expenses) || 0,
-      }));
-    });
+    void (supabase as any).rpc("shipping_cash_report").then(({ data }: any) => setReport(data || null));
   }, []);
+  const revenue = Number(report?.revenue) || 0;
+  const expenses = Number(report?.expenses) || 0;
+  const net = Number(report?.net_profit) || 0;
+  const history = report?.history_source === "zodex_cash_report";
   return (
     <div className="space-y-3">
       <Card>
         <CardHeader><CardTitle>تقرير الخزنة</CardTitle></CardHeader>
         <CardContent className="grid sm:grid-cols-3 gap-2 text-sm">
-          <div>الإيراد المحسوب: {money(live.revenue)}</div>
-          <div>المصروفات: {money(live.expenses)}</div>
-          <div>صافي الربح: {money(live.netProfit)}</div>
-          <div>عمولات المناديب: {money(live.commissions)}</div>
-          <div className="sm:col-span-2 text-muted-foreground">الصافي = الإيراد − المصروفات، كما في زودكس. العمولة معروضة ولا تُطرح مرة ثانية.</div>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader><CardTitle>أرقام زودكس المستوردة</CardTitle></CardHeader>
-        <CardContent className="text-sm space-y-1">
-          {totals.map((t) => <div key={t.item}>{t.item}: {money(t.portal_total)}</div>)}
-          {!totals.length && <p className="text-muted-foreground">تُحمَّل بعد تشغيل استيراد الحسابات من جداول التجهيز.</p>}
+          <div>الإيراد: {money(revenue)}</div>
+          <div>المصروفات: {money(expenses)}</div>
+          <div>صافي الربح: {money(net)}</div>
+          <div>عمولات المناديب: {money(report?.commissions)}</div>
+          <div className="sm:col-span-2 text-muted-foreground">
+            {history
+              ? "أرقام الفترة التاريخية حتى قطع الاستيراد مأخوذة من تقرير الخزنة في زودكس. عمليات COC بعد القطع تُضاف فوقها. الصافي = الإيراد − المصروفات."
+              : "تقرير زودكس غير مستورد بعد، والأرقام من عمليات COC فقط. الصافي = الإيراد − المصروفات."}
+          </div>
+          {history && (
+            <div className="sm:col-span-3 text-muted-foreground">
+              جزء زودكس: إيراد {money(revenue - (Number(report?.coc_revenue) || 0))} — مصروفات {money(expenses - (Number(report?.coc_expenses) || 0))}.
+              جزء COC بعد القطع: {Number(report?.coc_ops) || 0} عملية، إيراد {money(report?.coc_revenue)}، مصروفات {money(report?.coc_expenses)}.
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
