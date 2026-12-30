@@ -2063,7 +2063,7 @@ export function AddSheetPage() {
         </div>
         <div className="row">
           <div className="col-md-12">
-            <input className="btn blue pull-left col-md-3 add-btn" style={{ width: "auto", marginTop: 18 }} type="submit" value="اضافة" />
+            <input className="btn blue pull-left col-md-3 add-btn" style={{ width: 26, height: 34, marginTop: 18, borderRadius: 33, padding: 0 }} type="submit" value="" aria-label="اضافة" title="اضافة" />
           </div>
         </div>
       </form>
