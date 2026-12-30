@@ -55,6 +55,50 @@ describe("hasPriceMismatch", () => {
     const rows = buildCatalogRows([site(2, "كبدة", 420), site(5, "كبدة قديمة", 420, { removed_at: "x" })], maps, products, boxes);
     expect(filterAndSortSiteRows(rows, { query: "", type: "all", status: "diff", sort: "name_asc" }).map((r) => r.site.woo_product_id)).toEqual([2]);
   });
+
+  it("stale snapshot hides a live mismatch until prices are refreshed (قلب 1014)", () => {
+    const heart = "cad6d8a9-35e2-47b4-8f37-ccea66d50e4d";
+    const maps: MapRow[] = [{ woo_product_id: 1014, woo_variation_id: 0, kind: "product", product_id: heart, offer_box_id: null, site_pack_qty: 1 }];
+    const coc: CocProduct[] = [{ id: heart, name: "قلب", price: 300, barcode: null, is_active: true }];
+    const stale = buildCatalogRows([site(1014, "قلب نعام", 300)], maps, coc, [])[0];
+    expect(hasPriceMismatch(stale)).toBe(false);
+    const live = buildCatalogRows([site(1014, "قلب نعام", 250)], maps, coc, [])[0];
+    expect(hasPriceMismatch(live)).toBe(true);
+    expect(live.cocPackPrice).toBe(300);
+    expect(live.priceDiff).toBe(-50);
+  });
+
+  it("expected site price is COCEG × pack qty; boxes use offer_price; removed rows are not diffs", () => {
+    const drum = "405ece91-0ad3-4b51-afb0-da90dc69cbbe";
+    const lunch = "ec63a796-62ad-4659-b004-6f07cc76ebc9";
+    const smoked = "c14c1300-fc7d-436a-b83a-cd40a007e5d1";
+    const maps: MapRow[] = [
+      { woo_product_id: 925, woo_variation_id: 0, kind: "product", product_id: drum, offer_box_id: null, site_pack_qty: 6 },
+      { woo_product_id: 16173, woo_variation_id: 0, kind: "product", product_id: lunch, offer_box_id: null, site_pack_qty: 0.5 },
+      { woo_product_id: 16180, woo_variation_id: 0, kind: "product", product_id: smoked, offer_box_id: null, site_pack_qty: 0.25 },
+      { woo_product_id: 16133, woo_variation_id: 0, kind: "offer_box", product_id: null, offer_box_id: B1 },
+      { woo_product_id: 15797, woo_variation_id: 0, kind: "product", product_id: P2, offer_box_id: null, site_pack_qty: 1 },
+    ];
+    const coc: CocProduct[] = [
+      { id: drum, name: "دبوس بالعظم", price: 420, barcode: null, is_active: true },
+      { id: lunch, name: "لانشون", price: 350, barcode: null, is_active: true },
+      { id: smoked, name: "لحم نعام مدخن", price: 500, barcode: null, is_active: true },
+      products[1],
+    ];
+    const rows = buildCatalogRows(
+      [
+        site(925, "دبوس نعام كامل – 6 كيلو", 2520),
+        site(16173, "لانشون نعام – 500 جرام", 175),
+        site(16180, "لحم نعام مدخن – 250 جرام", 125),
+        site(16133, "بوكس 4 كيلو", 2960),
+        site(15797, "نخاع النعام", 200, { removed_at: "2026-11-27T18:20:46Z" }),
+      ],
+      maps, coc, boxes,
+    );
+    expect(rows.map((r) => r.cocPackPrice)).toEqual([2520, 175, 125, 2960, 400]);
+    expect(rows.map(hasPriceMismatch)).toEqual([false, false, false, false, false]);
+    expect(bulkPushCandidates(rows)).toEqual([]);
+  });
 });
 
 describe("bulk push", () => {
