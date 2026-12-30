@@ -146,23 +146,38 @@ export function scrapeRowToShipment(row: {
   };
 }
 
+export const ZODEX_SCRAPE_STOPPED = "سحب زودكس متوقف — الإدخال يدوي";
+
 export function formatSyncIndicator(state: {
   last_sync_at?: string | null;
   last_success_at?: string | null;
   mirrored_count?: number | null;
   pulled_count?: number | null;
   last_error?: string | null;
-} | null): { lastSync: string; mirrored: number; pulled: number; error: string | null } {
+  scrape_pull_enabled?: boolean | null;
+} | null): { lastSync: string; mirrored: number; pulled: number; error: string | null; pull: string | null } {
+  const stopped = state?.scrape_pull_enabled !== true;
   return {
     lastSync: state?.last_success_at || state?.last_sync_at || "لم تتم بعد",
     mirrored: Number(state?.mirrored_count || 0),
     pulled: Number(state?.pulled_count || 0),
-    error: state?.last_error
-      ? String(state.last_error)
-      : Number(state?.pulled_count || 0) === 0
-        ? "سحب زودكس لم يتم"
-        : null,
+    pull: stopped ? ZODEX_SCRAPE_STOPPED : null,
+    error: stopped
+      ? null
+      : state?.last_error
+        ? String(state.last_error)
+        : Number(state?.pulled_count || 0) === 0
+          ? "سحب زودكس لم يتم"
+          : null,
   };
+}
+
+/** Manual /shipping/new waybill. Empty means the page may still allocate a local number. */
+export function parseManualWaybill(value: string | null | undefined): { ok: true; waybill: string | null } | { ok: false; reason: string } {
+  const waybill = normalizeWaybill(value);
+  if (!waybill) return { ok: true, waybill: null };
+  if (!isShippingWaybill(waybill)) return { ok: false, reason: "رقم البوليصة لازم يكون ZX وبعده أرقام" };
+  return { ok: true, waybill };
 }
 
 export function backfillWindowNeeded(opts: {

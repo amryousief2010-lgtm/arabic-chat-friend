@@ -1,4 +1,5 @@
 -- Order edits after send open a review and do not overwrite courier values.
+-- The one-time refresh skips zodex_import. Final shipments do not open reviews.
 BEGIN;
 
 DO $$
@@ -14,6 +15,7 @@ DECLARE
   v_import_cod numeric;
   v_before_import numeric;
   v_source text;
+  v_refresh jsonb;
 BEGIN
   SELECT coalesce(sum(cod), 0) INTO v_before_import FROM public.shipping_shipments WHERE source = 'zodex_import';
 
@@ -37,8 +39,6 @@ BEGIN
     RAISE EXCEPTION 'initial mirror failed: %', v_res;
   END IF;
 
-  -- Item insert can recompute orders.total. Align the sent shipment to that COD
-  -- so the next check isolates a formatting-only product-text refresh.
   UPDATE public.shipping_shipments s
      SET cod = o.total - public.shipping_order_prepaid(o),
          product_text = '1 كفتة'
@@ -77,6 +77,22 @@ BEGIN
     RAISE EXCEPTION 'second edit overwrote cod %', v_cod;
   END IF;
 
+  -- Delivered shipments stay closed: a later order edit does not open a review.
+  DELETE FROM public.zodex_delivery_reviews WHERE bill_no = 'ZX900101';
+  UPDATE public.shipping_shipments SET status_code = 5 WHERE waybill = 'ZX900101';
+  UPDATE public.orders SET total = 900 WHERE id = v_order;
+  v_res := public.shipping_upsert_from_order(v_order, 'ZX900101', 'coc_order_edit', NULL, NULL, NULL);
+  SELECT count(*) INTO v_reviews
+    FROM public.zodex_delivery_reviews
+   WHERE kind = 'order_edit' AND status = 'pending' AND bill_no = 'ZX900101';
+  IF v_reviews <> 0 OR coalesce((v_res->>'review')::boolean, false) THEN
+    RAISE EXCEPTION 'final shipment opened a review: % %', v_reviews, v_res;
+  END IF;
+  SELECT cod INTO v_cod FROM public.shipping_shipments WHERE waybill = 'ZX900101';
+  IF v_cod <> v_import_cod THEN
+    RAISE EXCEPTION 'final shipment cod changed %', v_cod;
+  END IF;
+
   INSERT INTO public.shipping_shipments (
     waybill, order_id, recipient_name, phone1, address, status_code, cod, product_text, source
   ) VALUES (
@@ -90,8 +106,31 @@ BEGIN
     RAISE EXCEPTION 'import row changed cod=% name=% text=% source=%', v_cod, v_name, v_text, v_source;
   END IF;
 
+  DELETE FROM public.zodex_delivery_reviews WHERE bill_no = 'ZX900102';
+  v_refresh := public.shipping_refresh_linked_shipments();
+  SELECT count(*) INTO v_reviews
+    FROM public.zodex_delivery_reviews
+   WHERE kind = 'order_edit' AND status = 'pending' AND bill_no = 'ZX900102';
+  IF v_reviews <> 0 THEN
+    RAISE EXCEPTION 'one-time refresh opened an import review: % result=%', v_reviews, v_refresh;
+  END IF;
+  SELECT cod, recipient_name, product_text, source
+    INTO v_cod, v_name, v_text, v_source
+    FROM public.shipping_shipments WHERE waybill = 'ZX900102';
+  IF v_cod <> 199 OR v_name <> 'اسم زودكس' OR v_text <> 'نص كفتة' OR v_source <> 'zodex_import' THEN
+    RAISE EXCEPTION 'one-time refresh changed import row';
+  END IF;
+
   IF (SELECT coalesce(sum(cod), 0) FROM public.shipping_shipments WHERE source = 'zodex_import') <> v_before_import + 199 THEN
     RAISE EXCEPTION 'zodex_import COD total changed';
+  END IF;
+
+  IF public.shipping_shipment_is_final(5, NULL) IS NOT TRUE
+     OR public.shipping_shipment_is_final(18, NULL) IS NOT TRUE
+     OR public.shipping_shipment_is_final(14, NULL) IS NOT TRUE
+     OR public.shipping_shipment_is_final(1, NULL) IS NOT FALSE
+     OR public.shipping_shipment_is_final(4, 2) IS NOT TRUE THEN
+    RAISE EXCEPTION 'final status classification is wrong';
   END IF;
 END $$;
 

@@ -6,6 +6,7 @@ import {
   applyStatusChange,
   backfillWindowNeeded,
   formatSyncIndicator,
+  parseManualWaybill,
   mergeShipment,
   orderCod,
   scrapeRowToShipment,
@@ -128,9 +129,19 @@ describe("shipping live sync", () => {
   });
 
   it("formats the /shipping indicator from sync state", () => {
-    expect(formatSyncIndicator(null)).toEqual({ lastSync: "لم تتم بعد", mirrored: 0, pulled: 0, error: "سحب زودكس لم يتم" });
-    expect(formatSyncIndicator({ last_success_at: "2026-12-30T06:00:00Z", mirrored_count: 4, pulled_count: 7, last_error: "timeout" }))
-      .toMatchObject({ lastSync: "2026-12-30T06:00:00Z", mirrored: 4, pulled: 7, error: "timeout" });
+    expect(formatSyncIndicator(null)).toEqual({
+      lastSync: "لم تتم بعد", mirrored: 0, pulled: 0, error: null, pull: "سحب زودكس متوقف — الإدخال يدوي",
+    });
+    expect(formatSyncIndicator({ last_success_at: "2026-12-30T06:00:00Z", mirrored_count: 4, pulled_count: 7, last_error: "timeout", scrape_pull_enabled: true }))
+      .toMatchObject({ lastSync: "2026-12-30T06:00:00Z", mirrored: 4, pulled: 7, error: "timeout", pull: null });
+    expect(formatSyncIndicator({ last_error: "captcha", pulled_count: 0, scrape_pull_enabled: false }))
+      .toMatchObject({ error: null, pull: "سحب زودكس متوقف — الإدخال يدوي" });
+  });
+
+  it("accepts an existing Zodex waybill and rejects a malformed one", () => {
+    expect(parseManualWaybill("")).toEqual({ ok: true, waybill: null });
+    expect(parseManualWaybill(" zx804113638 ")).toEqual({ ok: true, waybill: "ZX804113638" });
+    expect(parseManualWaybill("ABC123").ok).toBe(false);
   });
 
   it("wires send, scrape, status persist, and the shipping page indicator", () => {
@@ -142,10 +153,16 @@ describe("shipping live sync", () => {
     expect(send).toContain("shipping_upsert_from_order");
     expect(send).toContain("coc_order");
     expect(scrape).toContain("shipping_upsert_from_zodex");
+    expect(scrape).toContain("scrape_pull_disabled");
+    expect(scrape).toContain("dnhmilojeuvmjazoqlzi");
     expect(scrape).toContain("shipping_backfill_live");
     expect(scrape).toContain("SHIPPING_BACKFILL_FROM");
     expect(persist).toContain("shipping_apply_zodex_status");
     expect(page).toContain("shipping-sync-indicator");
+    expect(page).toContain("shipping-scrape-stopped");
+    const created = readFileSync(resolve(process.cwd(), "src/pages/shipping/ShippingRound3Pages.tsx"), "utf8");
+    expect(created).toContain("parseManualWaybill");
+    expect(created).toContain("رقم البوليصة موجود بالفعل");
     expect(page).toContain("shipping_sync_state");
     expect(sql).toContain("trg_shipping_mirror_order_waybill");
     expect(sql).toContain("2026-12-29 21:00:00+00");

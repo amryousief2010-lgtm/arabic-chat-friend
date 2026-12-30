@@ -978,11 +978,12 @@ function ShippingSyncIndicator() {
     mirrored_count?: number | null;
     pulled_count?: number | null;
     last_error?: string | null;
+    scrape_pull_enabled?: boolean | null;
   } | null>(null);
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const { data } = await (supabase as any).from("shipping_sync_state").select("last_sync_at, last_success_at, mirrored_count, pulled_count, last_error").eq("id", true).maybeSingle();
+      const { data } = await (supabase as any).from("shipping_sync_state").select("last_sync_at, last_success_at, mirrored_count, pulled_count, last_error, scrape_pull_enabled").eq("id", true).maybeSingle();
       if (!cancelled) setState(data ?? null);
     })();
     return () => { cancelled = true; };
@@ -994,6 +995,7 @@ function ShippingSyncIndicator() {
       <span>آخر مزامنة: {when}</span>
       <span>مرآة الطلبات: {view.mirrored}</span>
       <span>مسحوب من زودكس: {view.pulled}</span>
+      {view.pull && <span data-testid="shipping-scrape-stopped">{view.pull}</span>}
       {view.error && <span className="text-destructive">آخر خطأ: {view.error}</span>}
     </div>
   );

@@ -18,7 +18,7 @@ import { maskShippingPhone, shippingCan } from "@/lib/shipping/permissions";
 import { visibleForShippingScope } from "@/lib/shipping/employeeRoles";
 import { openZodexDatePicker, ZodexDateInput } from "@/components/shipping/ZodexDateInput";
 import { normalizeImportPhone } from "@/lib/shipping/importNormalize";
-import { orderCod } from "@/lib/shipping/liveSync";
+import { orderCod, parseManualWaybill } from "@/lib/shipping/liveSync";
 import { parseWaybillList } from "@/lib/shipping/print";
 import { cairoDay, cairoStamp, prepaidOf, productTextFromItems } from "@/lib/shipping/display";
 import { useShippingLookups, type LookupOption } from "@/lib/shipping/lookups";
@@ -662,7 +662,15 @@ export function NewShipmentPage() {
       setErr("اسم المستلم والموبايل والعنوان والمنطقة والتحصيل مطلوبة");
       return;
     }
-    const waybill = await nextWaybill();
+    const parsed = parseManualWaybill(form.waybill);
+    if (parsed.ok === false) { setErr(parsed.reason); return; }
+    let waybill = parsed.waybill;
+    if (waybill) {
+      const exists = await (supabase as any).from("shipping_shipments").select("id").eq("waybill", waybill).maybeSingle();
+      if (exists.data) { setErr("رقم البوليصة موجود بالفعل"); return; }
+    } else {
+      waybill = await nextWaybill();
+    }
     const { data: user } = await supabase.auth.getUser();
     let orderId: string | null = null;
     if (form.order_number.trim()) {
@@ -676,9 +684,9 @@ export function NewShipmentPage() {
       product_text: form.product_text, notes: form.notes || null, service_type_id: Number(form.service_type_id),
       status_code: form.received ? 3 : 1, sender_name: form.sender_name || "نعام العاصمة", sender_zodex_id: 215, created_by: user.user?.id,
       order_id: orderId, pieces: form.quantity && Number.isInteger(Number(form.quantity)) ? Number(form.quantity) : null,
-      branch_id: form.branch || null,
+      branch_id: form.branch || null, source: parsed.waybill ? "zodex_sync" : "coc",
     });
-    if (error) { setErr(error.message); return; }
+    if (error) { setErr(error.code === "23505" ? "رقم البوليصة موجود بالفعل" : error.message); return; }
     nav(form.print_type !== "none" ? `/shipping/print/label/${waybill}` : `/shipping/${waybill}`);
     void area;
   };
@@ -780,6 +788,14 @@ export function NewShipmentPage() {
       </div>
       <div className="section">
         <div className="row"><h3>بيانات الشحنة</h3></div>
+        <div className="row" style={{ marginTop: 10 }}>
+          <div className="col-lg-6 col-xs-12">
+            <label className="col-md-3">رقم البوليصة</label>
+            <div className="col-md-9">
+              <input className="form-control fixNumbers" id="manual_waybill" value={form.waybill} onChange={(e) => set("waybill", e.target.value)} placeholder="ZX... لو الشحنة اتسجلت على زودكس" />
+            </div>
+          </div>
+        </div>
         <div className="row" style={{ marginTop: 10 }}>
           <div className="col-lg-6 col-xs-12">
             <label className="col-md-3 col-xs-2">اسم المنتج</label>
