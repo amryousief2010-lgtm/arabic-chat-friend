@@ -58,23 +58,38 @@
 .zx-shell .shipping-actions { display: flex; justify-content: flex-start; gap: 0; }
 .zx-shell #add_shipment_form { margin-top: 8px; }
 .zx-shell #example thead th { box-sizing: border-box; }
-.zx-shell #example.zx-all-shipments { table-layout: fixed; width: 1619px; }
-.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(1) { width: 13px !important; }
-.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(2) { width: 71px !important; }
-.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(3) { width: 107px !important; }
-.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(4) { width: 55px !important; }
-.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(5) { width: 127px !important; }
-.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(6) { width: 51px !important; }
-.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(7) { width: 89px !important; }
-.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(8) { width: 65px !important; }
-.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(9) { width: 69px !important; }
-.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(10) { width: 211px !important; }
-.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(11) { width: 106px !important; }
-.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(12) { width: 114px !important; }
-.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(13) { width: 59px !important; }
+.zx-shell #example.zx-all-shipments { table-layout: fixed; width: 1634px; }
+.zx-shell #example.zx-all-shipments > thead > tr > th,
+.zx-shell #example.zx-all-shipments > tbody > tr > td,
+.zx-shell #makeActions #example > thead > tr > th,
+.zx-shell #makeActions #example > tbody > tr > td,
+.zx-shell #sheet_form #example > thead > tr > th,
+.zx-shell #sheet_form #example > tbody > tr > td { display: table-cell !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(1) { width: 61px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(2) { width: 113.6px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(3) { width: 139.4px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(4) { width: 91.2px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(5) { width: 160.2px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(6) { width: 98.3px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(7) { width: 123.3px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(8) { width: 114.9px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(9) { width: 104.5px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(10) { width: 238.5px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(11) { width: 140.4px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(12) { width: 149.6px !important; }
+.zx-shell #example.zx-all-shipments > thead > tr > th:nth-child(13) { width: 99.1px !important; }
 .zx-shell .tools { display: flex; flex-wrap: wrap; align-items: flex-start; }
-.zx-shell .mega-home-btn.is-excel { margin: 0; }
-.zx-shell .mega-stat-hero { margin-top: 0; }
+.zx-shell .tools .icons-actions { width: 85px; min-height: 109px; margin: 6px 0 10px 10px; box-sizing: border-box; }
+.zx-shell .index_btns .mega-home-btn.is-excel { margin-left: -12.3px !important; }
+.zx-shell #makeActions #example { margin-top: -37px !important; }
+.zx-shell .innerLR #example.zx-all-shipments { margin-top: 0 !important; }
+.zx-shell #compare_form label { display: block; width: 100%; }
+.zx-shell #returned_data .filter-search > label { width: 33.333%; float: right; }
+.zx-shell #returned_data { margin-top: -20px; }
+.zx-shell #returned_data + .buttons { margin-top: -24px !important; }
+.zx-shell .innerLR #example { margin-top: -20px; }
+.zx-shell .mega-stat-hero { margin-top: -3px; }
+.zx-shell .zx-all-shipments-scroll { margin-top: -75px; }
 .zx-shell #add_shipment_form .row { margin-top: 10px; }
 .zx-shell #add_shipment_form .section > .row { margin-top: 0; }
 .zx-shell #add_shipment_form .section > .row > .row { margin-top: 10px; }

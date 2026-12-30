@@ -294,7 +294,7 @@ function BulkBar({ rows, onDone }: { rows: Shipment[]; onDone: () => void }) {
   return (
     <form id="makeActions" onSubmit={(e) => e.preventDefault()}>
       <span id="msg-notSelect" style={{ color: "red" }} />
-      <div className="tools">
+      <div className="tools shipping-actions">
         <input className="counter-select" type="hidden" />
         <div className="icons-actions no-pointer">
           <span className="shipping-action__label">عدد<span className="shipping-action__value" id="shippingsCounter">{rows.length}</span></span>
@@ -413,7 +413,7 @@ export function AllShipmentsPage({ status, title }: { status?: number | number[]
         </div>
       </div>
       {q.error && <div className="text-destructive text-sm mb-2">{q.error}</div>}
-      <div className="table-scroll">
+      <div className="table-scroll zx-all-shipments-scroll">
         <div className="dataTables_wrapper no-footer" id="example_wrapper">
           <div className="row"><div className="col-md-6 col-sm-12" /><div className="col-md-6 col-sm-12" /></div>
           <div className="table-scrollable">
@@ -884,7 +884,7 @@ export function DetailPage() {
           </div>
         </div>
       </form>
-      <div className="tools">
+      <div className="tools shipping-actions">
         <div className="icons-actions hidden-print" id="call_api" title="اتصال بالمرسل اليه">{row.phone1 ? <a href={`tel:${row.phone1}`}><span className="shipping-action__label">اتصال بالمرسل اليه</span></a> : <span className="shipping-action__label">اتصال بالمرسل اليه</span>}</div>
         <div className="icons-actions hidden-print call_api" title="اتصال بالتاجر"><Link to="/shipping/members"><span className="shipping-action__label">اتصال بالتاجر</span></Link></div>
         <Link className="icons-actions hidden-print" id="check_shippings_btn" to="/shipping/scan" title="عدد مرات الفحص"><span className="shipping-action__label">عدد مرات الفحص</span></Link>
@@ -1265,7 +1265,7 @@ export function PickupPage() {
       </div>
       <form id="makeActions" onSubmit={(e) => e.preventDefault()}>
         <span id="msg-notSelect" style={{ color: "red" }} />
-        <div className="tools">
+        <div className="tools shipping-actions">
           <input className="counter-select" type="hidden" />
           <Link className="icons-actions hidden-print check-shipments" to="/shipping/check" title="فحص الشحنات"><span className="shipping-action__label">فحص الشحنات</span></Link>
           <Link className="icons-actions hidden-print" to="/shipping/sheets/new" title="اضف شيت"><span className="shipping-action__label">اضف شيت</span></Link>
