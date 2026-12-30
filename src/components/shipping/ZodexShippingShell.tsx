@@ -119,16 +119,6 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
           />
           <button type="submit" className="modern-search-btn" aria-label="بحث"><i className="fa-solid fa-magnifying-glass" /></button>
         </form>
-        <button
-          type="button"
-          className="ai-bot-toggle-btn"
-          id="ai-bot-toggle-btn"
-          onClick={() => window.dispatchEvent(new Event("coc:open-voice-assistant"))}
-        >
-          <span className="ai-bot-toggle-inner">
-            <span className="ai-bot-label">مساعد COC</span>
-          </span>
-        </button>
       </div>
       <div className="page-container">
         {isMobile && drawerOpen && (

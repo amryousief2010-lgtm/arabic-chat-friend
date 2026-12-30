@@ -644,7 +644,6 @@
   width: min(420px, 100%);
   flex: 1 1 220px;
 }
-.zx-shell.zx-embedded .ai-bot-toggle-btn { margin-inline-start: auto; border: 0; cursor: pointer; }
 .zx-shell .page-sidebar-menu .arrow {
   margin-right: auto;
   margin-left: 0;

@@ -242,15 +242,6 @@ export default function VoiceAssistantFab() {
   };
 
   useEffect(() => {
-    const openFromShell = () => {
-      setHidden(false);
-      setOpen(true);
-    };
-    window.addEventListener("coc:open-voice-assistant", openFromShell);
-    return () => window.removeEventListener("coc:open-voice-assistant", openFromShell);
-  }, [setHidden]);
-
-  useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     const onDown = (e: PointerEvent) => {
