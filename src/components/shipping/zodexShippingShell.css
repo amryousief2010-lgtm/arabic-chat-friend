@@ -5,7 +5,13 @@
   background: #f4f6f9; color: #333; direction: rtl;
   font-family: "Open Sans", "Segoe UI", Tahoma, sans-serif; font-size: 13px; font-weight: 400;
 }
-.zx-shell a { color: inherit; text-decoration: none; }
+.zx-shell a { color: inherit; text-decoration: none; background-color: transparent; }
+.zx-shell a.zx-stat { background: #2b2f36; color: #fff; }
+.zx-shell a.zx-tile { background: #fff; color: #333; }
+.zx-shell a.zx-home-btn { background: #fff; color: #333; }
+.zx-shell a.zx-home-btn.is-primary { background: #1f1f1f; color: #fff; }
+.zx-shell a.zx-crumb-btn { background: #662D8C; color: #fff; }
+.zx-shell a.zx-logo { color: #fff; }
 .zx-shell select, .zx-shell input, .zx-shell textarea { color: #333; background: #fff; }
 
 .zx-shell .zx-header {
@@ -110,9 +116,9 @@
 .zx-btn.orange { background: #F37346; }
 .zx-btn.green { background: #26a69a; }
 
-.zx-tiles { display: flex; flex-wrap: nowrap; gap: 8px; justify-content: flex-end; margin: 8px 0 10px; overflow-x: auto; }
+.zx-tiles { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-start; margin: 8px 0 10px; }
 .zx-tile {
-  width: 78px; min-height: 68px; background: #fff; border: 1px solid #d9dee7; border-radius: 4px; color: #333; cursor: pointer;
+  width: 86px; min-height: 72px; background: #fff; border: 1px solid #d9dee7; border-radius: 4px; color: #333; cursor: pointer;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; text-align: center; padding: 6px 4px;
 }
 .zx-tile i, .zx-tile svg { font-size: 18px; color: #444; }
@@ -147,7 +153,7 @@
 .zx-home-btn.is-primary { background: #1f1f1f; color: #fff; border-color: #1f1f1f; }
 .zx-home-btn.is-excel { background: #1f7a3a; color: #fff; border-color: #1f7a3a; }
 .zx-stat {
-  width: 280px; min-height: 128px; border-radius: 8px; padding: 18px 16px; color: #fff;
+  width: 320px; min-height: 150px; border-radius: 8px; padding: 22px 18px; color: #fff;
   background: #2b2f36; display: flex; flex-direction: column; justify-content: space-between;
   margin-left: auto; margin-right: 0; position: relative; overflow: hidden;
 }
