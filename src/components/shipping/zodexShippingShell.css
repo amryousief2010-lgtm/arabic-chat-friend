@@ -5,8 +5,14 @@
   background: #eef1f5; color: #333; direction: rtl;
   font-family: "Open Sans", "Segoe UI", Tahoma, sans-serif; font-size: 14px; font-weight: 400;
 }
+.zx-shell a { color: inherit; }
+.zx-shell select, .zx-shell input, .zx-shell textarea {
+  color: #333; background: #fff; min-height: 34px;
+}
+.zx-shell select { min-width: 140px; }
 .zx-header {
-  position: fixed; top: 0; right: 0; left: 0; z-index: 80; height: 46px; min-height: 46px; background: #fff;
+  position: fixed; top: 0; right: 0; left: 0; z-index: 90; height: 46px; min-height: 46px; background: #fff;
+  display: grid !important;
   display: grid; grid-template-columns: 235px minmax(280px, 1fr) auto auto; align-items: center; gap: 8px;
   padding: 0; box-shadow: none; border-bottom: 1px solid #eee;
 }
@@ -32,13 +38,13 @@
 }
 .zx-shell.is-collapsed .zx-sidebar { width: 54px; }
 .zx-shell.is-collapsed .zx-item span, .zx-shell.is-collapsed .zx-sub, .zx-shell.is-collapsed .zx-footer, .zx-shell.is-collapsed .zx-chevron { display: none; }
-.zx-item, .zx-subitem {
+.zx-shell a.zx-item, .zx-shell a.zx-subitem, .zx-item, .zx-subitem {
   display: flex; align-items: center; gap: 6px; width: 100%; color: #fff; text-decoration: none;
   background: transparent; border: 0; border-top: 1px solid rgba(255,255,255,.08);
   padding: 10px 15px; font-size: 14px; font-weight: 300; text-align: right; cursor: pointer; line-height: 20px;
 }
-.zx-item:hover, .zx-subitem:hover { background: #4e2270; color: #fff; }
-.zx-item.is-active, .zx-group.is-open > .zx-item, .zx-subitem.is-active { background: #3d1a58; color: #fff; }
+.zx-shell a.zx-item:hover, .zx-shell a.zx-subitem:hover, .zx-item:hover, .zx-subitem:hover { background: #4e2270; color: #fff; }
+.zx-shell a.zx-item.is-active, .zx-group.is-open > .zx-item, .zx-shell a.zx-subitem.is-active { background: #3d1a58; color: #fff; }
 .zx-item i, .zx-subitem i { font-size: 16px; width: 18px; text-align: center; }
 .zx-sub { background: #542575; }
 .zx-subitem { padding: 8px 28px 8px 15px; font-size: 14px; font-weight: 300; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

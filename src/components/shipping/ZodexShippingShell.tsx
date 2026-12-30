@@ -92,8 +92,8 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className={`zx-shell page-header-fixed${collapsed ? " is-collapsed" : ""}`} dir="rtl">
-      <header className="zx-header page-header navbar">
+    <div className={`zx-shell${collapsed ? " is-collapsed" : ""}`} dir="rtl">
+      <header className="zx-header">
         <div className="zx-brand page-logo">
           <Link to="/shipping/home" className="zx-logo">
             <img src="/coc-logo.png" alt="COC" />
@@ -120,7 +120,7 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
           <span className="zx-user">{name} <i className="fa-solid fa-angle-down" /></span>
         </div>
       </header>
-      <aside className="zx-sidebar page-sidebar">
+      <aside className="zx-sidebar">
         <nav>
           {items.map((item) => {
             const icon = ICONS[item.label] || "icon-grid";
@@ -162,8 +162,8 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
         </nav>
         <div className="zx-footer">COC Express</div>
       </aside>
-      <main className="zx-main page-content">
-        <nav className="zx-crumb page-bar" aria-label="مسار الصفحة">
+      <main className="zx-main">
+        <nav className="zx-crumb" aria-label="مسار الصفحة">
           <div className="zx-crumb-actions">
             <Link className="zx-crumb-btn" to="/shipping/new" title="اضافة شحنة"><i className="fa-solid fa-plus" /></Link>
             <Link className="zx-crumb-btn" to="/shipping/excel-ai" title="رفع شيت اكسيل"><i className="fa-solid fa-file-excel" /></Link>
