@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { useAuth } from "@/hooks/useAuth";
+import { ShippingPerformanceDashboard } from "./ShippingPerformanceDashboard";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -163,6 +165,13 @@ export function ReportPage() {
 }
 
 export function SummaryDashboardPage() {
+  const { roles } = useAuth();
+  const adminDashboard = (roles || []).some((role) => role === "general_manager" || role === "executive_manager");
+  if (adminDashboard) return <ShippingPerformanceDashboard />;
+  return <ClerkSummaryDashboard />;
+}
+
+function ClerkSummaryDashboard() {
   const data = useReportData();
   const delivered = data.ships.filter((s) => s.status_code === 5);
   const returned = data.ships.filter((s) => [7, 8, 14].includes(s.status_code));

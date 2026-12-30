@@ -119,11 +119,16 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
           />
           <button type="submit" className="modern-search-btn" aria-label="بحث"><i className="fa-solid fa-magnifying-glass" /></button>
         </form>
-        <span className="ai-bot-toggle-btn" id="ai-bot-toggle-btn">
+        <button
+          type="button"
+          className="ai-bot-toggle-btn"
+          id="ai-bot-toggle-btn"
+          onClick={() => window.dispatchEvent(new Event("coc:open-voice-assistant"))}
+        >
           <span className="ai-bot-toggle-inner">
             <span className="ai-bot-label">مساعد COC</span>
           </span>
-        </span>
+        </button>
       </div>
       <div className="page-container">
         {isMobile && drawerOpen && (
@@ -153,7 +158,9 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
                     <a href="#/" onClick={(e) => { e.preventDefault(); setOpen((current) => (current === item.label ? null : item.label)); }}>
                       <i className={icon} aria-hidden="true" />
                       <span className="title">{item.label}</span>
-                      <span className="arrow" />
+                      <span className="arrow" aria-hidden="true">
+                        <i className={expanded ? "fa-solid fa-angle-down" : "fa-solid fa-angle-left"} />
+                      </span>
                     </a>
                     {expanded && (
                       <ul className="sub-menu">

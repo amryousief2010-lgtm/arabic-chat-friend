@@ -644,7 +644,39 @@
   width: min(420px, 100%);
   flex: 1 1 220px;
 }
-.zx-shell.zx-embedded .ai-bot-toggle-btn { margin-inline-start: auto; }
+.zx-shell.zx-embedded .ai-bot-toggle-btn { margin-inline-start: auto; border: 0; cursor: pointer; }
+.zx-shell .page-sidebar-menu .arrow {
+  margin-right: auto;
+  margin-left: 0;
+  display: inline-flex;
+  align-items: center;
+  color: #fff;
+  font-size: 12px;
+}
+.zx-shell .page-sidebar-menu .arrow i { color: #fff; }
+.spd { display: flex; flex-direction: column; gap: 12px; }
+.spd-toolbar, .spd-scopes, .spd-periods, .spd-custom { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.spd-periods button, .spd-scopes button { border: 1px solid #d7e0ea; background: #fff; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+.spd-periods button.is-on, .spd-scopes button.is-on { background: #2563eb; color: #fff; border-color: #2563eb; }
+.spd-compare { display: inline-flex; gap: 6px; align-items: center; margin-inline-start: auto; }
+.spd-top, .spd-sla, .spd-cash { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.spd-cash { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.spd-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.spd-card { background: #fff; border: 1px solid #e6ebf1; border-radius: 12px; padding: 12px; }
+.spd-card-title { font-weight: 700; margin-bottom: 8px; }
+.spd-kpi { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.spd-kpi-value { font-size: 22px; font-weight: 800; }
+.spd-chip { background: #f1f5f9; border-radius: 999px; padding: 4px 8px; font-size: 11px; white-space: nowrap; }
+.spd-bar-row { display: grid; grid-template-columns: 72px 1fr 48px; gap: 6px; align-items: center; margin-bottom: 6px; }
+.spd-bar { display: block; height: 8px; background: #e5e7eb; border-radius: 999px; overflow: hidden; }
+.spd-bar i { display: block; height: 100%; background: #22c55e; }
+.spd-gauge-arc { height: 84px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; background: conic-gradient(from 180deg, #22c55e, #eab308, #ef4444); border-radius: 84px 84px 0 0; color: #111; }
+.spd-section { margin: 8px 0 0; font-size: 16px; }
+.spd-muted, .spd-note { color: #64748b; font-size: 12px; }
+.spd-error { color: #b42318; }
+@media (max-width: 900px) {
+  .spd-top, .spd-sla, .spd-cash, .spd-kpis { grid-template-columns: 1fr; }
+}
 .zx-shell.zx-embedded .page-container {
   display: flex;
   flex-direction: row;
