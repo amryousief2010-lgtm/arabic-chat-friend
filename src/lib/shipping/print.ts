@@ -9,7 +9,7 @@ export const SHIPPING_PRINT_COLORS = {
 export const SHIPPING_SENDER = "نعام العاصمة";
 export const SHIPPING_COMPANY_AR = "شركة نعام العاصمة";
 
-export type LabelSize = "100x150" | "a4";
+export type LabelSize = "100x150" | "a4" | "landscape";
 
 export function cairoPrintStamp(now = new Date()): string {
   return now.toLocaleString("ar-EG-u-nu-latn", { timeZone: "Africa/Cairo" });
@@ -31,6 +31,7 @@ export function parseWaybillList(raw: string | null | undefined): string[] {
 
 export function labelPageCss(size: LabelSize): string {
   if (size === "a4") return "@page { size: A4 portrait; margin: 10mm; }";
+  if (size === "landscape") return "@page { size: A4 landscape; margin: 8mm; }";
   return "@page { size: 100mm 150mm; margin: 4mm; }";
 }
 

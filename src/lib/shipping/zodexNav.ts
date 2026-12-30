@@ -1,0 +1,130 @@
+import type { ShippingPerm } from "./permissions";
+
+export type ZodexNavItem = {
+  label: string;
+  to?: string;
+  perm?: ShippingPerm;
+  children?: ZodexNavItem[];
+};
+
+/** Same 17 top items and submenu order as the Zodex admin portal. */
+export const ZODEX_NAV: ZodexNavItem[] = [
+  { label: "الرئيسية", to: "/shipping/home" },
+  { label: "Dashboard", to: "/shipping/dashboard" },
+  {
+    label: "الشحنات",
+    children: [
+      { label: "شحنات المناديب", to: "/shipping/courier-shipments", perm: "view_all_shipments" },
+      { label: "شحنات الراسلين", to: "/shipping/missing/shipper-shipments" },
+      { label: "شحنات قيد التشغيل", to: "/shipping/missing/operating" },
+      { label: "المؤجلات", to: "/shipping/postponed", perm: "view_all_shipments" },
+      { label: "شحنات تجاوزت ايام التشغيل", to: "/shipping/missing/overdue-operating" },
+      { label: "طلبات البيك أب", to: "/shipping/pickup", perm: "view_pickup" },
+      { label: "كافة الشحنات", to: "/shipping", perm: "view_all_shipments" },
+      { label: "متابعة المرتجعات", to: "/shipping/returns", perm: "view_returns" },
+      { label: "فحص الشحنات بالباركود", to: "/shipping/check", perm: "scan_receive" },
+      { label: "قراءة الباركود", to: "/shipping/scan", perm: "scan_receive" },
+      { label: "الشحنات المحذوفة", to: "/shipping/missing/deleted", perm: "delete_shipment" },
+      { label: "اضافة شحنة بالذكاء الاصطناعي", to: "/shipping/missing/add-ai" },
+      { label: "رفع شيت اكسيل بالذكاء الاصطناعي", to: "/shipping/missing/excel-ai" },
+      { label: "شحنات قيد التشغيل", to: "/shipping/missing/stores-operating" },
+      { label: "الشحنات المتأخرة", to: "/shipping/failed", perm: "view_all_shipments" },
+      { label: "شحنات بدون مناطق", to: "/shipping/missing/no-area" },
+      { label: "شحنات بدون مناطق بالذكاء الاصطناعي", to: "/shipping/missing/no-area-ai" },
+      { label: "تصدير الشحنات", to: "/shipping/missing/export" },
+    ],
+  },
+  {
+    label: "الحسابات",
+    children: [
+      { label: "حسابات الموظفين", to: "/shipping/accounts/cash" },
+      { label: "تقارير التوريدات (الفواتير)", to: "/shipping/accounts/supply" },
+      { label: "كافة العمليات المالية", to: "/shipping/accounts" },
+      { label: "اضافة عملية مالية", to: "/shipping/accounts" },
+      { label: "تقرير حسابات العملاء", to: "/shipping/missing/shipper-accounts" },
+      { label: "تقرير الكاش و الارباح و الخسائر", to: "/shipping/accounts/cash" },
+      { label: "تقارير التوريدات (دفعات الراسلين)", to: "/shipping/accounts/supply" },
+      { label: "تقارير التحصيلات (التحصيل من المناديب)", to: "/shipping/accounts/collections" },
+      { label: "العميات المالية المحذوفة", to: "/shipping/missing/deleted-fin" },
+      { label: "شيتات التوريد النقدي", to: "/shipping/missing/cash-sheets" },
+      { label: "انشاء تقارير التوريد المجمعة", to: "/shipping/missing/aggregate-supply" },
+      { label: "تصدير العمليات المالية", to: "/shipping/missing/export-fin" },
+    ],
+  },
+  { label: "الأعضاء", to: "/shipping/members", perm: "view_members" },
+  {
+    label: "شيتات الشحنات",
+    children: [
+      { label: "شيتات البيك أب", to: "/shipping/sheets?type=pickup", perm: "view_sheets" },
+      { label: "شيتات المرتجعات", to: "/shipping/sheets?type=returned", perm: "view_sheets" },
+      { label: "شيتات السفر", to: "/shipping/sheets?type=travel", perm: "view_sheets" },
+      { label: "شيتات سفر المرتجعات", to: "/shipping/sheets?type=returned_travel", perm: "view_sheets" },
+      { label: "شيتات المناديب", to: "/shipping/sheets?type=courier", perm: "view_sheets" },
+    ],
+  },
+  { label: "التاسكات", to: "/shipping/tasks" },
+  {
+    label: "التقارير",
+    children: [
+      { label: "تقرير البيك أب الشهري", to: "/shipping/reports/monthly-pickup" },
+      { label: "تقرير نسب التسليمات والمرتجعات", to: "/shipping/reports/delivery-returns" },
+      { label: "تقرير معدل دوران شحنات المناديب", to: "/shipping/courier-turnover", perm: "view_courier_kpis" },
+      { label: "تقرير اعمار شحنات الراسلين", to: "/shipping/reports/sender-age" },
+      { label: "تقرير اعمار المتحصلات المتاخرة", to: "/shipping/reports/courier-debt" },
+      { label: "تقرير اعمار مدفوعات الراسلين", to: "/shipping/reports/shipper-debt" },
+      { label: "تقرير متوسط إيراد الراسلين", to: "/shipping/reports/sender-revenue" },
+      { label: "تقرير عمولات المناديب", to: "/shipping/reports/courier-commissions" },
+      { label: "تقرير تكاليف الفروع", to: "/shipping/accounts/branches" },
+      { label: "تقرير متوسط شحنات الراسلين", to: "/shipping/reports/sender-average" },
+      { label: "احصائيات عمل المندوب اليومية", to: "/shipping/courier-stats", perm: "view_courier_kpis" },
+      { label: "احصائيات عمل المندوب", to: "/shipping/kpis", perm: "view_courier_kpis" },
+      { label: "تقرير تسليمات الفروع", to: "/shipping/reports/branch-deliveries" },
+    ],
+  },
+  { label: "المحادثات", to: "/shipping/chats" },
+  { label: "الملاحظات", to: "/shipping/missing/notes", perm: "view_notes" },
+  { label: "طلبات العملاء (الراسلين)", to: "/shipping/requests" },
+  { label: "الشكاوى و متابعتها", to: "/shipping/complaints" },
+  { label: "المناطق", to: "/shipping/areas", perm: "view_areas" },
+  { label: "صلاحيات الادارة", to: "/shipping/staff" },
+  {
+    label: "الفروع",
+    children: [
+      { label: "عرض الفروع", to: "/shipping/branches", perm: "view_branches" },
+      { label: "اضافة فرع", to: "/shipping/missing/add-branch", perm: "view_branches" },
+      { label: "تقرير مؤشرات الفروع", to: "/shipping/missing/branch-kpis" },
+      { label: "جرد الشحنات", to: "/shipping/inventory", perm: "inventory_count" },
+      { label: "عمليات جرد الشحنات", to: "/shipping/missing/inventory-log", perm: "inventory_count" },
+      { label: "داش بورد الفروع", to: "/shipping/missing/branch-dashboard" },
+      { label: "شحنات الفروع", to: "/shipping/missing/branch-shipments" },
+      { label: "تحديد الوقت للفروع", to: "/shipping/missing/branch-timings" },
+    ],
+  },
+  { label: "سيستم التخزين للتجار", to: "/shipping/stock" },
+  { label: "حملات الواتساب", to: "/shipping/whatsapp" },
+];
+
+export const MISSING_SCREENS: Record<string, string> = {
+  "shipper-shipments": "شحنات الراسلين",
+  operating: "شحنات قيد التشغيل",
+  "overdue-operating": "شحنات تجاوزت ايام التشغيل",
+  deleted: "الشحنات المحذوفة",
+  "add-ai": "اضافة شحنة بالذكاء الاصطناعي",
+  "excel-ai": "رفع شيت اكسيل بالذكاء الاصطناعي",
+  "stores-operating": "شحنات قيد التشغيل",
+  "no-area": "شحنات بدون مناطق",
+  "no-area-ai": "شحنات بدون مناطق بالذكاء الاصطناعي",
+  export: "تصدير الشحنات",
+  "shipper-accounts": "تقرير حسابات العملاء",
+  "deleted-fin": "العميات المالية المحذوفة",
+  "cash-sheets": "شيتات التوريد النقدي",
+  "aggregate-supply": "انشاء تقارير التوريد المجمعة",
+  "export-fin": "تصدير العمليات المالية",
+  notes: "الملاحظات",
+  "add-branch": "اضافة فرع",
+  "branch-kpis": "تقرير مؤشرات الفروع",
+  "inventory-log": "عمليات جرد الشحنات",
+  "branch-dashboard": "داش بورد الفروع",
+  "branch-shipments": "شحنات الفروع",
+  "branch-timings": "تحديد الوقت للفروع",
+};
