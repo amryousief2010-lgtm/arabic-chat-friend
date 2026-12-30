@@ -109,7 +109,8 @@
 }
 .zx-colvis-panel label { display: flex; gap: 8px; align-items: center; padding: 4px 0; font-size: 13px; }
 
-.zx-home-split { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; margin-top: 8px; flex-direction: row-reverse; }
+.zx-home-split { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; margin-top: 8px; }
+.zx-stat { margin-left: auto; }
 .zx-home-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .zx-home-btn {
   display: inline-flex; align-items: center; gap: 6px; background: #fff; color: #333;

@@ -782,15 +782,15 @@ export function ScanPage() {
     setResult(`تم استلام ${ok} من ${tokens.length}`);
   };
   return (
-    <div className="grid md:grid-cols-[280px_1fr] gap-3" style={{ maxWidth: "100%", overflow: "hidden" }}>
-      <div className="zx-card">
+    <div style={{ display: "flex", gap: 12, alignItems: "flex-start", maxWidth: "100%" }}>
+      <div className="zx-card" style={{ width: 280, flex: "0 0 280px" }}>
         <h2>قراءة الباركود</h2>
         <button type="button" className={`zx-chip${byPhone ? " is-on" : ""}`} onClick={() => setByPhone((v) => !v)}>رقم الموبيل</button>
         <textarea className="w-full min-h-[160px] border rounded p-2 font-mono mt-2" value={text} onChange={(e) => setText(e.target.value)} placeholder={byPhone ? "رقم الموبيل..." : "رقم البوليصة..."} />
         <button type="button" className="zx-green mt-2" onClick={() => void receive()}>تنفيذ</button>
         {result && <div className="mt-2">{result}</div>}
       </div>
-      <div className="zx-card">
+      <div className="zx-card" style={{ flex: 1, minWidth: 0 }}>
         <div className="zx-actions">
           <span>عدد الشحنات تحت الفحص: {found.length}</span>
           <span>عدد كافة الشحنات: {parseWaybillList(text).length}</span>
