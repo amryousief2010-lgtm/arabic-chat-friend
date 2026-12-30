@@ -1890,7 +1890,7 @@ export function SheetsPage() {
     if (sheetNo) q = q.eq("sheet_no", Number(sheetNo));
     const { data } = await q;
     let list = data || [];
-    const billFilter = waybill.trim() || incomingWaybills.split(",")[0] || "";
+    const billFilter = waybill.trim();
     if (billFilter) {
       const ship = await (supabase as any).from("shipping_shipments").select("id").ilike("waybill", `%${billFilter}%`).limit(20);
       const ids = (ship.data || []).map((r: any) => r.id);
@@ -1904,6 +1904,7 @@ export function SheetsPage() {
   const shown = rows.filter((r) => !day || new Date(r.created_at).getDate() === day);
   return (
     <>
+      {incomingWaybills && <div className="alert alert-info">شحنات محددة للتوجيه: {incomingWaybills}</div>}
       <div className="days days_filter" id="days" style={{ marginTop: 15 }}>
         {Array.from({ length: 31 }, (_, i) => i + 1).map((n) => (
           <a key={n} href="#/" className={n === day ? "active" : n === new Date().getDate() ? "active_current" : ""} onClick={(e) => { e.preventDefault(); setDay((prev) => prev === n ? null : n); }}>{n}</a>

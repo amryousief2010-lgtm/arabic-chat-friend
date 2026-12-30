@@ -329,17 +329,26 @@ export function DispatchPage() {
   const load = useCallback(async () => {
     const c = await (supabase as any).from("shipping_couriers").select("*").eq("active", true).order("display_name");
     const s = await (supabase as any).from("shipping_shipments").select("*").eq("status_code", 3).order("created_at", { ascending: false }).limit(300);
+    const requested = requestedIds.split(",").map((id) => id.trim()).filter(Boolean);
+    const extra = requested.length
+      ? await (supabase as any).from("shipping_shipments").select("*").in("id", requested)
+      : { data: [] };
     const sh = await (supabase as any).from("shipping_sheets").select("*").eq("sheet_type", "courier").order("created_at", { ascending: false }).limit(50);
     const scopeBranch = await currentScopeBranch(user?.id);
     setCouriers(((c.data || []) as Courier[]).filter((r) => visibleForShippingScope(r.branch_id, scopeBranch)));
-    setReady(((s.data || []) as Shipment[]).filter((r: any) => visibleForShippingScope(r.branch_id, scopeBranch)));
+    const readyRows = [...((s.data || []) as Shipment[]), ...((extra.data || []) as Shipment[])];
+    const uniqueReady = [...new Map(readyRows.map((row) => [row.id, row])).values()];
+    setReady(uniqueReady.filter((r: any) => visibleForShippingScope(r.branch_id, scopeBranch)));
     setSheets((sh.data || []).filter((r: any) => visibleForShippingScope(r.branch_id, scopeBranch)));
-  }, [user?.id]);
+  }, [user?.id, requestedIds]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     const ids = requestedIds.split(",").map((id) => id.trim()).filter(Boolean);
     if (!ids.length || !ready.length) return;
-    setPicked(ids.filter((id) => ready.some((row) => row.id === id)));
+    const present = ids.filter((id) => ready.some((row) => row.id === id));
+    setPicked(present.filter((id) => ready.find((row) => row.id === id)?.status_code === 3));
+    const blocked = ready.filter((row) => present.includes(row.id) && row.status_code !== 3);
+    if (blocked.length) setMsg("الشحنة المحددة ليست في المخزن، لذلك لم يتم توجيهها");
   }, [requestedIds, ready]);
 
   const toggle = (id: string) => setPicked((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
@@ -362,7 +371,7 @@ export function DispatchPage() {
     if (sheetErr || !sheet) { setMsg(sheetErr?.message || "تعذر إنشاء الشيت"); return; }
     for (const shipmentId of picked) {
       const row = ready.find((r) => r.id === shipmentId);
-      if (!row) continue;
+      if (!row || row.status_code !== 3) continue;
       await (supabase as any).from("shipping_sheet_items").insert({ sheet_id: sheet.id, shipment_id: shipmentId });
       await (supabase as any).from("shipping_dispatch_assignments").insert({
         shipment_id: shipmentId, courier_id: courierId, sheet_id: sheet.id, status: "assigned", assigned_by: user.user?.id,
