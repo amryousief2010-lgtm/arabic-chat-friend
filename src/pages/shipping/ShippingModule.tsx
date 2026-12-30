@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { Link, Navigate, NavLink, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,17 @@ import { isShippingCourierOnly, maskShippingPhone, shippingCan } from "@/lib/shi
 import { visibleForShippingScope } from "@/lib/shipping/employeeRoles";
 import { normalizeImportPhone } from "@/lib/shipping/importNormalize";
 import { formatSyncIndicator } from "@/lib/shipping/liveSync";
+import { parseWaybillList } from "@/lib/shipping/print";
+
+const WaybillPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.WaybillPrintPage })));
+const DispatchPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.DispatchPrintPage })));
+const SheetsPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.SheetsPrintPage })));
+const ReportPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.ReportPrintPage })));
+const PickupPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.PickupPrintPage })));
+const ReturnsPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.ReturnsPrintPage })));
+const ScanPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.ScanPrintPage })));
+const ReceivePrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.ReceivePrintPage })));
+const InventoryPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.InventoryPrintPage })));
 
 const MembersPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.MembersPage })));
 const MemberFormPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.MemberFormPage })));
@@ -177,13 +188,16 @@ function ShipmentTable({ rows, fullPhone }: { rows: Shipment[]; fullPhone: boole
   );
 }
 
-function ListPage({ status, title }: { status?: number | number[]; title: string }) {
+function ListPage({ status, title, printTo }: { status?: number | number[]; title: string; printTo?: string }) {
   const { roles } = useAuth();
   const { rows, error } = useShipments(status);
   const fullPhone = shippingCan(roles, "view_shipment");
   return (
     <Card>
-      <CardHeader><CardTitle>{title}</CardTitle></CardHeader>
+      <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <CardTitle>{title}</CardTitle>
+        {printTo && <Button variant="outline" asChild><Link to={printTo}>طباعة الإيصال</Link></Button>}
+      </CardHeader>
       <CardContent>
         {error && <div className="text-destructive text-sm mb-2">{error}</div>}
         <ShipmentTable rows={rows} fullPhone={fullPhone} />
@@ -327,7 +341,7 @@ function DetailPage() {
           )}
           {(Number(to) === 6 || Number(to) === 800) && <Input type="date" value={postpone} onChange={(e) => setPostpone(e.target.value)} />}
           <Button onClick={() => void changeStatus()}>حفظ الحالة</Button>
-          <Button variant="outline" onClick={() => window.print()}>طباعة / ليبل</Button>
+          <Button variant="outline" asChild><Link to={`/shipping/print/label/${row.waybill}`}>طباعة / ليبل</Link></Button>
           {msg && <div className="text-destructive text-sm w-full">{msg}</div>}
         </CardContent>
       </Card>
@@ -373,6 +387,9 @@ function ScanPage() {
       <CardContent className="space-y-2">
         <textarea className="w-full min-h-[160px] border rounded p-2 font-mono" value={text} onChange={(e) => setText(e.target.value)} placeholder="الصق أرقام البوالص، كل بوليصة في سطر" />
         <Button onClick={() => void receive()}>استلام فى المخزن</Button>
+        <Button variant="outline" asChild>
+          <Link to={`/shipping/print/scan?bills=${encodeURIComponent(parseWaybillList(text).join(","))}`}>طباعة إيصال الاستلام</Link>
+        </Button>
         {result && <div>{result}</div>}
       </CardContent>
     </Card>
@@ -420,9 +437,14 @@ function SheetsPage() {
           <Button variant="outline" onClick={() => void add("courier")}>شيت مندوب</Button>
           <Button variant="outline" onClick={() => void add("returned")}>شيت مرتجع</Button>
           <Button variant="outline" onClick={() => void add("travel")}>شيت سفر</Button>
-          <Button variant="outline" onClick={() => window.print()}>طباعة</Button>
+          <Button variant="outline" asChild><Link to="/shipping/print/sheets">طباعة</Link></Button>
         </div>
-        {rows.map((r) => <div key={r.id} className="border rounded p-2 text-sm">شيت {r.sheet_type} رقم {r.sheet_no} — {r.status}</div>)}
+        {rows.map((r) => (
+          <div key={r.id} className="border rounded p-2 text-sm flex justify-between gap-2">
+            <span>شيت {r.sheet_type} رقم {r.sheet_no} — {r.status}</span>
+            <Link className="text-primary underline" to={`/shipping/print/dispatch/${r.id}`}>طباعة الشيت</Link>
+          </div>
+        ))}
       </CardContent>
     </Card>
   );
@@ -446,6 +468,7 @@ function InventoryPage() {
       <CardContent className="space-y-2">
         <textarea className="w-full min-h-[140px] border rounded p-2 font-mono" value={text} onChange={(e) => setText(e.target.value)} placeholder="امسح البوالص الموجودة فعليًا" />
         <Button onClick={() => void run()}>تسجيل الجرد</Button>
+        <Button variant="outline" asChild><Link to="/shipping/print/inventory">طباعة تقرير الجرد</Link></Button>
         {msg && <div>{msg}</div>}
       </CardContent>
     </Card>
@@ -537,10 +560,14 @@ function ShippingSyncIndicator() {
 
 export default function ShippingModule() {
   const { roles } = useAuth();
+  const location = useLocation();
   const courierOnly = isShippingCourierOnly(roles);
   const items = courierOnly ? COURIER_NAV : NAV;
+  const printRoute = location.pathname.startsWith("/shipping/print/");
   return (
     <div dir="rtl" className="p-3 md:p-5 space-y-3" style={{ ["--ship-violet" as any]: "#5b2d8e", ["--ship-orange" as any]: "#e8772e" }}>
+      {!printRoute && (
+      <>
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-xl font-bold" style={{ color: "#5b2d8e" }}>الشحن — CAPITAL Express</h1>
         <span className="text-xs text-muted-foreground">الراسل: نعام العاصمة</span>
@@ -553,15 +580,26 @@ export default function ShippingModule() {
           </NavLink>
         ))}
       </div>
+      </>
+      )}
       <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">جاري التحميل…</div>}>
         <Routes>
+          <Route path="print/label/:waybill" element={<WaybillPrintPage />} />
+          <Route path="print/dispatch/:sheetId" element={<DispatchPrintPage />} />
+          <Route path="print/sheets" element={<SheetsPrintPage />} />
+          <Route path="print/report/:reportId" element={<ReportPrintPage />} />
+          <Route path="print/pickup" element={<PickupPrintPage />} />
+          <Route path="print/returns" element={<ReturnsPrintPage />} />
+          <Route path="print/scan" element={<ScanPrintPage />} />
+          <Route path="print/receive" element={<ReceivePrintPage />} />
+          <Route path="print/inventory" element={<InventoryPrintPage />} />
           <Route index element={courierOnly ? <Navigate to="/shipping/courier" replace /> : <ListPage title="كافة الشحنات" />} />
           <Route path="new" element={<NewShipmentPage />} />
-          <Route path="pickup" element={<ListPage title="طلبات البيك أب" status={[1, 2, 32]} />} />
+          <Route path="pickup" element={<ListPage title="طلبات البيك أب" status={[1, 2, 32]} printTo="/shipping/print/pickup" />} />
           <Route path="scan" element={<ScanPage />} />
           <Route path="postponed" element={<ListPage title="الشحنات المؤجلة" status={[6, 800]} />} />
           <Route path="failed" element={<ListPage title="فشل التسليم" status={13} />} />
-          <Route path="returns" element={<ListPage title="متابعة المرتجعات" status={[7, 14, 19, 20, 21, 22, 24, 25, 27, 28, 31]} />} />
+          <Route path="returns" element={<ListPage title="متابعة المرتجعات" status={[7, 14, 19, 20, 21, 22, 24, 25, 27, 28, 31]} printTo="/shipping/print/returns" />} />
           <Route path="sheets" element={<SheetsPage />} />
           <Route path="inventory" element={<InventoryPage />} />
           <Route path="branches" element={<SimpleTablePage table="shipping_branches" title="الفروع" cols={["name", "zodex_id", "is_agouza_alias"]} />} />
