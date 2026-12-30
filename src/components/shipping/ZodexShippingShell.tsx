@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import "simple-line-icons/css/simple-line-icons.css";
-import "@fortawesome/fontawesome-free/css/all.min.css";
-import "./zodex-layout.scoped.css";
+import "./bootstrap3-rtl.scoped.css";
+import "./shippingLayout.css";
 import { useAuth } from "@/hooks/useAuth";
 import { shippingCan } from "@/lib/shipping/permissions";
 import { ZODEX_NAV, type ZodexNavItem } from "@/lib/shipping/zodexNav";

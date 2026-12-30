@@ -320,6 +320,8 @@ function BulkBar({ rows, onDone }: { rows: Shipment[]; onDone: () => void }) {
         <Link className="icons-actions hidden-print change-target" to="/shipping/dispatch" title="توجيه البيك أب للمناديب">
           <span className="shipping-action__label">توجيه البيك أب للمناديب</span>
         </Link>
+        <div className="icons-actions no-pointer shipping-action-slot" aria-hidden="true" />
+        <div className="icons-actions no-pointer shipping-action-slot" aria-hidden="true" />
         <div className="icons-actions hidden-print change-target getstatus" title="تعديل حالة الشحنات" onClick={() => setSelected(rows.map((r) => r.id))}>
           <span className="shipping-action__label">تعديل حالة الشحنات</span>
         </div>
@@ -1117,7 +1119,7 @@ export function ScanPage() {
                 </label>
                 <textarea className="form-control scan-textarea" id="check-textarea" value={text} onChange={(e) => setText(e.target.value)} placeholder={byPhone ? "رقم الموبيل..." : "رقم البوليصة..."} />
                 <div className="scan-card-footer">
-                  <button type="submit" className="btn btn-success scan-submit-btn" id="check-shippings-text">تنفيذ</button>
+                  <button type="submit" className="btn btn-success scan-submit-btn">تنفيذ</button>
                 </div>
               </form>
             </div>
@@ -1161,7 +1163,7 @@ export function ScanPage() {
                   </table>
                 </div>
                 <div className="scan-card-footer">
-                  <button type="submit" className="btn blue scan-submit-btn" id="check-shippings-table">تنفيذ</button>
+                  <button type="submit" className="btn blue scan-submit-btn" id="check-shippings-text">تنفيذ</button>
                   <Link to={`/shipping/print/scan?bills=${encodeURIComponent(parseWaybillList(text).join(","))}`}>طباعة إيصال الاستلام</Link>
                 </div>
               </form>
@@ -1186,12 +1188,19 @@ export function CheckPage() {
       </div>
       <FilterBar filters={q.filters} setFilters={q.setFilters} onSearch={() => { q.setPage(0); q.setApplied(q.filters); }} onReset={() => { q.setFilters(EMPTY_FILTERS); q.setApplied(EMPTY_FILTERS); }} />
       <BulkBar rows={q.rows} onDone={() => void q.load()} />
+      <div className="colvis-wrapper hidden-print">
+        <button type="button" className="btn btn-default dropdown-toggle colvis-toggle-btn">
+          <i className="fa fa-columns" />
+          <span>أعمدة إضافية : </span>
+          <span className="badge colvis-count-badge">0</span>
+        </button>
+      </div>
       <div className="table-scroll">
         <table className="table table-striped table-bordered table-condensed dataTable table-vertical-center checkboxs" id="example" style={{ background: "#fff" }}>
           <thead className="not-fixedHead">
             <tr>
               <th className="uniformjs" style={{ width: "1%" }}><input className="all-checks hidden-print" type="checkbox" /></th>
-              {headers.map((h) => <th key={h} className={["التاريخ", "عدد مرات الاتصال", "رسائل المندوب", "رسائل الإدارة", "رسائل المشاركة", "عدد القطع", "كود العميل", "الملاحظات", "تعليمات الشحنة", "فرع", "تقارير التوريد النقدي", "تقرير التحصيل", "نوع التاسك", "حالة التاسك", "حالة الشحنة", "عهدة العضو", "نوع الخدمة", "اخر تغيير بالحالة", "موعد التأجيل", "موجهة الى", "WhatsApp"].includes(h) ? "hidden-print" : undefined}>{h}</th>)}
+              {headers.filter((h) => ["رقم البوليصة", "التاريخ", "الراسل", "المرسل اليه", "عدد القطع", "المنطقة", "مبلغ التحصيل", "موبايل 1", "حالة الشحنة", "عهدة العضو", "اخر تغيير بالحالة", "WhatsApp"].includes(h)).map((h) => <th key={h}>{h}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -1199,37 +1208,17 @@ export function CheckPage() {
               <tr key={r.id} className="selectable shipments">
                 <td className="center uniformjs"><input className="check-ids hidden-print" type="checkbox" /></td>
                 <td style={{ direction: "ltr" }}><Link className="hidden-print" to={`/shipping/${r.waybill}`}>{r.waybill}</Link></td>
-                <td className="date-td hidden-print">{cairoDay(r.created_at)}</td>
+                <td className="date-td">{cairoDay(r.created_at)}</td>
                 <td>{r.sender_name || "نعام العاصمة"}</td>
                 <td>{r.recipient_name}</td>
-                <td />
-                <td>{r.address}</td>
-                <td className="hidden-print" />
-                <td className="hidden-print" />
-                <td className="hidden-print" />
-                <td className="hidden-print" />
-                <td>{r.product_text}</td>
-                <td className="hidden-print">{r.pieces ?? ""}</td>
-                <td className="hidden-print" />
-                <td>{r.order_id || ""}</td>
-                <td className="hidden-print">{r.notes}</td>
-                <td className="hidden-print" />
-                <td className="hidden-print" />
-                <td className="hidden-print" />
-                <td className="hidden-print" />
-                <td className="hidden-print" />
-                <td className="hidden-print" />
-                <td>{lookups.governorates.find((g) => g.id === r.governorate_id)?.name || ""}</td>
-                <td className="hidden-print">{lookups.areas.find((a) => a.id === r.area_id)?.name || r.address}</td>
+                <td>{r.pieces ?? ""}</td>
+                <td>{lookups.areas.find((a) => a.id === r.area_id)?.name || ""}</td>
                 <td>{r.cod}</td>
                 <td dir="ltr">{r.phone1}</td>
-                <td className="hidden-print">{statusLabel(r.status_code)}</td>
-                <td className="hidden-print">{lookups.couriers.find((c) => c.id === r.courier_id)?.name || ""}</td>
-                <td className="hidden-print">{SERVICE_TYPES.find((s) => s.id === r.service_type_id)?.name || ""}</td>
-                <td className="date-td hidden-print">{r.updated_at ? cairoStamp(r.updated_at) : ""}</td>
-                <td className="date-td hidden-print">{r.postpone_date || ""}</td>
-                <td className="hidden-print" />
-                <td className="hidden-print text-center wa-modal-trigger">{r.phone1 ? <a href={`https://wa.me/2${r.phone1}`}>WhatsApp</a> : ""}</td>
+                <td><span className="status-pill">{statusLabel(r.status_code)}</span></td>
+                <td>{lookups.couriers.find((c) => c.id === r.courier_id)?.name || ""}</td>
+                <td className="date-td">{r.updated_at ? cairoStamp(r.updated_at) : ""}</td>
+                <td className="text-center">{r.phone1 ? <a href={`https://wa.me/2${r.phone1}`}>WhatsApp</a> : ""}</td>
               </tr>
             ))}
           </tbody>
@@ -2071,28 +2060,28 @@ export function HomePage() {
         <div className="col-md-12">
           <div className="index_btns">
             <div className="index_btns-group">
-              <Link className="mega-home-btn" to="/shipping/courier"><i className="fa-solid fa-motorcycle" /><span>تطبيق المندوب</span></Link>
-              <Link className="mega-home-btn" to="/shipping/seller-app"><i className="fa-solid fa-store" /><span>تطبيق البائع</span></Link>
-              <a className="mega-home-btn is-excel" href="#/" onClick={(e) => { e.preventDefault(); downloadZodexExcelTemplate(); }}><i className="fa-solid fa-file-excel" /><span>تنزيل فورم الاكسيل</span></a>
+              <Link className="ship-home-btn" to="/shipping/courier"><i className="fa-solid fa-motorcycle" /><span>تطبيق المندوب</span></Link>
+              <Link className="ship-home-btn" to="/shipping/seller-app"><i className="fa-solid fa-store" /><span>تطبيق البائع</span></Link>
+              <a className="ship-home-btn is-excel" href="#/" onClick={(e) => { e.preventDefault(); downloadZodexExcelTemplate(); }}><i className="fa-solid fa-file-excel" /><span>تنزيل فورم الاكسيل</span></a>
             </div>
             <div className="index_btns-group">
-              <Link className="mega-home-btn is-primary" to="/shipping/new"><i className="fa-solid fa-plus" /><span>اضف طلب</span></Link>
-              <Link className="mega-home-btn" to="/shipping/complaints"><i className="fa-solid fa-triangle-exclamation" /><span>اضافة شكوى</span></Link>
-              <Link className="mega-home-btn" to="/shipping/terms"><i className="fa-solid fa-file-contract" /><span>الشروط والأحكام</span></Link>
+              <Link className="ship-home-btn is-primary" to="/shipping/new"><i className="fa-solid fa-plus" /><span>اضف طلب</span></Link>
+              <Link className="ship-home-btn" to="/shipping/complaints"><i className="fa-solid fa-triangle-exclamation" /><span>اضافة شكوى</span></Link>
+              <Link className="ship-home-btn" to="/shipping/terms"><i className="fa-solid fa-file-contract" /><span>الشروط والأحكام</span></Link>
             </div>
           </div>
         </div>
       </div>
       <div className="row">
         <div className="col-md-4 col-sm-6 col-xs-12 mt-2">
-          <Link className="mega-stat-hero" to="/shipping/dashboard">
-            <div className="mega-stat-hero-top">
-              <h3 className="mega-stat-hero-title">الإحصائيات</h3>
-              <span className="mega-stat-hero-icon"><i className="fa-solid fa-chart-line" /></span>
+          <Link className="ship-stat-hero" to="/shipping/dashboard">
+            <div className="ship-stat-hero-top">
+              <h3 className="ship-stat-hero-title">الإحصائيات</h3>
+              <span className="ship-stat-hero-icon"><i className="fa-solid fa-chart-line" /></span>
             </div>
-            <div className="mega-stat-hero-foot">
+            <div className="ship-stat-hero-foot">
               <span>الذهاب للإحصائيات</span>
-              <i className="fa-solid fa-arrow-right mega-stat-hero-arrow" />
+              <i className="fa-solid fa-arrow-right ship-stat-hero-arrow" />
             </div>
           </Link>
         </div>
