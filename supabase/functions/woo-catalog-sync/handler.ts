@@ -2,7 +2,9 @@
  * Pure logic for `woo-catalog-sync` (coceg ↔ capitalostrich.com WooCommerce catalog).
  *
  * Who: website_inbox_can_manage() — sales_manager, general_manager and executive_manager only.
- * Reads: the public Store API (/wp-json/wc/store/v1/products), so no keys are needed to read.
+ * Reads: WooCommerce REST v3 (/wp-json/wc/v3/products) with WOO_CONSUMER_KEY / WOO_CONSUMER_SECRET
+ *   when the keys are configured, so the snapshot used for diffs is the live site price.
+ *   Without the keys, reads fall back to the public Store API (/wp-json/wc/store/v1/products).
  * Writes to the site: WooCommerce REST v3 with WOO_CONSUMER_KEY / WOO_CONSUMER_SECRET from secrets.
  *   Without the keys every site write returns 503 `woo_keys_missing` (preview still works).
  * Every site write:
@@ -124,6 +126,8 @@ export interface CatalogDeps {
   /** website_inbox_can_manage() as the caller. */
   canManage: (token: string) => Promise<boolean>;
   saveSiteProducts: (items: SiteProductRow[], complete: boolean, actor: string) => Promise<unknown>;
+  /** Upsert one snapshot row after a successful push_update / site_price, from the product Woo returned. */
+  updateSiteSnapshot?: (row: SiteProductRow) => Promise<void>;
   loadProduct: (id: string) => Promise<CocProduct | null>;
   loadBox: (id: string) => Promise<CocBox | null>;
   mappingForTarget: (t: Target) => Promise<Mapping | null>;
@@ -217,6 +221,43 @@ export function normalizeStoreProduct(p: any): SiteProductRow | null {
     sale_price: sale !== null && regular !== null && sale < regular ? sale : null,
     on_sale: !!p?.on_sale,
     is_in_stock: typeof p?.is_in_stock === "boolean" ? p.is_in_stock : null,
+    permalink: p?.permalink ? String(p.permalink) : null,
+    image_url: p?.images?.[0]?.src ? String(p.images[0].src) : null,
+    // deno-lint-ignore no-explicit-any
+    categories: Array.isArray(p?.categories) ? p.categories.map((c: any) => decodeEntities(String(c?.name ?? ""))).filter(Boolean) : [],
+  };
+}
+
+/** Woo REST v3 prices are already in major units (e.g. "250" or "250.00"). */
+export function restPrice(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return null;
+  return Math.round(n * 100) / 100;
+}
+
+// deno-lint-ignore no-explicit-any
+export function normalizeRestProduct(p: any): SiteProductRow | null {
+  const id = Number(p?.id);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const status = p?.status != null ? String(p.status) : "";
+  // Snapshot is the published catalog, matching the Store API list.
+  if (status && status !== "publish") return null;
+  const regular = restPrice(p?.regular_price);
+  const sale = restPrice(p?.sale_price);
+  const selling = restPrice(p?.price);
+  const saleKept = sale !== null && regular !== null && sale < regular ? sale : null;
+  return {
+    woo_product_id: id,
+    woo_variation_id: 0,
+    name: decodeEntities(String(p?.name ?? "").trim()) || `منتج ${id}`,
+    sku: String(p?.sku ?? "").trim() || null,
+    type: p?.type ? String(p.type) : null,
+    price: selling ?? saleKept ?? regular,
+    regular_price: regular,
+    sale_price: saleKept,
+    on_sale: !!p?.on_sale || saleKept !== null,
+    is_in_stock: typeof p?.is_in_stock === "boolean" ? p.is_in_stock : (p?.stock_status ? String(p.stock_status) === "instock" : null),
     permalink: p?.permalink ? String(p.permalink) : null,
     image_url: p?.images?.[0]?.src ? String(p.images[0].src) : null,
     // deno-lint-ignore no-explicit-any
@@ -377,6 +418,43 @@ export async function fetchStoreProducts(env: CatalogEnv, fetchImpl: typeof fetc
   return { items, complete: totalPages <= STORE_MAX_PAGES };
 }
 
+/** Live published catalog via Woo REST v3 (same credentials and /wp-json/wc/v3 path as writes). */
+export async function fetchRestProducts(env: CatalogEnv, fetchImpl: typeof fetch): Promise<{ items: SiteProductRow[]; complete: boolean }> {
+  if (!keysConfigured(env)) throw new SyncError(503, "woo_keys_missing");
+  const items: SiteProductRow[] = [];
+  let totalPages = 1;
+  for (let page = 1; page <= Math.min(totalPages, STORE_MAX_PAGES); page++) {
+    const res = await fetchImpl(cacheBustUrl(`${siteUrl(env)}/wp-json/wc/v3/products?per_page=${STORE_PAGE_SIZE}&page=${page}&status=publish`), {
+      headers: { Accept: "application/json", Authorization: restAuth(env), ...NO_CACHE_HEADERS },
+    });
+    if (!res.ok) throw new SyncError(502, `woo_rest_${res.status}`);
+    totalPages = Number(res.headers.get("x-wp-totalpages") ?? "1") || 1;
+    const data = await res.json();
+    if (!Array.isArray(data)) throw new SyncError(502, "woo_rest_bad_body");
+    for (const p of data) {
+      const row = normalizeRestProduct(p);
+      if (row) items.push(row);
+    }
+  }
+  return { items, complete: totalPages <= STORE_MAX_PAGES };
+}
+
+/** Prefer REST when keys exist so diffs see the live selling price; otherwise the public Store API. */
+export async function fetchLiveSiteProducts(env: CatalogEnv, fetchImpl: typeof fetch): Promise<{ items: SiteProductRow[]; complete: boolean; source: "rest" | "store" }> {
+  if (keysConfigured(env)) {
+    const r = await fetchRestProducts(env, fetchImpl);
+    return { ...r, source: "rest" };
+  }
+  const r = await fetchStoreProducts(env, fetchImpl);
+  return { ...r, source: "store" };
+}
+
+async function refreshSiteSnapshot(deps: CatalogDeps, actor: string) {
+  const { items, complete, source } = await fetchLiveSiteProducts(deps.env, deps.fetchImpl);
+  const result = await deps.saveSiteProducts(items, complete, actor);
+  return { items, complete, source, result };
+}
+
 // deno-lint-ignore no-explicit-any
 const pickFields = (p: any): WooFields => ({
   name: p?.name ?? null,
@@ -412,7 +490,7 @@ async function writeWithBackup(
   method: "POST" | "PUT",
   path: string,
   body: unknown,
-): Promise<{ wooId: number; logId: string | null }> {
+): Promise<{ wooId: number; logId: string | null; product: Record<string, unknown> | null }> {
   let snapshot: Record<string, unknown> | null = null;
   let sha = "";
   if (method === "PUT" && entry.woo_product_id) {
@@ -430,7 +508,18 @@ async function writeWithBackup(
   if (snapshot && deps.saveBackup) {
     await deps.saveBackup(typeof logId === "string" ? logId : null, wooId || entry.woo_product_id!, snapshot, sha, entry.actor);
   }
-  return { wooId, logId: typeof logId === "string" ? logId : null };
+  // Keep woo_site_products in step with the price Woo just returned, so the next diff is not stale.
+  if ((entry.action === "push_update" || entry.action === "site_price") && deps.updateSiteSnapshot) {
+    const row = normalizeRestProduct(res);
+    if (row) {
+      try {
+        await deps.updateSiteSnapshot(row);
+      } catch (e) {
+        console.error("woo_site_products snapshot update failed", String((e as Error)?.message ?? e).slice(0, 200));
+      }
+    }
+  }
+  return { wooId, logId: typeof logId === "string" ? logId : null, product: res && typeof res === "object" ? res as Record<string, unknown> : null };
 }
 
 async function restWrite(env: CatalogEnv, f: typeof fetch, method: "POST" | "PUT", path: string, body: unknown) {
@@ -757,9 +846,14 @@ export async function handleCatalogSync(req: Request, deps: CatalogDeps): Promis
         return json(200, { keys_configured: keysConfigured(deps.env), site_url: siteUrl(deps.env) });
 
       case "refresh": {
-        const { items, complete } = await fetchStoreProducts(deps.env, deps.fetchImpl);
-        const result = await deps.saveSiteProducts(items, complete, auth.userId);
-        return json(200, { ok: true, count: items.length, complete, result });
+        const { items, complete, source, result } = await refreshSiteSnapshot(deps, auth.userId);
+        return json(200, { ok: true, count: items.length, complete, source, result });
+      }
+
+      case "diffs": {
+        // Always re-fetch live site prices and upsert the snapshot before the screen computes diffs.
+        const refreshed = await refreshSiteSnapshot(deps, auth.userId);
+        return json(200, { ok: true, count: refreshed.items.length, complete: refreshed.complete, source: refreshed.source, result: refreshed.result });
       }
 
       case "preview":

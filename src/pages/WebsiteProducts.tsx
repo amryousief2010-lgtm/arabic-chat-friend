@@ -187,12 +187,33 @@ export default function WebsiteProducts() {
       setBackups({});
     }
     setLoading(false);
+    return {
+      site: (s.data ?? []).map(num) as SiteProduct[],
+      maps: (m.data ?? []).map(numMap) as MapRow[],
+      products: (p.data ?? []) as CocProduct[],
+      boxes: ((b.data ?? []) as CocBox[]).map((bx) => ({ ...bx, items: boxItemsMap.get(bx.id) ?? [] })),
+    };
+  }, []);
+
+  /** يجلب أسعار الموقع الحيّة ويحدّث اللقطة قبل حساب فروق الأسعار. */
+  const refreshLiveSnapshot = useCallback(async () => {
+    const { data, error } = await callSync<{ count: number }>({ action: "diffs" });
+    if (error) {
+      toast.error(syncErrorMessage(error));
+      return false;
+    }
+    return data?.count ?? 0;
   }, []);
 
   useEffect(() => {
-    void load();
+    void (async () => {
+      setRefreshing(true);
+      await refreshLiveSnapshot();
+      setRefreshing(false);
+      await load();
+    })();
     callSync<{ keys_configured: boolean }>({ action: "status" }).then(({ data }) => setKeysConfigured(data?.keys_configured ?? null));
-  }, [load]);
+  }, [load, refreshLiveSnapshot]);
 
   // القسم العلوي يحدد النوع: «منتجات الموقع» = منتجات منفردة، «العروض والصناديق» = عروض وبوكسات.
   const typeFilter: TypeFilter = section === "offers" ? "offer_box" : "product";
@@ -296,7 +317,14 @@ export default function WebsiteProducts() {
   // «نشر كل الفروق» يبقى شاملاً للمنتجات والعروض معاً.
   const diffCount = rows.filter(hasPriceMismatch).length;
   // لقطة ثابتة من الفروق لحظة الضغط حتى لا تتغير القائمة أثناء المعاينة.
-  const openBulk = () => setBulk(bulkPushCandidates(rows));
+  const openBulk = async () => {
+    setRefreshing(true);
+    const refreshed = await refreshLiveSnapshot();
+    const loaded = await load();
+    setRefreshing(false);
+    if (refreshed === false || !loaded) return;
+    setBulk(bulkPushCandidates(buildCatalogRows(loaded.site, loaded.maps, loaded.products, loaded.boxes)));
+  };
   const missingCount = section === "offers" ? missing.boxes.length : missing.products.length;
 
   const refresh = async () => {
@@ -437,8 +465,8 @@ export default function WebsiteProducts() {
           </div>
           <div className="flex flex-wrap justify-end gap-2">
             <Button
-              onClick={() => openBulk()}
-              disabled={diffCount === 0 || keysConfigured === false || loading}
+              onClick={() => void openBulk()}
+              disabled={diffCount === 0 || keysConfigured === false || loading || refreshing}
               title={keysConfigured === false ? syncErrorMessage("woo_keys_missing") : diffCount === 0 ? "لا توجد فروق أسعار حالياً" : undefined}
               style={{ backgroundColor: BRAND.accent }}
               className="gap-2 rounded-xl px-5 shadow-sm text-white hover:opacity-95"
@@ -447,7 +475,7 @@ export default function WebsiteProducts() {
               نشر كل الفروق
               {diffCount > 0 && <Badge className="border-0 bg-white/25 text-white text-[11px] px-1.5 py-0">{formatNum(diffCount)}</Badge>}
             </Button>
-            <Button onClick={refresh} disabled={refreshing} style={{ backgroundColor: BRAND.primary }} className="gap-2 rounded-xl px-5 shadow-sm hover:opacity-95">
+            <Button onClick={() => void refresh()} disabled={refreshing} style={{ backgroundColor: BRAND.primary }} className="gap-2 rounded-xl px-5 shadow-sm hover:opacity-95">
               <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
               تحديث من الموقع
             </Button>
@@ -489,7 +517,7 @@ export default function WebsiteProducts() {
               عرض الفروق
             </Button>
             <Button size="sm" className="rounded-xl h-8 gap-1.5 text-white hover:opacity-95" style={{ backgroundColor: BRAND.accent }}
-              disabled={keysConfigured === false || loading} onClick={() => openBulk()}>
+              disabled={keysConfigured === false || loading || refreshing} onClick={() => void openBulk()}>
               <CloudUpload className="w-3.5 h-3.5" />
               نشر كل الفروق
             </Button>
