@@ -18,6 +18,12 @@ import { parseWaybillList } from "@/lib/shipping/print";
 import { cairoDay, cairoStamp, prepaidOf, productTextFromItems } from "@/lib/shipping/display";
 import { MISSING_SCREENS } from "@/lib/shipping/zodexNav";
 import { ZodexShippingShell } from "@/components/shipping/ZodexShippingShell";
+import {
+  AddBranchPage, BranchDashboardPage, BranchKpisPage, BranchShipmentsPage, BranchTimingsPage,
+  CashSheetsPage, DeletedFinOpsPage, ExcelUploadPage, ExportFinPage, ExportShipmentsPage,
+  InventoryLogPage, NoAreaShipmentsPage, NoDataPage, NotesPage, OperatingShipmentsPage,
+  OverdueOperatingPage, ShipperAccountsPage, ShipperShipmentsPage, StoreOperatingPage,
+} from "./ShippingWorkingScreens";
 
 const WaybillPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.WaybillPrintPage })));
 const DispatchPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.DispatchPrintPage })));
@@ -149,6 +155,59 @@ function ShipmentTable({ rows, fullPhone }: { rows: Shipment[]; fullPhone: boole
   );
 }
 
+function ShipmentBulkBar({ rows }: { rows: Shipment[] }) {
+  const { roles } = useAuth();
+  const [selected, setSelected] = useState<string[]>([]);
+  const [next, setNext] = useState("");
+  const cod = rows.reduce((s, r) => s + (Number(r.cod) || 0), 0);
+  const exportRows = () => {
+    const chosen = rows.filter((r) => selected.includes(r.id));
+    const list = chosen.length ? chosen : rows;
+    const csv = ["waybill,recipient,cod,status", ...list.map((r) => `${r.waybill},${r.recipient_name || ""},${r.cod ?? ""},${r.status_code}`)].join("\n");
+    const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "shipments.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  const applyStatus = async () => {
+    if (!shippingCan(roles, "change_status")) return;
+    if (!selected.length || !next) return;
+    if (!window.confirm(`تأكيد تعديل حالة ${selected.length} شحنة إلى ${statusLabel(Number(next))}؟`)) return;
+    for (const id of selected) {
+      const row = rows.find((r) => r.id === id);
+      if (!row || !canTransition(row.status_code, Number(next))) continue;
+      await (supabase as any).from("shipping_shipments").update({ status_code: Number(next), updated_at: new Date().toISOString() }).eq("id", id);
+      await (supabase as any).from("shipping_status_history").insert({ shipment_id: id, from_code: row.status_code, to_code: Number(next), note: "تعديل جماعي" });
+    }
+    window.location.reload();
+  };
+  return (
+    <div className="zx-actions">
+      <span>عدد {rows.length}</span>
+      <span>مبلغ التحصيل {cod}</span>
+      <button type="button" className="zx-btn" onClick={() => setSelected(rows.map((r) => r.id))}>تحديد الصفحة</button>
+      <Link className="zx-btn" to="/shipping/dispatch">توجيه البيك أب للمناديب</Link>
+      <Link className="zx-btn" to="/shipping/scan">Scan</Link>
+      <Link className="zx-btn" to="/shipping/print/sheets">طباعة</Link>
+      <button type="button" className="zx-btn" onClick={exportRows}>تصدير شيت</button>
+      <Link className="zx-btn" to={selected[0] ? `/shipping/print/label/${rows.find((r) => r.id === selected[0])?.waybill}` : "/shipping"}>طباعة ملصق</Link>
+      <Link className="zx-btn" to="/shipping/whatsapp">WhatsApp</Link>
+      {shippingCan(roles, "change_status") && (
+        <>
+          <select value={next} onChange={(e) => setNext(e.target.value)}>
+            <option value="">تعديل حالة الشحنات</option>
+            {SHIPPING_STATUSES.map((s) => <option key={s.code} value={s.code}>{s.nameAr}</option>)}
+          </select>
+          <button type="button" className="zx-btn" onClick={() => void applyStatus()}>تنفيذ</button>
+        </>
+      )}
+    </div>
+  );
+}
+
 function ListPage({ status, title, printTo }: { status?: number | number[]; title: string; printTo?: string }) {
   const { roles } = useAuth();
   const [page, setPage] = useState(0);
@@ -162,6 +221,7 @@ function ListPage({ status, title, printTo }: { status?: number | number[]; titl
         {printTo && <Button variant="outline" asChild><Link to={printTo}>طباعة الإيصال</Link></Button>}
       </CardHeader>
       <CardContent>
+        <ShipmentBulkBar rows={rows} />
         {error && <div className="text-destructive text-sm mb-2">{error}</div>}
         <div className="text-sm mb-2">العدد الكلي: {total} — الصفحة {page + 1} من {Math.max(1, Math.ceil(total / 50))}</div>
         <ShipmentTable rows={rows} fullPhone={fullPhone} />
@@ -366,6 +426,16 @@ function DetailPage() {
   const nexts = SHIPPING_STATUSES.find((s) => s.code === row.status_code)?.next || [];
   return (
     <div className="space-y-3">
+      <div className="zx-actions" style={{ background: "#111", padding: 8, borderRadius: 8 }}>
+        {row.phone1 && <a className="zx-btn" href={`tel:${row.phone1}`}>اتصال بالمرسل اليه</a>}
+        <Link className="zx-btn" to="/shipping/scan">عدد مرات الفحص</Link>
+        <Link className="zx-btn" to="/shipping/inventory">عدد مرات الجرد</Link>
+        <Link className="zx-btn" to="/shipping/whatsapp">ارسال رسالة</Link>
+        <Link className="zx-btn" to={`/shipping/print/label/${row.waybill}?size=landscape`}>طباعة</Link>
+        <Link className="zx-btn" to={`/shipping/print/label/${row.waybill}`}>طباعة ملصق</Link>
+        <span className="zx-btn">تكاليف الشحن: {row.shipping_fee ?? "—"}</span>
+        <Link className="zx-btn" to="/shipping/tasks">اضافة تاسك</Link>
+      </div>
       <Card>
         <CardHeader><CardTitle className="font-mono">{row.waybill}</CardTitle></CardHeader>
         <CardContent className="grid sm:grid-cols-2 gap-2 text-sm">
@@ -394,7 +464,7 @@ function DetailPage() {
             </select>
           )}
           {(Number(to) === 6 || Number(to) === 800) && <Input type="date" value={postpone} onChange={(e) => setPostpone(e.target.value)} />}
-          <Button onClick={() => void changeStatus()}>حفظ الحالة</Button>
+          <Button onClick={() => { if (window.confirm("تأكيد تعديل حالة الشحنة؟")) void changeStatus(); }}>حفظ الحالة</Button>
           <Button variant="outline" asChild><Link to={`/shipping/print/label/${row.waybill}`}>طباعة ملصق</Link></Button>
           <Button variant="outline" asChild><Link to={`/shipping/print/label/${row.waybill}?size=landscape`}>طباعة</Link></Button>
           {msg && <div className="text-destructive text-sm w-full">{msg}</div>}
@@ -659,13 +729,13 @@ function HomePage() {
       <div className="zx-home-split">
         <div className="zx-home-actions">
           <Link className="zx-btn" to="/shipping/courier">تطبيق المندوب</Link>
-          <Link className="zx-btn" to="/shipping/missing/seller-app">تطبيق البائع</Link>
+          <Link className="zx-btn" to="/shipping/seller-app">تطبيق البائع</Link>
           <Link className="zx-btn" to="/shipping/import">تنزيل فورم الاكسيل</Link>
         </div>
         <div className="zx-home-actions">
           <Link className="zx-btn orange" to="/shipping/new">اضف طلب</Link>
           <Link className="zx-btn" to="/shipping/complaints">اضافة شكوى</Link>
-          <Link className="zx-btn" to="/shipping/missing/terms">الشروط والأحكام</Link>
+          <Link className="zx-btn" to="/shipping/terms">الشروط والأحكام</Link>
         </div>
       </div>
       <div className="zx-stat mt-4">
@@ -949,6 +1019,26 @@ export default function ShippingModule() {
           <Route path="sheets/new" element={<AddSheetPage />} />
           <Route path="courier-shipments" element={<CourierShipmentsPage />} />
           <Route path="missing/:slug" element={<MissingPage />} />
+          <Route path="shipper-shipments" element={<ShipperShipmentsPage />} />
+          <Route path="operating" element={<OperatingShipmentsPage />} />
+          <Route path="overdue-operating" element={<OverdueOperatingPage />} />
+          <Route path="stores-operating" element={<StoreOperatingPage />} />
+          <Route path="no-area" element={<NoAreaShipmentsPage />} />
+          <Route path="export" element={<ExportShipmentsPage />} />
+          <Route path="excel-ai" element={<ExcelUploadPage ai />} />
+          <Route path="notes" element={<NotesPage />} />
+          <Route path="shipper-accounts" element={<ShipperAccountsPage />} />
+          <Route path="deleted-fin" element={<DeletedFinOpsPage />} />
+          <Route path="cash-sheets" element={<CashSheetsPage />} />
+          <Route path="export-fin" element={<ExportFinPage />} />
+          <Route path="branches/new" element={<AddBranchPage />} />
+          <Route path="branch-kpis" element={<BranchKpisPage />} />
+          <Route path="inventory-log" element={<InventoryLogPage />} />
+          <Route path="branch-dashboard" element={<BranchDashboardPage />} />
+          <Route path="branch-shipments" element={<BranchShipmentsPage />} />
+          <Route path="branch-timings" element={<BranchTimingsPage />} />
+          <Route path="seller-app" element={<NoDataPage title="تطبيق البائع" reason="لا يوجد تطبيق بائع مربوط في COC، ولا مصدر بيانات له." />} />
+          <Route path="terms" element={<NoDataPage title="الشروط والأحكام" reason="لا يوجد نص شروط وأحكام محفوظ في بيانات الشحن." />} />
           <Route path="postponed" element={<DelayedPage />} />
           <Route path="failed" element={<ListPage title="فشل التسليم" status={13} />} />
           <Route path="returns" element={<ReturnsPage />} />
