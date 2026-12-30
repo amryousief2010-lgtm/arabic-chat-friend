@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import "./bootstrap3-rtl.scoped.css";
 import "./shippingLayout.css";
 import { useAuth } from "@/hooks/useAuth";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { shippingCan } from "@/lib/shipping/permissions";
 import { ZODEX_NAV, type ZodexNavItem } from "@/lib/shipping/zodexNav";
 import "./zodexShippingShell.css";
@@ -57,13 +58,14 @@ function groupForPath(pathname: string, items: ZodexNavItem[]): string | null {
 }
 
 export function ZodexShippingShell({ children }: { children: ReactNode }) {
-  const { roles, profile, user } = useAuth();
+  const { roles } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
   const [collapsed, setCollapsed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [open, setOpen] = useState<string | null>("الشحنات");
   const [query, setQuery] = useState("");
-  const name = profile?.full_name || user?.email || "المستخدم";
   const crumb = CRUMBS[location.pathname] || (location.pathname.startsWith("/shipping/") ? "تفاصيل الشحنة" : "الرئيسية");
 
   const items = useMemo(
@@ -77,6 +79,7 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     const active = groupForPath(location.pathname, items);
     if (active) setOpen(active);
+    setDrawerOpen(false);
   }, [location.pathname, items]);
 
   const search = () => {
@@ -86,63 +89,46 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
     else navigate(`/shipping?q=${encodeURIComponent(q)}`);
   };
 
+  const menuClosed = !isMobile && collapsed;
+
   return (
     <div
-      className={`zx-shell page-header-fixed page-quick-sidebar-over-content navigation-shell navigation-shell-rtl${collapsed ? " page-sidebar-closed" : ""}`}
+      className={`zx-shell zx-embedded navigation-shell navigation-shell-rtl${menuClosed ? " page-sidebar-closed" : ""}${drawerOpen ? " zx-drawer-open" : ""}`}
       dir="rtl"
     >
-      <div className="page-header navbar navbar-fixed-top" id="nav-top">
-        <div className="page-header-inner">
-          <div className="page-logo">
-            <Link to="/shipping/home">
-              <img alt="COC Express" className="company-logo" src="/coc-logo.png" />
-            </Link>
-            <button type="button" className="menu-toggler sidebar-toggler" aria-label="طي القائمة الجانبية" onClick={() => setCollapsed((v) => !v)}>
-              <i className="fa-solid fa-bars" aria-hidden="true" />
-            </button>
-          </div>
-          <div className="topbar-workspace">
-            <div className="topbar-searches">
-              <form className="modern-search-group" onSubmit={(e) => { e.preventDefault(); search(); }}>
-                <input
-                  className="modern-search-input fixNumbers"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="ابحث برقم البوليصة او رقم الطلب او رقم الموبايل او كود المرسل اليه"
-                  aria-label="ابحث برقم البوليصة او رقم الطلب او رقم الموبايل او كود المرسل اليه"
-                />
-                <button type="submit" className="modern-search-btn" aria-label="بحث"><i className="fa-solid fa-magnifying-glass" /></button>
-              </form>
-            </div>
-            <div className="topbar-ai-center">
-              <span className="ai-bot-toggle-btn" id="ai-bot-toggle-btn">
-                <span className="ai-bot-toggle-inner">
-                  <span className="ai-bot-label">مساعد COC</span>
-                </span>
-              </span>
-            </div>
-            <div className="top-menu">
-              <ul className="nav navbar-nav pull-right" id="notificationToAppend">
-                <li className="dropdown dropdown-extended dropdown-inbox">
-                  <button type="button" className="dropdown-toggle" aria-label="الإشعارات"><i className="fa-regular fa-bell" /></button>
-                </li>
-                <li className="dropdown dropdown-extended dropdown-inbox">
-                  <Link to="/shipping/chats" className="dropdown-toggle" aria-label="المحادثات"><i className="fa-regular fa-comments" /></Link>
-                </li>
-                <li className="change-lang" aria-label="تغيير اللغة"><span>AR</span></li>
-                <li className="dropdown dropdown-user">
-                  <span className="dropdown-toggle">
-                    <span className="username username-hide-on-mobile">{name}</span>
-                    <i className="fa-solid fa-angle-down" />
-                  </span>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </div>
+      <div className="zx-ship-topbar">
+        <button
+          type="button"
+          className="zx-ship-menu-btn"
+          aria-label={isMobile ? "قائمة الشحن" : "طي قائمة الشحن"}
+          aria-expanded={isMobile ? drawerOpen : !collapsed}
+          onClick={() => {
+            if (isMobile) setDrawerOpen((v) => !v);
+            else setCollapsed((v) => !v);
+          }}
+        >
+          <i className="fa-solid fa-bars" aria-hidden="true" />
+        </button>
+        <form className="modern-search-group" onSubmit={(e) => { e.preventDefault(); search(); }}>
+          <input
+            className="modern-search-input fixNumbers"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="ابحث برقم البوليصة او رقم الطلب او رقم الموبايل او كود المرسل اليه"
+            aria-label="ابحث برقم البوليصة او رقم الطلب او رقم الموبايل او كود المرسل اليه"
+          />
+          <button type="submit" className="modern-search-btn" aria-label="بحث"><i className="fa-solid fa-magnifying-glass" /></button>
+        </form>
+        <span className="ai-bot-toggle-btn" id="ai-bot-toggle-btn">
+          <span className="ai-bot-toggle-inner">
+            <span className="ai-bot-label">مساعد COC</span>
+          </span>
+        </span>
       </div>
-      <div className="clearfix" />
       <div className="page-container">
+        {isMobile && drawerOpen && (
+          <button type="button" className="zx-drawer-backdrop" aria-label="إغلاق قائمة الشحن" onClick={() => setDrawerOpen(false)} />
+        )}
         <div className="page-sidebar-wrapper">
           <div className="page-sidebar navbar-collapse collapse" id="main-sidebar">
             <ul className={`page-sidebar-menu${collapsed ? " page-sidebar-menu-closed" : ""}`}>

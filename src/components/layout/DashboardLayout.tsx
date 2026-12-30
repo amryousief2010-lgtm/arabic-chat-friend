@@ -48,7 +48,10 @@ const DashboardLayoutInner = ({ children }: DashboardLayoutProps) => {
   // children without sidebar/header/widgets so the parent app shell is not duplicated.
   const isEmbed = typeof window !== "undefined"
     && new URLSearchParams(window.location.search).get("embed") === "1";
-  const shippingShell = useLocation().pathname.startsWith("/shipping");
+  const pathname = useLocation().pathname;
+  // Print sheets stay chromeless. Every other /shipping route keeps the COC sidebar.
+  const shippingPrint = pathname.startsWith("/shipping/print/");
+  const shippingPage = pathname.startsWith("/shipping") && !shippingPrint;
 
   // Enable real-time order notifications + daily/weekly role reminders
   useOrderNotifications();
@@ -78,7 +81,7 @@ const DashboardLayoutInner = ({ children }: DashboardLayoutProps) => {
     isEnabled: isMobile,
   });
 
-  if (shippingShell) {
+  if (shippingPrint) {
     return (
       <DashboardLayoutContext.Provider value={true}>
         {children}
@@ -123,7 +126,7 @@ const DashboardLayoutInner = ({ children }: DashboardLayoutProps) => {
       {/* Main Content with Pull to Refresh */}
       <main 
         ref={containerRef}
-        className={`${sidebarCollapsed ? "" : "md:mr-64"} p-4 md:p-8 pb-32 md:pb-8 relative overflow-auto`}
+        className={`${sidebarCollapsed ? "" : "md:mr-64"} ${shippingPage ? "p-2 md:p-3" : "p-4 md:p-8"} pb-32 md:pb-8 relative overflow-auto`}
         style={{ 
           minHeight: 'calc(100vh - 4rem)',
           transform: pullDistance > 0 ? `translateY(${pullDistance}px)` : undefined,

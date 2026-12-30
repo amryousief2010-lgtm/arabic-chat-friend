@@ -605,3 +605,108 @@
   margin: 0;
   position: absolute;
 }
+
+/* Round 17: shipping UI sits inside the COC DashboardLayout content area. */
+.zx-shell.zx-embedded {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  overflow: visible;
+  min-height: calc(100vh - 5rem);
+  background: #eef1f5;
+  border-radius: 12px;
+}
+.zx-shell.zx-embedded .zx-ship-topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 10px;
+  background: #fff;
+  border-bottom: 1px solid #e6ebf1;
+}
+.zx-shell.zx-embedded .zx-ship-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: #4b2168;
+  color: #fff;
+  cursor: pointer;
+  flex: 0 0 36px;
+}
+.zx-shell.zx-embedded .modern-search-group {
+  width: min(420px, 100%);
+  flex: 1 1 220px;
+}
+.zx-shell.zx-embedded .ai-bot-toggle-btn { margin-inline-start: auto; }
+.zx-shell.zx-embedded .page-container {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  margin-top: 0;
+  min-height: 0;
+  background: transparent;
+}
+.zx-shell.zx-embedded .page-sidebar-wrapper {
+  position: sticky;
+  top: 0;
+  right: auto;
+  bottom: auto;
+  width: 232px;
+  flex: 0 0 232px;
+  height: auto;
+  max-height: calc(100vh - 7rem);
+  z-index: 1;
+}
+.zx-shell.zx-embedded .page-sidebar {
+  height: 100%;
+  min-height: 420px;
+}
+.zx-shell.zx-embedded.page-sidebar-closed .page-sidebar-wrapper {
+  width: 60px;
+  flex-basis: 60px;
+}
+.zx-shell.zx-embedded .page-content-wrapper {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+.zx-shell.zx-embedded .page-content,
+.zx-shell.zx-embedded .page-footer {
+  margin-right: 0;
+}
+.zx-shell.zx-embedded .page-content {
+  min-height: 0;
+  padding: 12px;
+}
+.zx-shell.zx-embedded .page-content { min-height: 0; }
+.zx-drawer-backdrop { display: none; }
+
+@media (max-width: 767px) {
+  .zx-shell.zx-embedded .page-container { display: block; }
+  .zx-shell.zx-embedded .page-sidebar-wrapper { display: none; }
+  .zx-shell.zx-embedded.zx-drawer-open .page-sidebar-wrapper {
+    display: block;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 88px;
+    width: 232px;
+    max-height: none;
+    z-index: 40;
+  }
+  .zx-shell.zx-embedded.zx-drawer-open .zx-drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0 0 88px 0;
+    z-index: 39;
+    border: 0;
+    background: rgba(15, 23, 42, 0.35);
+  }
+  .zx-shell.zx-embedded .modern-search-group { width: auto; }
+  .zx-shell.zx-embedded .ai-bot-label { font-size: 12px; }
+}
