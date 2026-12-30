@@ -98,7 +98,7 @@
 .zx-shell #add-shipment .section { margin: 5px 0 0; padding: 8px; }
 .zx-shell #add-shipment h3 { margin: 0 0 10px; padding: 0 7.5px; font-size: 23px; line-height: 25.3px; }
 .zx-shell #add-shipment input.zx-detail-edit { width: 26px; min-width: 26px; height: 34px; padding: 0; background: #000 !important; border-color: #000 !important; color: transparent; }
-.zx-shell #add_shipment_form .mt-3 select#printSelect { width: auto !important; display: inline-block; }
+.zx-shell #add_shipment_form .mt-3 select#printSelect { width: 210px !important; display: inline-block; }
 .zx-shell #add_shipment_form { margin-top: 0; }
 .zx-shell #add_shipment_form .section:nth-of-type(2),
 .zx-shell #add_shipment_form .section:nth-of-type(3) { margin-top: 0; }
@@ -208,4 +208,26 @@
 .zx-shell #add-shipment .section:nth-of-type(4) { margin-top: 5px; }
 .zx-shell #add_shipment_form .section > .row { position: relative; left: 7.5px; }
 .zx-shell #add_shipment_form h3 { display: block; padding-left: 0; padding-right: 0; position: relative; left: -10px; width: 1635px; max-width: none; }
+.zx-shell .pickup-actions .icons-actions { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #222; text-decoration: none; background: transparent; border: 0; }
+.zx-shell .pickup-actions .icons-actions i { font-size: 28px; line-height: 1; }
+.zx-shell #search_form .search-btn { width: 227px !important; height: 36px; margin: 8px 15px 0 0; background: #000 !important; border-color: #000 !important; border-radius: 33px !important; color: #fff !important; position: relative; left: 14px; }
+.zx-shell #search_form { margin-top: -9px; }
+.zx-shell #search_form select { height: 36px; }
+.zx-shell .delayed-table-card #table { table-layout: fixed; width: 100%; }
+.zx-shell .delayed-table-card #table th:nth-child(1),
+.zx-shell .delayed-table-card #table td:nth-child(1) { width: 200px; height: 49.5px; box-sizing: border-box; }
+.zx-shell .delayed-table-card #table th:nth-child(2),
+.zx-shell .delayed-table-card #table td:nth-child(2) { width: auto; height: 49.5px; box-sizing: border-box; }
+.zx-shell #add_shipment_form #printSelect { width: 210px !important; min-width: 210px; position: relative; left: 4.6px; }
+.zx-shell #add_shipment_form .submit-btn { position: relative; left: 16.2px; top: -4.2px; }
+.zx-shell #add_shipment_form .section:nth-of-type(3) { margin-top: 18.4px; }
+.zx-shell #add_shipment_form .mt-3 { margin-top: 2.6px !important; }
 .zx-shell #add_shipment_form .row > [class*="col-"] { padding-left: 7.5px; padding-right: 7.5px; }
+.zx-shell .index_btns .mega-home-btn { white-space: nowrap; }
+.zx-shell .index_btns .mega-home-btn.is-excel { transform: none; margin-left: 0 !important; }
+.zx-shell .index_btns-group:first-child .mega-home-btn:nth-child(1) { width: 145.9px; }
+.zx-shell .index_btns-group:first-child .mega-home-btn:nth-child(2) { width: 127.1px; }
+.zx-shell .index_btns-group:last-child .mega-home-btn.is-primary { width: 115.4px; }
+.zx-shell .innerLR .panel-body:not(#Filter_section) .filter-search { margin: 0 0 16px 0 !important; }
+.zx-shell #search_form .search-btn { left: 14.5px; }
+.zx-shell .delayed-table-card #table thead th { height: 41.6px !important; }

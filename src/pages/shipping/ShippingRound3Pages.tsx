@@ -475,7 +475,7 @@ export function NewShipmentPage() {
     recipient_name: "", phone1: "", phone2: "", client_code: "", address: "", area: "",
     shipping_fee: "", location: "", product_text: "", cod: "", service_type_id: "1",
     description: "", order_number: "", flyer: "", notes: "", weight: "", size: "", quantity: "",
-    branch: "", print_type: "label", received: false,
+    branch: "", print_type: "printLabel4x6", received: false,
   });
   const [err, setErr] = useState<string | null>(null);
   const [prefillMsg, setPrefillMsg] = useState<string | null>(null);
@@ -553,7 +553,7 @@ export function NewShipmentPage() {
       branch_id: form.branch || null,
     });
     if (error) { setErr(error.message); return; }
-    nav(form.print_type === "label" ? `/shipping/print/label/${waybill}` : `/shipping/${waybill}`);
+    nav(form.print_type !== "none" ? `/shipping/print/label/${waybill}` : `/shipping/${waybill}`);
     void area;
   };
 
@@ -722,13 +722,17 @@ export function NewShipmentPage() {
             </div>
             <div className="d-inline-flex mx-2 p-3 border border-success rounded">
               <div className="d-inline-flex align-items-center">
-                <input id="printCheckBox" type="checkbox" checked={form.print_type !== "none"} onChange={(e) => set("print_type", e.target.checked ? "label" : "none")} />
+                <input id="printCheckBox" type="checkbox" checked={form.print_type !== "none"} onChange={(e) => set("print_type", e.target.checked ? "printLabel4x6" : "none")} />
                 <span>طباعة</span>
               </div>
-              <select className="me-3" id="printSelect" value={form.print_type} onChange={(e) => set("print_type", e.target.value)}>
-                <option value="label">ليبل 4*6 سم (التصميم الجديد)</option>
-                <option value="landscape">بوليصة أفقية</option>
-                <option value="none">بدون طباعة</option>
+              <select className="me-3" id="printSelect" value={form.print_type === "none" ? "printLabel4x6" : form.print_type} onChange={(e) => set("print_type", e.target.value)} disabled={form.print_type === "none"}>
+                <option value="printLabel4x6">ليبل 4*6 سم (التصميم الجديد)</option>
+                <option value="printLabel">ليبل صغير  4*6 سم</option>
+                <option value="printLabelNew">ليبل كبير  8*13 سم</option>
+                <option value="printLabelSmall">ليبل صغير 2*4  سم</option>
+                <option value="printLabel10"> ليبل كبير مقاس 10*10</option>
+                <option value="printLabel10_V2"> ليبل كبير مقاس 10*10 إصدار جديد</option>
+                <option value="printLabel5x6">ليبل متوسط مقاس 6*5 سم</option>
               </select>
             </div>
             <button className="btn blue submit-btn" style={{ width: 120 }} type="submit">أضافة</button>
@@ -1238,12 +1242,15 @@ export function CheckPage() {
 
 export function PickupPage() {
   const lookups = useShippingLookups();
+  const navigate = useNavigate();
   const [rows, setRows] = useState<any[]>([]);
   const [branch, setBranch] = useState("");
   const [gov, setGov] = useState("");
   const [area, setArea] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [msg, setMsg] = useState("");
   const load = async () => {
     let q = (supabase as any).from("shipping_shipments").select("id, waybill, sender_name, address, recipient_name, area_id, governorate_id, branch_id, created_at").in("status_code", [1, 2, 32]).limit(200);
     if (branch) q = q.eq("branch_id", branch);
@@ -1260,6 +1267,14 @@ export function PickupPage() {
     const key = row.sender_name || "نعام العاصمة";
     groups.set(key, [...(groups.get(key) || []), row]);
   }
+  const groupKeys = [...groups.keys()];
+  const chosen = selected.length ? selected : [];
+  const chosenRows = rows.filter((row) => chosen.includes(row.sender_name || "نعام العاصمة"));
+  const requireSelection = () => {
+    if (chosen.length) { setMsg(""); return true; }
+    setMsg("من فضلك اختار شحنة");
+    return false;
+  };
   return (
     <div className="innerLR clearfix">
       <div className="accordion panel-group" id="accordion_1" style={{ marginTop: 30 }}>
@@ -1320,20 +1335,20 @@ export function PickupPage() {
         </div>
       </div>
       <form id="makeActions" onSubmit={(e) => e.preventDefault()}>
-        <span id="msg-notSelect" style={{ color: "red" }} />
-        <div className="tools shipping-actions">
-          <input className="counter-select" type="hidden" />
-          <Link className="icons-actions hidden-print check-shipments" to="/shipping/check" title="فحص الشحنات"><span className="shipping-action__label">فحص الشحنات</span></Link>
-          <Link className="icons-actions hidden-print" to="/shipping/sheets/new" title="اضف شيت"><span className="shipping-action__label">اضف شيت</span></Link>
-          <Link className="icons-actions hidden-print print" to="/shipping/print/pickup" title="طباعة"><span className="shipping-action__label">طباعة</span></Link>
-          <Link className="icons-actions hidden-print print-label" to="/shipping/print/sheets" title="طباعة ملصق"><span className="shipping-action__label">طباعة ملصق</span></Link>
-          <Link className="icons-actions hidden-print change-target" to="/shipping/dispatch" title="توجيه البيك أب للمناديب"><span className="shipping-action__label">توجيه البيك أب للمناديب</span></Link>
+        <span id="msg-notSelect" style={{ color: "red" }}>{msg}</span>
+        <div className="tools shipping-actions pickup-actions">
+          <input className="counter-select" type="hidden" value={selected.length} />
+          <button type="button" className="icons-actions hidden-print check-shipments" title="فحص الشحنات" onClick={() => navigate("/shipping/check")}><i className="fa fa-barcode" /><span className="shipping-action__label">فحص الشحنات</span></button>
+          <button type="button" className="icons-actions hidden-print" title="اضف شيت" onClick={() => navigate("/shipping/sheets/new")}><i className="fa fa-plus-square" /><span className="shipping-action__label">اضف شيت</span></button>
+          <button type="button" className="icons-actions hidden-print print" title="طباعة" onClick={() => { if (requireSelection()) window.print(); }}><i className="fa fa-print" /><span className="shipping-action__label">طباعة</span></button>
+          <button type="button" className="icons-actions hidden-print print-label" title="طباعة ملصق" onClick={() => { if (!requireSelection()) return; const waybill = chosenRows[0]?.waybill; navigate(waybill ? `/shipping/print/label/${waybill}` : "/shipping/print/sheets"); }}><i className="fa fa-tags" /><span className="shipping-action__label">طباعة ملصق</span></button>
+          <button type="button" className="icons-actions hidden-print change-target" title="توجيه البيك أب للمناديب" onClick={() => { if (requireSelection()) navigate("/shipping/dispatch"); }}><i className="fa fa-share" /><span className="shipping-action__label">توجيه البيك أب للمناديب</span></button>
         </div>
         <div className="table-scroll">
           <table className="table table-bordered table-condensed dataTable table-vertical-center checkboxs js-table-sortable" id="example" style={{ background: "#fff" }}>
             <thead>
               <tr>
-                <th className="uniformjs" style={{ width: "1%" }}><input className="all-checks" type="checkbox" /></th>
+                <th className="uniformjs" style={{ width: "1%" }}><input className="all-checks" type="checkbox" checked={groupKeys.length > 0 && selected.length === groupKeys.length} onChange={(e) => setSelected(e.target.checked ? groupKeys : [])} /></th>
                 <th>الراسل</th>
                 <th>المنطقة</th>
                 <th>العنوان</th>
@@ -1344,7 +1359,7 @@ export function PickupPage() {
             <tbody>
               {[...groups.entries()].map(([sender, list]) => (
                 <tr key={sender} className="selectable shipments">
-                  <td className="center uniformjs"><input className="check-ids hidden-print" type="checkbox" /></td>
+                  <td className="center uniformjs"><input className="check-ids hidden-print" type="checkbox" checked={selected.includes(sender)} onChange={(e) => setSelected((prev) => e.target.checked ? [...prev, sender] : prev.filter((key) => key !== sender))} /></td>
                   <td><Link className="hidden-print" to={`/shipping?q=${encodeURIComponent(sender)}`}>{sender}</Link></td>
                   <td>{lookups.areas.find((a) => a.id === list[0]?.area_id)?.name || "—"}</td>
                   <td>{list[0]?.address || "—"}</td>
@@ -1566,7 +1581,7 @@ export function DelayedPage() {
   const [to, setTo] = useState("");
   const [branch, setBranch] = useState("");
   const load = async () => {
-    let q = (supabase as any).from("shipping_shipments").select("postpone_date, waybill, branch_id").in("status_code", [6, 800]).limit(500);
+    let q = (supabase as any).from("shipping_shipments").select("postpone_date, waybill, branch_id, status_code").or("status_code.in.(6,800),postpone_date.not.is.null").limit(1000);
     if (from) q = q.gte("postpone_date", from);
     if (to) q = q.lte("postpone_date", to);
     if (branch) q = q.eq("branch_id", branch);
@@ -1579,6 +1594,7 @@ export function DelayedPage() {
     const day = row.postpone_date || "بدون تاريخ";
     groups.set(day, (groups.get(day) || 0) + 1);
   }
+  const grouped = [...groups.entries()].sort((a, b) => b[0].localeCompare(a[0]));
   return (
     <div className="delayed-page">
       <div className="delayed-card">
@@ -1624,7 +1640,7 @@ export function DelayedPage() {
             </tr>
           </thead>
           <tbody>
-            {[...groups.entries()].map(([day, count]) => (
+            {grouped.map(([day, count]) => (
               <tr key={day}>
                 <td style={{ width: 200, fontWeight: 600 }}>{day}</td>
                 <td><Link className="delayed-count-badge" to={`/shipping?q=${encodeURIComponent(day)}`}>{count}</Link></td>
@@ -1689,13 +1705,13 @@ export function CourierShipmentsPage() {
               <div className="col-md-4">
                 <label className="col-md-3">شيت</label>
                 <div className="col-md-9" style={{ padding: 0 }}>
-                  <select className="col-md-8 sheetSelect" id="sheet" aria-label="شيت" value={sheet} onChange={(e) => setSheet(e.target.value)}>
+                  <select className="col-md-8 sheetSelect" id="sheet" aria-label="شيت" value={sheet} onChange={(e) => setSheet(e.target.value)} style={{ display: courier ? "inline-block" : "none" }}>
                     <option value="">من فضلك  اختار</option>
                     {sheets.map((s) => <option key={s.id} value={s.id}>{s.sheet_no} — {s.sheet_type}{s.sender_name ? ` — ${s.sender_name}` : ""}</option>)}
                   </select>
                 </div>
               </div>
-              <input className="col-md-2 btn blue search-btn" style={{ marginLeft: 15 }} type="submit" value="بحث" />
+              <input className="col-md-2 btn blue search-btn" type="submit" value="بحث" />
             </div>
           </form>
           <div className="courier_info col-md-2" style={{ display: "none", marginRight: -75, textAlign: "center" }} />
