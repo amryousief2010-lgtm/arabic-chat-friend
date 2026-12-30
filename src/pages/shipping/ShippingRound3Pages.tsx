@@ -40,6 +40,7 @@ type Shipment = {
   updated_at?: string;
   branch_id: string | null;
   courier_id?: string | null;
+  created_by?: string | null;
   sender_name?: string | null;
   area_id?: string | null;
   governorate_id?: string | null;
@@ -440,7 +441,7 @@ export function NewShipmentPage() {
     recipient_name: "", phone1: "", phone2: "", client_code: "", address: "", area: "",
     shipping_fee: "", location: "", product_text: "", cod: "", service_type_id: "1",
     description: "", order_number: "", flyer: "", notes: "", weight: "", size: "", quantity: "",
-    print_type: "label", received: false,
+    branch: "", print_type: "label", received: false,
   });
   const [err, setErr] = useState<string | null>(null);
   const [prefillMsg, setPrefillMsg] = useState<string | null>(null);
@@ -498,6 +499,7 @@ export function NewShipmentPage() {
       product_text: form.product_text, notes: form.notes || null, service_type_id: Number(form.service_type_id),
       status_code: form.received ? 3 : 1, sender_name: form.sender_name || "نعام العاصمة", sender_zodex_id: 215, created_by: user.user?.id,
       order_id: orderId, pieces: form.quantity && Number.isInteger(Number(form.quantity)) ? Number(form.quantity) : null,
+      branch_id: form.branch || null,
     });
     if (error) { setErr(error.message); return; }
     nav(form.print_type === "label" ? `/shipping/print/label/${waybill}` : `/shipping/${waybill}`);
@@ -505,82 +507,100 @@ export function NewShipmentPage() {
   };
 
   return (
-    <div className="zx-card">
-      <h2>اضافة شحنة</h2>
-      <div className="zx-grid">
-        <label>الراسل *
-          <select value={form.sender_name} onChange={(e) => set("sender_name", e.target.value)}>
-            <option value="">اختار الراسل</option>
-            {lookups.senders.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-        </label>
-        <label>اسم الراسل الفرعى<Input value={form.sender_name} onChange={(e) => set("sender_name", e.target.value)} /></label>
-        <label>رقم الراسل الفرعى<Input value={form.sender_phone} onChange={(e) => set("sender_phone", e.target.value)} /></label>
-        <label>عنوان الراسل الفرعى<Input value={form.sender_address} onChange={(e) => set("sender_address", e.target.value)} /></label>
-        <label>منطقة الراسل الفرعى
-          <select value={form.sender_area} onChange={(e) => set("sender_area", e.target.value)}>
-            <option value="">--اختار المنطقة--</option>
-            {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        </label>
+    <div className="zx-portlet">
+      <div className="zx-portlet-body">
+        <div className="zx-add-row">
+          <label>الراسل *
+            <select className="form-control" value={form.sender_name} onChange={(e) => set("sender_name", e.target.value)}>
+              <option value="">اختار الراسل</option>
+              {lookups.senders.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </label>
+          <label>اسم الراسل الفرعى<input className="form-control" value={form.sender_name} onChange={(e) => set("sender_name", e.target.value)} /></label>
+          <label>رقم الراسل الفرعى<input className="form-control" value={form.sender_phone} onChange={(e) => set("sender_phone", e.target.value)} /></label>
+          <label>عنوان الراسل الفرعى<textarea className="form-control" value={form.sender_address} onChange={(e) => set("sender_address", e.target.value)} /></label>
+        </div>
+        <div className="zx-add-row">
+          <label>منطقة الراسل الفرعى
+            <select className="form-control" value={form.sender_area} onChange={(e) => set("sender_area", e.target.value)}>
+              <option value="">--اختار المنطقة--</option>
+              {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </label>
+        </div>
+        <h3 className="zx-section-title">بيانات المستلم (المرسل اليه)</h3>
+        <div className="zx-add-row">
+          <label className="span-2">موبايل 1 *
+            <span className="zx-actions">
+              <input className="form-control" value={form.phone1} onChange={(e) => set("phone1", e.target.value)} placeholder="اكتب رقم الموبايل ثم أضغط Enter" />
+              <button type="button" className="btn blue zx-btn" onClick={() => void lookupPhone()}>بحث برقم الهاتف</button>
+              <button type="button" className="btn blue zx-btn" title="عرض نسبة التسليم لهذا الرقم" onClick={() => void lookupPhone()}>استعلام</button>
+              <button type="button" className="btn blue zx-btn" onClick={() => void lookupPhone()}>عرض الشحنات السابقة</button>
+            </span>
+          </label>
+          <label>الاسم *<input className="form-control" value={form.recipient_name} onChange={(e) => set("recipient_name", e.target.value)} /></label>
+          <label>موبايل 2<input className="form-control" value={form.phone2} onChange={(e) => set("phone2", e.target.value)} /></label>
+        </div>
+        <div className="zx-add-row">
+          <label>كود العميل<input className="form-control" value={form.client_code} onChange={(e) => set("client_code", e.target.value)} /></label>
+          <label>العنوان *<textarea className="form-control" value={form.address} onChange={(e) => set("address", e.target.value)} /></label>
+          <label>المنطقة *
+            <select className="form-control" value={form.area} onChange={(e) => set("area", e.target.value)}>
+              <option value="">--اختار المنطقة--</option>
+              {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </label>
+          <label>تكلفة الشحن<input className="form-control" value={form.shipping_fee} onChange={(e) => set("shipping_fee", e.target.value)} /></label>
+        </div>
+        <div className="zx-add-row">
+          <label>رابط الموقع كاملاً<input className="form-control" value={form.location} onChange={(e) => set("location", e.target.value)} /></label>
+        </div>
+        <h3 className="zx-section-title">بيانات الشحنة</h3>
+        <div className="zx-add-row">
+          <label>اسم المنتج<textarea className="form-control" value={form.product_text} onChange={(e) => set("product_text", e.target.value)} /></label>
+          <label>مبلغ التحصيل *<input className="form-control" value={form.cod} onChange={(e) => set("cod", e.target.value)} /></label>
+          <label>نوع الخدمة
+            <select className="form-control" value={form.service_type_id} onChange={(e) => set("service_type_id", e.target.value)}>
+              <option value="">اختار نوع الخدمة</option>
+              {(lookups.services.length ? lookups.services : SERVICE_TYPES).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </label>
+          <label>الوصف<textarea className="form-control" value={form.description} onChange={(e) => set("description", e.target.value)} /></label>
+        </div>
+        <div className="zx-actions">
+          <button type="button" className="btn blue zx-btn" onClick={() => void prefillFromOrder()}>سحب من المخزون</button>
+        </div>
+        <div className="zx-add-row">
+          <label>رقم الطلب<input className="form-control" value={form.order_number} onChange={(e) => set("order_number", e.target.value)} /></label>
+          <label>رقم الفلاير<input className="form-control" value={form.flyer} onChange={(e) => set("flyer", e.target.value)} /></label>
+          <label>الملاحظات<textarea className="form-control" value={form.notes} onChange={(e) => set("notes", e.target.value)} /></label>
+          <label>الوزن<input className="form-control" value={form.weight} onChange={(e) => set("weight", e.target.value)} /></label>
+        </div>
+        <div className="zx-add-row">
+          <label>الحجم<input className="form-control" value={form.size} onChange={(e) => set("size", e.target.value)} /></label>
+          <label>العدد<input className="form-control" value={form.quantity} onChange={(e) => set("quantity", e.target.value)} /></label>
+          <label>فرع
+            <select className="form-control" value={form.branch} onChange={(e) => set("branch", e.target.value)}>
+              <option value="">فرع المهندسين</option>
+              {lookups.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          </label>
+          <label>رقم البوليصة<input className="form-control" value={form.waybill} onChange={(e) => set("waybill", e.target.value)} /></label>
+        </div>
+        <div className="zx-add-row">
+          <label>تم الاستلام فى المخزن<input type="checkbox" checked={form.received} onChange={(e) => set("received", e.target.checked)} /></label>
+          <label>طباعة
+            <select className="form-control" value={form.print_type} onChange={(e) => set("print_type", e.target.value)}>
+              <option value="label">ليبل 4*6 سم (التصميم الجديد)</option>
+              <option value="landscape">بوليصة أفقية</option>
+              <option value="none">بدون طباعة</option>
+            </select>
+          </label>
+        </div>
+        {prefillMsg && <p className="text-sm mt-2">{prefillMsg}</p>}
+        {err && <div className="text-destructive text-sm">{err}</div>}
+        <div className="zx-actions"><button type="button" className="btn blue zx-btn" onClick={() => void save()}>أضافة</button></div>
       </div>
-      <h2>بيانات المستلم (المرسل اليه)</h2>
-      <div className="zx-grid">
-        <label>موبايل 1 *
-          <div className="flex gap-2">
-            <Input value={form.phone1} onChange={(e) => set("phone1", e.target.value)} placeholder="اكتب رقم الموبايل ثم أضغط Enter" />
-            <Button type="button" variant="outline" onClick={() => void lookupPhone()}>بحث برقم الهاتف</Button>
-            <Button type="button" variant="outline" onClick={() => void lookupPhone()}>استعلام</Button>
-          </div>
-        </label>
-        <label>الاسم *<Input value={form.recipient_name} onChange={(e) => set("recipient_name", e.target.value)} /></label>
-        <label>موبايل 2<Input value={form.phone2} onChange={(e) => set("phone2", e.target.value)} /></label>
-        <label>كود العميل<Input value={form.client_code} onChange={(e) => set("client_code", e.target.value)} /></label>
-        <label>العنوان *<Input value={form.address} onChange={(e) => set("address", e.target.value)} /></label>
-        <label>المنطقة *
-          <select value={form.area} onChange={(e) => set("area", e.target.value)}>
-            <option value="">--اختار المنطقة--</option>
-            {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        </label>
-        <label>تكلفة الشحن<Input value={form.shipping_fee} onChange={(e) => set("shipping_fee", e.target.value)} /></label>
-        <label>رابط الموقع كاملاً<Input value={form.location} onChange={(e) => set("location", e.target.value)} /></label>
-      </div>
-      <h2>بيانات الشحنة</h2>
-      <div className="zx-grid">
-        <label>اسم المنتج<textarea value={form.product_text} onChange={(e) => set("product_text", e.target.value)} /></label>
-        <label>مبلغ التحصيل *<Input value={form.cod} onChange={(e) => set("cod", e.target.value)} /></label>
-        <label>نوع الخدمة
-          <select value={form.service_type_id} onChange={(e) => set("service_type_id", e.target.value)}>
-            <option value="">اختار نوع الخدمة</option>
-            {(lookups.services.length ? lookups.services : SERVICE_TYPES).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-        </label>
-        <label>الوصف<textarea value={form.description} onChange={(e) => set("description", e.target.value)} /></label>
-        <label>رقم الطلب
-          <div className="flex gap-2">
-            <Input value={form.order_number} onChange={(e) => set("order_number", e.target.value)} />
-            <Button type="button" variant="outline" onClick={() => void prefillFromOrder()}>سحب من الطلب</Button>
-          </div>
-        </label>
-        <label>رقم الفلاير<Input value={form.flyer} onChange={(e) => set("flyer", e.target.value)} /></label>
-        <label>الملاحظات<textarea value={form.notes} onChange={(e) => set("notes", e.target.value)} /></label>
-        <label>الوزن<Input value={form.weight} onChange={(e) => set("weight", e.target.value)} /></label>
-        <label>الحجم<Input value={form.size} onChange={(e) => set("size", e.target.value)} /></label>
-        <label>العدد<Input value={form.quantity} onChange={(e) => set("quantity", e.target.value)} /></label>
-        <label>تم الاستلام فى المخزن<input type="checkbox" checked={form.received} onChange={(e) => set("received", e.target.checked)} /></label>
-        <label>رقم البوليصة ZX<Input value={form.waybill} onChange={(e) => set("waybill", e.target.value)} /></label>
-        <label>طباعة
-          <select value={form.print_type} onChange={(e) => set("print_type", e.target.value)}>
-            <option value="label">ليبل 4*6 سم (التصميم الجديد)</option>
-            <option value="landscape">بوليصة أفقية</option>
-            <option value="none">بدون طباعة</option>
-          </select>
-        </label>
-      </div>
-      {prefillMsg && <p className="text-sm mt-2">{prefillMsg}</p>}
-      {err && <div className="text-destructive text-sm">{err}</div>}
-      <div className="zx-actions"><button type="button" className="zx-btn" onClick={() => void save()}>أضافة</button></div>
     </div>
   );
 }
@@ -599,6 +619,7 @@ export function DetailPage() {
   const [postpone, setPostpone] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({ history: true });
+  const [people, setPeople] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     const { data } = await (supabase as any).from("shipping_shipments").select("*").eq("waybill", waybill.toUpperCase()).maybeSingle();
@@ -612,6 +633,13 @@ export function DetailPage() {
     setHistory(h.data || []);
     setNotes(n.data || []);
     setSheets(sh.data || []);
+    const ids = [...new Set([data.created_by, ...(h.data || []).map((row: any) => row.actor_id)].filter(Boolean))];
+    if (ids.length) {
+      const profiles = await (supabase as any).from("profiles").select("id, full_name").in("id", ids);
+      const map: Record<string, string> = {};
+      for (const row of profiles.data || []) map[row.id] = row.full_name;
+      setPeople(map);
+    } else setPeople({});
   }, [waybill]);
   useEffect(() => { void load(); }, [load]);
 
@@ -686,30 +714,52 @@ export function DetailPage() {
       </div>
       <Portlet title="بيانات الشحنة">
         <div className="zx-form-grid">
-          <label className="zx-field">رقم البوليصة<input value={row.waybill} readOnly /></label>
+          <label className="zx-field">الراسل<input value={row.sender_name || ""} readOnly /></label>
           <label className="zx-field">المنطقة
             <select value={row.area_id || ""} onChange={(e) => void saveField({ area_id: e.target.value || null })}>
               <option value="">اختار المنطقة</option>
               {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           </label>
+          <label className="zx-field">المدينة<input value={lookups.governorates.find((g) => g.id === row.governorate_id)?.name || ""} readOnly /></label>
           <label className="zx-field">تكلفة الشحن<input defaultValue={row.shipping_fee ?? ""} onBlur={(e) => void saveField({ shipping_fee: e.target.value ? Number(e.target.value) : null })} /></label>
+          <label className="zx-field">رقم البوليصة<input value={row.waybill} readOnly /></label>
           <label className="zx-field">مبلغ التحصيل<input defaultValue={row.cod ?? ""} onBlur={(e) => void saveField({ cod: e.target.value ? Number(e.target.value) : null })} /></label>
           <label className="zx-field">حالة الشحنة<input value={statusLabel(row.status_code)} readOnly /></label>
+          <label className="zx-field">السماح بفتح الشحنة<input value="" readOnly /></label>
+        </div>
+        <h3 className="zx-section-title">بيانات المرسل اليه</h3>
+        <div className="zx-form-grid">
           <label className="zx-field">المرسل اليه<input defaultValue={row.recipient_name || ""} onBlur={(e) => void saveField({ recipient_name: e.target.value })} /></label>
           <label className="zx-field">موبايل 1<input defaultValue={row.phone1 || ""} onBlur={(e) => void saveField({ phone1: e.target.value })} /></label>
           <label className="zx-field">موبايل 2<input defaultValue={row.phone2 || ""} onBlur={(e) => void saveField({ phone2: e.target.value || null })} /></label>
+          <label className="zx-field">كود العميل<input defaultValue="" readOnly /></label>
           <label className="zx-field">العنوان<input defaultValue={row.address || ""} onBlur={(e) => void saveField({ address: e.target.value })} /></label>
+          <label className="zx-field">رابط الموقع كاملاً<input defaultValue="" readOnly /></label>
+        </div>
+        <h3 className="zx-section-title">بيانات الشحنة</h3>
+        <div className="zx-form-grid">
           <label className="zx-field">اسم المنتج<textarea defaultValue={row.product_text || ""} onBlur={(e) => void saveField({ product_text: e.target.value })} /></label>
+          <label className="zx-field">الوصف<textarea defaultValue="" readOnly /></label>
+          <label className="zx-field">رقم الطلب<input value={row.order_id || ""} readOnly /></label>
+          <label className="zx-field">الوزن<input defaultValue="" readOnly /></label>
           <label className="zx-field">الملاحظات<textarea defaultValue={row.notes || ""} onBlur={(e) => void saveField({ notes: e.target.value })} /></label>
+          <label className="zx-field">الحجم<input defaultValue="" readOnly /></label>
           <label className="zx-field">العدد<input defaultValue={row.pieces ?? ""} onBlur={(e) => void saveField({ pieces: e.target.value ? Number(e.target.value) : null })} /></label>
+          <label className="zx-field">رقم الفلاير<input defaultValue="" readOnly /></label>
           <label className="zx-field">نوع الخدمة
             <select value={row.service_type_id || ""} onChange={(e) => void saveField({ service_type_id: e.target.value ? Number(e.target.value) : null })}>
               <option value="">اختار نوع الخدمة</option>
               {(lookups.services.length ? lookups.services : SERVICE_TYPES).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </label>
-          <label className="zx-field">الراسل<input value={row.sender_name || "نعام العاصمة"} readOnly /></label>
+        </div>
+        <h3 className="zx-section-title">بيانات الراسل الفرعى</h3>
+        <div className="zx-form-grid">
+          <label className="zx-field">اسم الراسل الفرعى<input defaultValue="" readOnly /></label>
+          <label className="zx-field">رقم الراسل الفرعى<input defaultValue="" readOnly /></label>
+          <label className="zx-field">منطقة الراسل الفرعى<input defaultValue="" readOnly /></label>
+          <label className="zx-field">عنوان الراسل الفرعى<input defaultValue="" readOnly /></label>
         </div>
       </Portlet>
       <Portlet title="تعديل الحالة">
@@ -731,8 +781,13 @@ export function DetailPage() {
       </Portlet>
       {section("history", `حالات الشحن ${history.length}`, (
         <table className="zx-table">
-          <thead><tr>{["رقم", "تاريخ الحالة", "حالة الشحنة", "الملاحظات"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-          <tbody>{history.map((h, i) => <tr key={h.id}><td>{i + 1}</td><td>{cairoStamp(h.created_at)}</td><td>{h.note || statusLabel(h.to_code)}</td><td>{h.note || "—"}</td></tr>)}</tbody>
+          <thead><tr>{["رقم", "الأدمن", "تاريخ الحالة", "وقت الحالة", "حالة الشحنة", "الملاحظات"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+          <tbody>{(history.length ? history : [{ id: row.id, created_at: row.updated_at || row.created_at, actor_id: row.created_by, to_code: row.status_code, note: row.notes }]).map((h, i) => {
+            const stamp = h.created_at ? new Date(h.created_at) : null;
+            const date = stamp && !Number.isNaN(stamp.getTime()) ? stamp.toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" }) : "";
+            const time = stamp && !Number.isNaN(stamp.getTime()) ? stamp.toLocaleTimeString("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit" }) : "";
+            return <tr key={h.id}><td>{i + 1}</td><td>{people[h.actor_id] || ""}</td><td>{date}</td><td>{time}</td><td>{statusLabel(h.to_code)}</td><td>{h.note || ""}</td></tr>;
+          })}</tbody>
         </table>
       ))}
       {section("notes", `الملاحظات على الشحنة ${notes.length}`, (
@@ -902,6 +957,7 @@ export function ReturnsPage() {
   const { roles } = useAuth();
   const lookups = useShippingLookups();
   const [rows, setRows] = useState<any[]>([]);
+  const [meta, setMeta] = useState<Record<string, { attempts: number; employee: string; lastNote: string }>>({});
   const [selected, setSelected] = useState<string[]>([]);
   const [sender, setSender] = useState("");
   const [branch, setBranch] = useState("");
@@ -910,20 +966,38 @@ export function ReturnsPage() {
   const [attempt, setAttempt] = useState("");
   const [msg, setMsg] = useState("");
   const load = async () => {
-    let q = (supabase as any).from("shipping_shipments").select("id, waybill, sender_name, recipient_name, status_code, updated_at, address, branch_id, courier_id, governorate_id, notes, failure_reason_id, area_id").in("status_code", [7, 14, 19, 20, 21, 22, 24, 25, 27, 28, 31]).order("updated_at", { ascending: false }).limit(50);
+    let q = (supabase as any).from("shipping_shipments").select("id, waybill, sender_name, recipient_name, status_code, updated_at, address, branch_id, courier_id, governorate_id, notes, failure_reason_id, area_id, created_by").in("status_code", [7, 14, 19, 20, 21, 22, 24, 25, 27, 28, 31]).order("updated_at", { ascending: false }).limit(50);
     if (sender) q = q.eq("sender_name", sender);
     if (branch) q = q.eq("branch_id", branch);
     if (gov) q = q.eq("governorate_id", gov);
     if (courier) q = q.eq("courier_id", courier);
     const { data } = await q;
     let list = data || [];
-    if (attempt) {
-      const ids = list.map((r: any) => r.id);
-      const hist = ids.length ? await (supabase as any).from("shipping_status_history").select("shipment_id").in("shipment_id", ids) : { data: [] };
-      const counts = new Map<string, number>();
-      for (const row of hist.data || []) counts.set(row.shipment_id, (counts.get(row.shipment_id) || 0) + 1);
-      list = list.filter((r: any) => attempt === "4" ? (counts.get(r.id) || 0) >= 4 : String(counts.get(r.id) || 0) === attempt);
+    const ids = list.map((r: any) => r.id);
+    const hist = ids.length ? await (supabase as any).from("shipping_status_history").select("shipment_id, actor_id, note, created_at, to_code").in("shipment_id", ids).order("created_at", { ascending: false }) : { data: [] };
+    const counts = new Map<string, number>();
+    const last = new Map<string, any>();
+    for (const row of hist.data || []) {
+      counts.set(row.shipment_id, (counts.get(row.shipment_id) || 0) + 1);
+      if (!last.has(row.shipment_id)) last.set(row.shipment_id, row);
     }
+    const actorIds = [...new Set([
+      ...list.map((r: any) => r.created_by),
+      ...[...last.values()].map((row) => row.actor_id),
+    ].filter(Boolean))];
+    const profiles = actorIds.length ? await (supabase as any).from("profiles").select("id, full_name").in("id", actorIds) : { data: [] };
+    const names = new Map<string, string>((profiles.data || []).map((row: any) => [row.id, row.full_name]));
+    const nextMeta: Record<string, { attempts: number; employee: string; lastNote: string }> = {};
+    for (const row of list) {
+      const latest = last.get(row.id);
+      nextMeta[row.id] = {
+        attempts: counts.get(row.id) || 0,
+        employee: names.get(latest?.actor_id) || names.get(row.created_by) || "",
+        lastNote: latest?.note || row.notes || "",
+      };
+    }
+    if (attempt) list = list.filter((r: any) => attempt === "4" ? (counts.get(r.id) || 0) >= 4 : String(counts.get(r.id) || 0) === attempt);
+    setMeta(nextMeta);
     setRows(list);
   };
   useEffect(() => { void load(); }, []);
@@ -976,16 +1050,16 @@ export function ReturnsPage() {
             <td><input type="checkbox" checked={selected.includes(r.id)} onChange={(e) => setSelected((prev) => e.target.checked ? [...prev, r.id] : prev.filter((id) => id !== r.id))} /></td>
             <td><Link to={`/shipping/${r.waybill}`}>{r.waybill}</Link></td>
             <td>{r.sender_name || "نعام العاصمة"}</td>
-            <td>{lookups.areas.find((a) => a.id === r.area_id)?.name || r.address}</td>
-            <td>{r.recipient_name}</td>
-            <td>—</td>
-            <td>{FAILURE_REASONS.find((f) => f.id === r.failure_reason_id)?.name || "—"}</td>
+            <td>{lookups.areas.find((a) => a.id === r.area_id)?.name || r.address || ""}</td>
+            <td>{r.recipient_name || ""}</td>
+            <td>{meta[r.id]?.attempts ? String(meta[r.id].attempts) : ""}</td>
+            <td>{FAILURE_REASONS.find((f) => f.id === r.failure_reason_id)?.name || ""}</td>
             <td>{statusLabel(r.status_code)}</td>
-            <td>{cairoStamp(r.updated_at)}</td>
-            <td>—</td>
+            <td>{r.updated_at ? cairoStamp(r.updated_at) : ""}</td>
+            <td>{meta[r.id] ? String(meta[r.id].attempts) : ""}</td>
             <td>{statusLabel(r.status_code)}</td>
-            <td>{lookups.couriers.find((c) => c.id === r.courier_id)?.name || "—"}</td>
-            <td>{r.notes || "—"}</td>
+            <td>{meta[r.id]?.employee || ""}</td>
+            <td>{meta[r.id]?.lastNote || ""}</td>
             <td><Link to={`/shipping/${r.waybill}`}>تعديل</Link></td>
           </tr>
         ))}</tbody>
@@ -1047,10 +1121,9 @@ export function CourierShipmentsPage() {
   const [rows, setRows] = useState<any[]>([]);
   const [shown, setShown] = useState(false);
   useEffect(() => {
-    void (supabase as any).from("shipping_sheets").select("id, sheet_no, sheet_type").order("sheet_no", { ascending: false }).limit(80).then(({ data }: any) => {
+    void (supabase as any).from("shipping_sheets").select("id, sheet_no, sheet_type, sender_name").order("sheet_no", { ascending: false }).limit(80).then(({ data }: any) => {
       const rows = data || [];
-      const courierSheets = rows.filter((s: any) => !s.sheet_type || s.sheet_type === "courier" || s.sheet_type === "مندوب");
-      setSheets(courierSheets.length ? courierSheets : rows);
+      setSheets(rows.filter((s: any) => !s.sheet_type || ["courier", "pickup", "delivery", "مندوب", "بيك أب"].includes(s.sheet_type)));
     });
   }, []);
   const show = async () => {
@@ -1088,7 +1161,7 @@ export function CourierShipmentsPage() {
         <label>شيت</label>
         <select value={sheet} onChange={(e) => setSheet(e.target.value)}>
           <option value="">من فضلك اختار</option>
-          {sheets.map((s) => <option key={s.id} value={s.id}>{s.sheet_no}</option>)}
+          {sheets.map((s) => <option key={s.id} value={s.id}>{s.sheet_no} — {s.sheet_type}{s.sender_name ? ` — ${s.sender_name}` : ""}</option>)}
         </select>
       </div>
       <button type="button" className="zx-btn" onClick={() => void show()}>بحث</button>
