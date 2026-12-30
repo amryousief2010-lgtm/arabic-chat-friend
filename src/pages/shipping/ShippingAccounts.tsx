@@ -357,8 +357,10 @@ export function ExpensesPage() {
 
 export function CashReportPage() {
   const [report, setReport] = useState<any>(null);
+  const [safes, setSafes] = useState<any[]>([]);
   useEffect(() => {
     void (supabase as any).rpc("shipping_cash_report").then(({ data }: any) => setReport(data || null));
+    void (supabase as any).from("shipping_safes").select("id, display_name, imported_balance, imported_advances, branch_name").order("display_name").then(({ data }: any) => setSafes(data || []));
   }, []);
   const revenue = Number(report?.revenue) || 0;
   const expenses = Number(report?.expenses) || 0;
@@ -367,7 +369,7 @@ export function CashReportPage() {
   return (
     <div className="space-y-3">
       <Card>
-        <CardHeader><CardTitle>تقرير الخزنة</CardTitle></CardHeader>
+        <CardHeader><CardTitle>تقرير كاش ارصدة أعضاء الإدارة</CardTitle></CardHeader>
         <CardContent className="grid sm:grid-cols-3 gap-2 text-sm">
           <div>الإيراد: {money(revenue)}</div>
           <div>المصروفات: {money(expenses)}</div>
@@ -386,6 +388,27 @@ export function CashReportPage() {
           )}
         </CardContent>
       </Card>
+      <div className="zx-card">
+        <div className="zx-form-row">
+          <label>فرع</label><select><option>اختار فرع</option></select>
+          <label>إلي التاريخ</label><input type="date" />
+        </div>
+        <button type="button" className="zx-btn">بحث</button>
+        <button type="button" className="zx-btn">تحويل للأكسيل</button>
+      </div>
+      <table className="zx-table">
+        <thead><tr><th>عضو إدارة</th><th>الرصيد</th><th>السلف</th><th>حسابات الموظف</th></tr></thead>
+        <tbody>
+          {safes.map((s) => (
+            <tr key={s.id}>
+              <td>{s.display_name}</td>
+              <td>{s.imported_balance ?? "—"}</td>
+              <td>{s.imported_advances ?? "—"}</td>
+              <td>عرض حسابات العضو</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

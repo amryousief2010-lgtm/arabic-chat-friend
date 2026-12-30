@@ -24,7 +24,7 @@ export const ZODEX_NAV: ZodexNavItem[] = [
       { label: "متابعة المرتجعات", to: "/shipping/returns", perm: "view_returns" },
       { label: "فحص الشحنات بالباركود", to: "/shipping/check", perm: "scan_receive" },
       { label: "قراءة الباركود", to: "/shipping/scan", perm: "scan_receive" },
-      { label: "الشحنات المحذوفة", to: "/shipping/missing/deleted", perm: "delete_shipment" },
+      { label: "الشحنات المحذوفة", to: "/shipping/deleted" },
       { label: "اضافة شحنة بالذكاء الاصطناعي", to: "/shipping/missing/add-ai" },
       { label: "رفع شيت اكسيل بالذكاء الاصطناعي", to: "/shipping/missing/excel-ai" },
       { label: "شحنات قيد التشغيل", to: "/shipping/missing/stores-operating" },
@@ -105,6 +105,8 @@ export const ZODEX_NAV: ZodexNavItem[] = [
 ];
 
 export const MISSING_SCREENS: Record<string, string> = {
+  "seller-app": "تطبيق البائع",
+  terms: "الشروط والأحكام",
   "shipper-shipments": "شحنات الراسلين",
   operating: "شحنات قيد التشغيل",
   "overdue-operating": "شحنات تجاوزت ايام التشغيل",
