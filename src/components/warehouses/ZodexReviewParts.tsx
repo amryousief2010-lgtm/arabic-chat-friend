@@ -42,15 +42,15 @@ export function ZodexReviewDetails({ r, orderState, showOrderLink = true }: {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
         <div>العميل: <b>{r.customer_name || "—"}</b></div>
         <div>الموديريتور: <b>{r.moderator_name || "—"}</b></div>
-        {r.kind === "delivery" && (
-          <div>المبلغ: الأصلي <b dir="ltr">{fmt(r.original_amount)}</b> ← المحصّل <b dir="ltr" style={{ color: "#A4288A" }}>{fmt(r.delivered_amount)}</b> ج</div>
+        {(r.kind === "delivery" || r.kind === "order_edit") && (
+          <div>المبلغ: الشحنة <b dir="ltr">{fmt(r.original_amount)}</b> ← الأوردر <b dir="ltr" style={{ color: "#A4288A" }}>{fmt(r.delivered_amount)}</b> ج</div>
         )}
         <div>السبب: {(r.reasons || []).map(reasonLabel).join("، ") || "—"}</div>
       </div>
-      {r.kind === "delivery" && (
+      {(r.kind === "delivery" || r.kind === "order_edit") && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-xs">
-          <div>الأصناف الأصلية: {r.original_items || "—"}</div>
-          <div>الأصناف على زودكس: {r.delivered_items || "غير متاحة من زودكس"}</div>
+          <div>{r.kind === "order_edit" ? "القيم على الشحنة" : "الأصناف الأصلية"}: {r.original_items || "—"}</div>
+          <div>{r.kind === "order_edit" ? "القيم بعد تعديل الأوردر" : "الأصناف على زودكس"}: {r.delivered_items || "غير متاحة من زودكس"}</div>
         </div>
       )}
     </>
@@ -73,7 +73,7 @@ export function ZodexReviewConfirmRow({ r, onConfirmed }: { r: ZodexReviewRow; o
     <div className="flex gap-2 items-center">
       <Input className="h-8 text-xs" placeholder="ملاحظة (اختياري)" value={note} onChange={(e) => setNote(e.target.value)} />
       <Button size="sm" disabled={busy} onClick={confirm} style={{ background: "#A4288A", color: "#fff" }}>
-        {busy ? "جارٍ..." : r.kind === "delivery" ? "تأكيد الاستلام رغم الاختلاف" : "تمت المراجعة"}
+        {busy ? "جارٍ..." : r.kind === "delivery" ? "تأكيد الاستلام رغم الاختلاف" : r.kind === "order_edit" ? "تم التصحيح على زودكس" : "تمت المراجعة"}
       </Button>
     </div>
   );
