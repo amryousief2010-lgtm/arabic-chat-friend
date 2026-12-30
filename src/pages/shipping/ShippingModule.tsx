@@ -26,6 +26,17 @@ const CourierDailyStatsPage = lazy(() => import("./ShippingCouriers").then((m) =
 const CourierTurnoverPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.CourierTurnoverPage })));
 const CourierLocationsPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.CourierLocationsPage })));
 const StaffRolesPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.StaffRolesPage })));
+const FinOpsPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.FinOpsPage })));
+const SafesPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.SafesPage })));
+const CollectionReportsPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.CollectionReportsPage })));
+const CollectionReportDetailPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.CollectionReportDetailPage })));
+const SupplyReportsPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.SupplyReportsPage })));
+const SupplyReportDetailPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.SupplyReportDetailPage })));
+const ExpensesPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.ExpensesPage })));
+const CashReportPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.CashReportPage })));
+const BranchCostsPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.BranchCostsPage })));
+const FinReviewPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.FinReviewPage })));
+const AccountsImportPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.AccountsImportPage })));
 
 type Shipment = {
   id: string;
@@ -66,6 +77,15 @@ const NAV = [
   ["/shipping/locations", "لوكيشن المناديب"],
   ["/shipping/staff", "مستويات الإدارة"],
   ["/shipping/courier", "شحناتي"],
+  ["/shipping/accounts", "العمليات المالية"],
+  ["/shipping/accounts/safes", "الخزن"],
+  ["/shipping/accounts/collections", "تقارير التحصيل"],
+  ["/shipping/accounts/supply", "تقارير التوريد"],
+  ["/shipping/accounts/expenses", "المصروفات"],
+  ["/shipping/accounts/cash", "تقرير الخزنة"],
+  ["/shipping/accounts/branches", "تكاليف الفروع"],
+  ["/shipping/accounts/review", "مراجعة المحاسب"],
+  ["/shipping/accounts/import", "استيراد الحسابات"],
 ] as const;
 
 const COURIER_NAV = [
@@ -509,6 +529,17 @@ export default function ShippingModule() {
           <Route path="courier-turnover" element={<CourierTurnoverPage />} />
           <Route path="locations" element={<CourierLocationsPage />} />
           <Route path="staff" element={<StaffRolesPage />} />
+          <Route path="accounts" element={<FinOpsPage />} />
+          <Route path="accounts/safes" element={<SafesPage />} />
+          <Route path="accounts/collections" element={<CollectionReportsPage />} />
+          <Route path="accounts/collections/:id" element={<CollectionReportDetailPage />} />
+          <Route path="accounts/supply" element={<SupplyReportsPage />} />
+          <Route path="accounts/supply/:id" element={<SupplyReportDetailPage />} />
+          <Route path="accounts/expenses" element={<ExpensesPage />} />
+          <Route path="accounts/cash" element={<CashReportPage />} />
+          <Route path="accounts/branches" element={<BranchCostsPage />} />
+          <Route path="accounts/review" element={<FinReviewPage />} />
+          <Route path="accounts/import" element={<AccountsImportPage />} />
           <Route path="courier" element={<CourierHomePage />} />
           <Route path="courier/:waybill" element={<CourierShipmentPage />} />
           <Route path=":waybill" element={courierOnly ? <Navigate to="/shipping/courier" replace /> : <DetailPage />} />
