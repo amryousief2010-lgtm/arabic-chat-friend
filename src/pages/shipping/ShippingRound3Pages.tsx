@@ -246,23 +246,29 @@ function useShipmentQuery(status?: number | number[]) {
   const load = useCallback(async () => {
     const id = ++seq.current;
     const from = page * pageSize;
-    let q = (supabase as any).from("shipping_shipments")
-      .select("id, waybill, recipient_name, phone1, phone2, address, status_code, cod, shipping_fee, product_text, notes, created_at, updated_at, branch_id, courier_id, sender_name, order_id, area_id, governorate_id, service_type_id, postpone_date, pieces, failure_reason_id", { count: "exact" })
+    const columns = "id, waybill, recipient_name, phone1, phone2, address, status_code, cod, shipping_fee, product_text, notes, created_at, updated_at, branch_id, courier_id, sender_name, order_id, area_id, governorate_id, service_type_id, postpone_date, pieces, failure_reason_id";
+    const narrow = (query: any) => {
+      let q = query;
+      if (typeof status === "number") q = q.eq("status_code", status);
+      if (Array.isArray(status)) q = q.in("status_code", status);
+      return applyFilters(q, applied, search);
+    };
+    let q = narrow((supabase as any).from("shipping_shipments").select(columns))
       .order("created_at", { ascending: false }).order("id", { ascending: false }).range(from, from + pageSize - 1);
-    if (typeof status === "number") q = q.eq("status_code", status);
-    if (Array.isArray(status)) q = q.in("status_code", status);
-    q = applyFilters(q, applied, search);
+    let orderId: string | null = null;
+    let sheetIds: string[] | null = null;
     if (applied.order.trim()) {
       const { data: order } = await (supabase as any).from("orders").select("id").eq("order_number", applied.order.trim()).maybeSingle();
-      q = q.eq("order_id", order?.id || "00000000-0000-0000-0000-000000000000");
+      orderId = order?.id || "00000000-0000-0000-0000-000000000000";
+      q = q.eq("order_id", orderId);
     }
     if (applied.sheet.trim()) {
       const sheet = await (supabase as any).from("shipping_sheets").select("id").eq("sheet_no", Number(applied.sheet.trim())).maybeSingle();
       const items = sheet.data?.id ? await (supabase as any).from("shipping_sheet_items").select("shipment_id").eq("sheet_id", sheet.data.id) : { data: [] };
-      const ids = (items.data || []).map((r: any) => r.shipment_id);
-      q = q.in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]);
+      sheetIds = (items.data || []).map((r: any) => r.shipment_id);
+      q = q.in("id", sheetIds.length ? sheetIds : ["00000000-0000-0000-0000-000000000000"]);
     }
-    const { data, error: err, count } = await q;
+    const { data, error: err } = await q;
     if (id !== seq.current) return;
     if (err) setError(err.message); else setError(null);
     let scopeBranch: string | null = null;
@@ -273,7 +279,16 @@ function useShipmentQuery(status?: number | number[]) {
     if (id !== seq.current) return;
     const scoped = ((data || []) as Shipment[]).filter((r) => visibleForShippingScope(r.branch_id, scopeBranch));
     setRows(scoped);
-    setTotal(scopeBranch ? scoped.length : (count ?? scoped.length));
+    setTotal(scoped.length);
+    if (!scopeBranch) {
+      let countQuery = narrow((supabase as any).from("shipping_shipments").select("id", { count: "exact", head: true }));
+      if (orderId) countQuery = countQuery.eq("order_id", orderId);
+      if (sheetIds) countQuery = countQuery.in("id", sheetIds.length ? sheetIds : ["00000000-0000-0000-0000-000000000000"]);
+      void countQuery.then(({ count }: { count: number | null }) => {
+        if (id !== seq.current) return;
+        if (typeof count === "number") setTotal(count);
+      });
+    }
   }, [status, user?.id, page, pageSize, applied, search]);
   useEffect(() => { void load(); }, [load]);
   return { rows, total, error, page, setPage, pageSize, setPageSize, filters, setFilters, applied, setApplied, load };
