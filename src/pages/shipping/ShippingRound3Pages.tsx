@@ -1118,7 +1118,7 @@ export function CheckPage() {
   const lookups = useShippingLookups();
   const headers = ["رقم البوليصة", "التاريخ", "الراسل", "المرسل اليه", "منطقة الراسل الفرعى", "العنوان", "عدد مرات الاتصال", "رسائل المندوب", "رسائل الإدارة", "رسائل المشاركة", "اسم المنتج", "عدد القطع", "كود العميل", "رقم الطلب", "الملاحظات", "تعليمات الشحنة", "فرع", "تقارير التوريد النقدي", "تقرير التحصيل", "نوع التاسك", "حالة التاسك", "المحافظة", "المنطقة", "مبلغ التحصيل", "موبايل 1", "حالة الشحنة", "عهدة العضو", "نوع الخدمة", "اخر تغيير بالحالة", "موعد التأجيل", "موجهة الى", "WhatsApp"];
   return (
-    <div className="innerLR clearfix">
+    <div className="innerLR clearfix zx-check-page">
       <div className="row">
         <div className="col-md-12">
           <button type="button" className="pull-right btn blue" onClick={() => { q.setFilters(EMPTY_FILTERS); q.setApplied(EMPTY_FILTERS); }}>ازالة شحنات الفحص</button>
