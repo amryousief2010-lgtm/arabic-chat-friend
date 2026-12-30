@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   applyHistoryTiming,
@@ -22,29 +22,33 @@ type Cash = {
 
 async function fetchAll<T extends Record<string, unknown>>(table: string, columns: string, key = "id"): Promise<T[]> {
   const page = 1000;
+  const { count, error: countError } = await (supabase as any).from(table).select(key, { count: "exact", head: true });
+  if (countError) throw countError;
+  const total = count || 0;
+  const pages = Math.max(1, Math.ceil(total / page));
+  const chunks = await Promise.all(Array.from({ length: total === 0 ? 0 : pages }, (_, index) => (
+    (supabase as any).from(table).select(columns).order(key).range(index * page, index * page + page - 1)
+  )));
   const rows: T[] = [];
-  let lastKey: string | null = null;
-  for (let i = 0; i < 40; i += 1) {
-    let query = (supabase as any).from(table).select(columns).order(key).limit(page);
-    if (lastKey) query = query.gt(key, lastKey);
-    const { data, error } = await query;
-    if (error) throw error;
-    const batch = (data || []) as T[];
-    rows.push(...batch);
-    if (batch.length < page) break;
-    lastKey = batch[batch.length - 1]?.[key] ? String(batch[batch.length - 1][key]) : null;
-    if (!lastKey) break;
+  for (const chunk of chunks) {
+    if (chunk.error) throw chunk.error;
+    rows.push(...((chunk.data || []) as T[]));
   }
   return rows;
 }
 
-async function fetchPaged<T>(table: string, columns: string): Promise<T[]> {
+async function fetchSupplyItems(): Promise<{ waybill: string; net: number; report_id: string }[]> {
   const page = 1000;
-  const rows: T[] = [];
+  const rows: { waybill: string; net: number; report_id: string }[] = [];
   for (let from = 0; from < 40000; from += page) {
-    const { data, error } = await (supabase as any).from(table).select(columns).order("waybill").range(from, from + page - 1);
+    const { data, error } = await (supabase as any)
+      .from("shipping_supply_items")
+      .select("waybill, net, report_id, shipment_id")
+      .order("shipment_id")
+      .order("report_id")
+      .range(from, from + page - 1);
     if (error) throw error;
-    rows.push(...((data || []) as T[]));
+    rows.push(...((data || []) as { waybill: string; net: number; report_id: string }[]));
     if (!data || data.length < page) break;
   }
   return rows;
@@ -98,20 +102,33 @@ export function ShippingPerformanceDashboard({ lockedBranchId }: { lockedBranchI
   const [supplyItems, setSupplyItems] = useState<{ waybill: string; net: number; report_id: string }[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const loadSeq = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
+    const requestId = ++loadSeq.current;
     void (async () => {
       try {
-        const shipmentRows = await fetchAll<DashboardShipment & { id: string }>("shipping_shipments", "id, waybill, status_code, cod, created_at, courier_id, branch_id, sender_name, failure_reason_id");
-        const historyRows = await fetchAll<{ id: string; shipment_id: string; to_code: number; created_at: string }>("shipping_status_history", "id, shipment_id, to_code, created_at");
-        const courierRows = await fetchAll<{ id: string; display_name: string }>("shipping_couriers", "id, display_name");
-        const branchRows = await fetchAll<{ id: string; name: string }>("shipping_branches", "id, name");
-        const collectionRows = await fetchAll<{ id: string; total_cod: number; created_at: string; courier_id: string | null }>("shipping_collection_reports", "id, total_cod, created_at, courier_id");
-        const supplyRows = await fetchAll<{ id: string; row_net: number; header_amount: number; created_at: string; sender_name: string | null }>("shipping_supply_reports", "id, row_net, header_amount, created_at, sender_name");
-        const collectionItemRows = await fetchPaged<{ waybill: string; cod: number; report_id: string }>("shipping_collection_items", "waybill, cod, report_id");
-        const supplyItemRows = await fetchPaged<{ waybill: string; net: number; report_id: string }>("shipping_supply_items", "waybill, net, report_id");
-        if (cancelled) return;
+        const [
+          shipmentRows,
+          historyRows,
+          courierRows,
+          branchRows,
+          collectionRows,
+          supplyRows,
+          collectionItemRows,
+          supplyItemRows,
+        ] = await Promise.all([
+          fetchAll<DashboardShipment & { id: string }>("shipping_shipments", "id, waybill, status_code, cod, created_at, courier_id, branch_id, sender_name, failure_reason_id"),
+          fetchAll<{ id: string; shipment_id: string; to_code: number; created_at: string }>("shipping_status_history", "id, shipment_id, to_code, created_at"),
+          fetchAll<{ id: string; display_name: string }>("shipping_couriers", "id, display_name"),
+          fetchAll<{ id: string; name: string }>("shipping_branches", "id, name"),
+          fetchAll<{ id: string; total_cod: number; created_at: string; courier_id: string | null }>("shipping_collection_reports", "id, total_cod, created_at, courier_id"),
+          fetchAll<{ id: string; row_net: number; header_amount: number; created_at: string; sender_name: string | null }>("shipping_supply_reports", "id, row_net, header_amount, created_at, sender_name"),
+          fetchAll<{ waybill: string; cod: number; report_id: string }>("shipping_collection_items", "waybill, cod, report_id", "waybill"),
+          fetchSupplyItems(),
+        ]);
+        if (cancelled || requestId !== loadSeq.current) return;
         const idMap = new Map(shipmentRows.map((row) => [row.waybill, row.id]));
         setShips(shipmentRows);
         setIds(idMap);
@@ -123,9 +140,9 @@ export function ShippingPerformanceDashboard({ lockedBranchId }: { lockedBranchI
         setCollectionItems(collectionItemRows);
         setSupplyItems(supplyItemRows);
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : "تعذر تحميل اللوحة");
+        if (!cancelled && requestId === loadSeq.current) setError(err instanceof Error ? err.message : "تعذر تحميل اللوحة");
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && requestId === loadSeq.current) setLoading(false);
       }
     })();
     return () => { cancelled = true; };
@@ -188,6 +205,7 @@ export function ShippingPerformanceDashboard({ lockedBranchId }: { lockedBranchI
 
   return (
     <div className="spd" dir="rtl">
+      <h1 className="spd-heading">ملخص الأداء</h1>
       <div className="spd-toolbar">
         <div className="spd-periods">
           {([["today", "اليوم"], ["week", "الأسبوع"], ["month", "الشهر"], ["year", "السنة"], ["custom", "مخصص"]] as const).map(([key, label]) => (
@@ -220,8 +238,9 @@ export function ShippingPerformanceDashboard({ lockedBranchId }: { lockedBranchI
         )}
       </div>
       )}
-      {loading && <p>جاري التحميل…</p>}
+      {loading && <p data-testid="dashboard-loading">جاري التحميل…</p>}
       {error && <p className="spd-error">{error}</p>}
+      {!loading && !error && <>
       <div className="spd-top">
         <div className="spd-card">
           <div className="spd-card-title">مؤشر سرعة الوصول</div>
@@ -280,6 +299,7 @@ export function ShippingPerformanceDashboard({ lockedBranchId }: { lockedBranchI
       {!history.length && (
         <p className="spd-note">سجل الحالات فارغ، لذلك سرعة الوصول ومتوسط وقت التوصيل والمرتجع ومؤشرات SLA تظهر 0.</p>
       )}
+      </>}
     </div>
   );
 }

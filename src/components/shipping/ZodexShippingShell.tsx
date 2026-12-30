@@ -130,7 +130,7 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
               {items.map((item) => {
                 const icon = ICONS[item.label] || "icon-grid";
                 const childActive = item.children?.some((child) => child.to && location.pathname === child.to.split("?")[0]);
-                const expanded = open === item.label || Boolean(childActive);
+                const expanded = open === item.label;
                 const active = item.to ? location.pathname === item.to : Boolean(childActive);
                 if (!item.children) {
                   return (

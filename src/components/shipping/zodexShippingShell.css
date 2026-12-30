@@ -654,6 +654,7 @@
 }
 .zx-shell .page-sidebar-menu .arrow i { color: #fff; }
 .spd { display: flex; flex-direction: column; gap: 12px; }
+.spd-heading { margin: 0; font-size: 22px; font-weight: 800; }
 .spd-toolbar, .spd-scopes, .spd-periods, .spd-custom { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .spd-periods button, .spd-scopes button { border: 1px solid #d7e0ea; background: #fff; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
 .spd-periods button.is-on, .spd-scopes button.is-on { background: #2563eb; color: #fff; border-color: #2563eb; }

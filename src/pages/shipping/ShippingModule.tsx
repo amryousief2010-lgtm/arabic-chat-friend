@@ -31,6 +31,7 @@ import {
 } from "./ShippingRound3Pages";
 
 const WaybillPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.WaybillPrintPage })));
+const LabelsPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.LabelsPrintPage })));
 const DispatchPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.DispatchPrintPage })));
 const SheetsPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.SheetsPrintPage })));
 const ReportPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.ReportPrintPage })));
@@ -1010,6 +1011,7 @@ export default function ShippingModule() {
       <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">جاري التحميل…</div>}>
         <Routes>
           <Route path="print/label/:waybill" element={<WaybillPrintPage />} />
+          <Route path="print/labels" element={<LabelsPrintPage />} />
           <Route path="print/dispatch/:sheetId" element={<DispatchPrintPage />} />
           <Route path="print/sheets" element={<SheetsPrintPage />} />
           <Route path="print/report/:reportId" element={<ReportPrintPage />} />

@@ -90,6 +90,44 @@ function SignBoxes({ left, right }: { left: string; right: string }) {
   );
 }
 
+export function LabelsPrintPage() {
+  const [params, setParams] = useSearchParams();
+  const bills = parseWaybillList(params.get("waybills") || "");
+  const layout = params.get("layout") || "1";
+  const [rows, setRows] = useState<Ship[]>([]);
+  useEffect(() => {
+    void loadShipmentsByWaybills(bills).then(setRows);
+  }, [params]);
+  const perPage = layout === "3" ? 3 : 1;
+  return (
+    <ShippingPrintLayout title="طباعة بوالص" page={layout === "_a5" || layout === "_half_a4" ? "a4" : "label"} labelSize={layout === "_a5" ? "a4" : "100x150"}>
+      <div className="shipping-print-toolbar no-print">
+        <select aria-label="تخطيط الطباعة" value={layout} onChange={(event) => setParams({ waybills: bills.join(","), layout: event.target.value })}>
+          <option value="1">1 بوليصة في الصفحة (تلت A4)</option>
+          <option value="3">3 بوليصة في الصفحة (تلت A4)</option>
+          <option value="_a5">طباعة بوليصة A5</option>
+          <option value="_half_a4">طباعة بوليصة نص A4</option>
+        </select>
+        <button type="button" onClick={() => window.print()}>طباعة</button>
+        <Link to="/shipping">رجوع</Link>
+      </div>
+      <div data-testid="selected-waybill-print" data-count={rows.length} style={{ display: "grid", gridTemplateColumns: perPage === 3 ? "1fr" : "1fr", gap: 12 }}>
+        {rows.map((row) => (
+          <div key={row.waybill} className="shipping-label" style={{ breakInside: "avoid", pageBreakInside: "avoid", border: "1px solid #222", padding: 8, minHeight: layout === "3" ? "32vh" : undefined }}>
+            <ShippingBarcode value={row.waybill} height={40} />
+            <div style={{ fontWeight: 800 }}>{row.waybill}</div>
+            <div>المستلم: {dash(row.recipient_name)}</div>
+            <div>موبايل: <span dir="ltr">{dash(row.phone1)}</span></div>
+            <div>العنوان: {dash(row.address)}</div>
+            <div>التحصيل: {money(row.cod)}</div>
+            <div>المنتج: {dash(row.product_text)}</div>
+          </div>
+        ))}
+      </div>
+    </ShippingPrintLayout>
+  );
+}
+
 export function WaybillPrintPage() {
   const { waybill = "" } = useParams();
   const [params, setParams] = useSearchParams();

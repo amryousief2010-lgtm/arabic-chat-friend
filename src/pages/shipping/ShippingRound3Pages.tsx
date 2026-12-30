@@ -433,7 +433,7 @@ function BulkBar({ rows, selected, onDone }: {
           <ScanBarcode {...ACTION_ICON} />
           <span className="shipping-action__label">Scan</span>
         </button>
-        <button type="button" className="icons-actions hidden-print" title="طباعة" onClick={() => { if (requireSelection()) window.print(); }}>
+        <button type="button" className="icons-actions hidden-print" title="طباعة" onClick={() => go(`/shipping/print/labels?waybills=${encodeURIComponent(bills)}`)}>
           <Printer {...ACTION_ICON} />
           <span className="btn-print"><span className="shipping-action__label">طباعة</span></span>
         </button>
