@@ -338,8 +338,14 @@ function BulkBar({ rows, onDone }: { rows: Shipment[]; onDone: () => void }) {
           <i className="fa fa-share" aria-hidden="true" />
           <span className="shipping-action__label">توجيه البيك أب للمناديب</span>
         </Link>
-        <div className="icons-actions no-pointer shipping-action-slot" aria-hidden="true" />
-        <div className="icons-actions no-pointer shipping-action-slot" aria-hidden="true" />
+        <Link className="icons-actions hidden-print" to="/shipping/sheets?type=travel" title="التوجيه لرحلة جديدة">
+          <i className="fa fa-truck" aria-hidden="true" />
+          <span className="shipping-action__label">التوجيه لرحلة جديدة</span>
+        </Link>
+        <Link className="icons-actions hidden-print" to="/shipping/members" title="توجيه الشحنات إلى شبكة الوكلاء">
+          <i className="fa fa-share-nodes" aria-hidden="true" />
+          <span className="shipping-action__label">توجيه الشحنات إلى شبكة الوكلاء</span>
+        </Link>
         <div className="icons-actions hidden-print change-target getstatus" title="تعديل حالة الشحنات" onClick={() => setSelected(rows.map((r) => r.id))}>
           <i className="fa fa-pen-to-square" aria-hidden="true" />
           <span className="shipping-action__label">تعديل حالة الشحنات</span>
@@ -877,7 +883,7 @@ export function DetailPage() {
           <div className="info-item"><span className="info-label">الراسل:</span><span className="info-value shipper-value">{row.sender_name || ""}</span></div>
           <div className="info-item"><span className="info-label">نوع الإضافة:</span><span className="info-value shipper-value">shippers_integration</span></div>
         </div>
-        <div className="info-item"><span className="info-label">حالة الشحنة:</span><span className="info-value status-value">{statusLabel(row.status_code)}</span></div>
+        <div className="info-item"><span className="info-label">حالة الشحنة:</span><span className="info-value status-value" style={{ background: "#c800ff", color: "#fff" }}>{statusLabel(row.status_code)}</span></div>
       </div>
       <form className="form-horizontal" id="add-shipment" onSubmit={(e) => e.preventDefault()}>
         <div className="clearfix">
@@ -1867,17 +1873,34 @@ export function SheetsPage() {
           <div style={{ display: "flex" }}><ul className="filters" /></div>
         </form>
       </div>
-      <div className="icons">
-        <Link to="/shipping/sheets/new" title="اضافة شيت">اضافة شيت</Link>
-        <Link to="/shipping/print/sheets" title="تصدير" style={{ marginRight: 10 }}>تصدير</Link>
+      <div className="icons sheet-icon-actions">
+        <Link to="/shipping/sheets/new" title="اضافة شيت"><i className="fa fa-plus-square" aria-hidden="true" /><span>اضافة شيت</span></Link>
+        <Link className="is-excel" to="/shipping/print/sheets" title="تصدير"><i className="fa fa-file-excel" aria-hidden="true" /><span>تصدير</span></Link>
       </div>
       <div className="messages" style={{ display: "none" }} />
       <div className="row" style={{ marginTop: 20, marginBottom: 10 }}>
-        <div className="col-md-6">
-          {shown.map((r) => (
-            <div key={r.id}>شيت رقم {r.sheet_no} — {r.sender_name || "—"} — {r.status} <Link to={`/shipping/print/dispatch/${r.id}`}>طباعة الشيت</Link></div>
-          ))}
-          {!shown.length && <p>لا توجد شيتات مطابقة.</p>}
+        <div className="col-md-12 table-scroll">
+          <table className="table table-bordered table-condensed" id="sheet_table">
+            <thead>
+              <tr>
+                <th>رقم الشيت</th>
+                <th>الراسل</th>
+                <th>الحالة</th>
+                <th>طباعة</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.sheet_no}</td>
+                  <td>{r.sender_name || "—"}</td>
+                  <td>{r.status}</td>
+                  <td><Link to={`/shipping/print/dispatch/${r.id}`}>طباعة الشيت</Link></td>
+                </tr>
+              ))}
+              {!shown.length && <tr><td colSpan={4}>لا توجد شيتات مطابقة.</td></tr>}
+            </tbody>
+          </table>
         </div>
       </div>
     </>
