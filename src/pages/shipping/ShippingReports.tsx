@@ -76,32 +76,6 @@ async function fetchAllRows<T extends { id?: string }>(table: string, columns: s
   return rows;
 }
 
-async function countShipments(apply?: (query: any) => any): Promise<number> {
-  let query = (supabase as any).from("shipping_shipments").select("id", { count: "exact", head: true });
-  if (apply) query = apply(query);
-  const { count, error } = await query;
-  if (error) throw queryError(error, "تعذر عد الشحنات");
-  return count ?? 0;
-}
-
-async function sumDeliveredCod(): Promise<number> {
-  const page = 1000;
-  let total = 0;
-  let lastId: string | null = null;
-  for (let i = 0; i < 40; i += 1) {
-    let query = (supabase as any).from("shipping_shipments").select("id, cod").eq("status_code", 5).order("id").limit(page);
-    if (lastId) query = query.gt("id", lastId);
-    const { data, error } = await query;
-    if (error) throw queryError(error, "تعذر جمع مبالغ التسليم");
-    const batch = (data || []) as { id: string; cod: number | null }[];
-    total += batch.reduce((sum, row) => sum + (Number(row.cod) || 0), 0);
-    if (batch.length < page) break;
-    lastId = batch[batch.length - 1]?.id || null;
-    if (!lastId) break;
-  }
-  return total;
-}
-
 function useReportData() {
   const { user, loading: authLoading } = useAuth();
   const [ships, setShips] = useState<ReportShipment[]>([]);
@@ -120,16 +94,14 @@ function useReportData() {
     setReady(false);
     void (async () => {
       try {
-        const [s, c, g, b, sf, su, co, op] = await Promise.all([
-          fetchAllRows<ReportShipment>("shipping_shipments", "id, waybill, status_code, cod, created_at, updated_at, courier_id, branch_id, governorate_id, failure_reason_id, sender_name"),
-          fetchAllRows<any>("shipping_couriers", "id, display_name, branch_id"),
-          fetchAllRows<any>("shipping_governorates", "id, name"),
-          fetchAllRows<any>("shipping_branches", "id, name"),
-          fetchAllRows<any>("shipping_safes", "*"),
-          fetchAllRows<any>("shipping_supply_reports", "*"),
-          fetchAllRows<any>("shipping_collection_reports", "*"),
-          fetchAllRows<any>("shipping_fin_ops", "id, op_type, amount, expense_branch, sender_branch, created_at"),
-        ]);
+        const s = await fetchAllRows<ReportShipment>("shipping_shipments", "id, waybill, status_code, cod, created_at, updated_at, courier_id, branch_id, governorate_id, failure_reason_id, sender_name");
+        const c = await fetchAllRows<any>("shipping_couriers", "id, display_name, branch_id");
+        const g = await fetchAllRows<any>("shipping_governorates", "id, name");
+        const b = await fetchAllRows<any>("shipping_branches", "id, name");
+        const sf = await fetchAllRows<any>("shipping_safes", "*");
+        const su = await fetchAllRows<any>("shipping_supply_reports", "*");
+        const co = await fetchAllRows<any>("shipping_collection_reports", "*");
+        const op = await fetchAllRows<any>("shipping_fin_ops", "id, op_type, amount, expense_branch, sender_branch, created_at");
         if (cancelled) return;
         setShips(s);
         setCouriers(c);
@@ -243,15 +215,14 @@ function ClerkSummaryDashboard() {
     let cancelled = false;
     void (async () => {
       try {
-        const [total, delivered, returned, deliveredCod, collections, supply] = await Promise.all([
-          countShipments(),
-          countShipments((query) => query.eq("status_code", 5)),
-          countShipments((query) => query.in("status_code", [7, 8, 14])),
-          sumDeliveredCod(),
-          fetchAllRows<{ id: string; total_cod: number | null }>("shipping_collection_reports", "id, total_cod"),
-          fetchAllRows<{ id: string; row_net: number | null; header_amount: number | null }>("shipping_supply_reports", "id, row_net, header_amount"),
-        ]);
+        const ships = await fetchAllRows<{ id: string; status_code: number; cod: number | null }>("shipping_shipments", "id, status_code, cod");
+        const collections = await fetchAllRows<{ id: string; total_cod: number | null }>("shipping_collection_reports", "id, total_cod");
+        const supply = await fetchAllRows<{ id: string; row_net: number | null; header_amount: number | null }>("shipping_supply_reports", "id, row_net, header_amount");
         if (cancelled) return;
+        const total = ships.length;
+        const delivered = ships.filter((row) => row.status_code === 5).length;
+        const returned = ships.filter((row) => [7, 8, 14].includes(row.status_code)).length;
+        const deliveredCod = ships.filter((row) => row.status_code === 5).reduce((sum, row) => sum + (Number(row.cod) || 0), 0);
         const collected = collections.reduce((n, r) => n + (Number(r.total_cod) || 0), 0);
         const remitted = supply.reduce((n, r) => n + (Number(r.row_net) || Number(r.header_amount) || 0), 0);
         setRows([
