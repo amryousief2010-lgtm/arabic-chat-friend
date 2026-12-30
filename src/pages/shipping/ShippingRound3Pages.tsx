@@ -1751,30 +1751,95 @@ export function AddSheetPage() {
     setMsg("تم إنشاء الشيت");
   };
   return (
-    <div className="zx-card">
-      <h2>إضافة شيت بيك أب</h2>
-      <div className="zx-form-row">
-        <label>المندوب</label>
-        <select value={courier} onChange={(e) => setCourier(e.target.value)}><option value="">اختار</option>{lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-        <label>الراسل</label>
-        <select value={sender} onChange={(e) => setSender(e.target.value)}><option value="">اختار</option>{lookups.senders.map((s) => <option key={s}>{s}</option>)}</select>
-      </div>
-      <div className="zx-actions">
-        <label><input type="radio" name="sheet-search" checked={mode === "waybill"} onChange={() => setMode("waybill")} /> رقم البوليصة</label>
-        <label><input type="radio" name="sheet-search" checked={mode === "order"} onChange={() => setMode("order")} /> رقم الطلب</label>
-        <label><input type="radio" name="sheet-search" checked={mode === "client"} onChange={() => setMode("client")} /> كود العميل</label>
-        <label><input type="radio" name="sheet-search" checked={mode === "phone"} onChange={() => setMode("phone")} /> رقم الهاتف</label>
-      </div>
-      <textarea className="w-full min-h-[100px] border rounded p-2" value={waybills} onChange={(e) => setWaybills(e.target.value)} />
-      <div>عدد الشحنات: {rows.length}</div>
-      <button type="button" className="zx-btn" onClick={() => void find()}>بحث</button>
-      <table className="table table-striped table-bordered table-condensed">
-        <thead><tr>{["رقم البوليصة", "الراسل", "المرسل اليه", "حالة الشحنة", "مبلغ التحصيل"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.id}><td>{r.waybill}</td><td>{r.sender_name || "نعام العاصمة"}</td><td>{r.recipient_name}</td><td>{statusLabel(r.status_code)}</td><td>{r.cod}</td></tr>)}</tbody>
-      </table>
-      <button type="button" className="zx-btn" onClick={() => void save()}>اضافة</button>
-      {msg && <p>{msg}</p>}
-    </div>
+    <>
+      <div className="row"><div id="success">{msg}</div></div>
+      <form id="sheet_form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <input type="hidden" name="store_sheet" />
+        <input type="hidden" id="shipments_input" name="shipments" />
+        <div className="row">
+          <input type="hidden" id="sheet_type" name="sheet_type" value="pickup" />
+          <div className="col-md-4">
+            <label className="col-md-4">المندوب</label>
+            <div className="col-md-8" style={{ padding: 0 }}>
+              <select className="col-md-8" id="courier" value={courier} onChange={(e) => setCourier(e.target.value)}>
+                <option value="">اختار</option>
+                {lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="col-md-4" id="shipper_name">
+            <label className="col-md-4">الراسل</label>
+            <div className="col-md-8" style={{ padding: 0 }}>
+              <select className="col-md-8" id="shipper_id" value={sender} onChange={(e) => setSender(e.target.value)}>
+                <option value="">اختار</option>
+                {lookups.senders.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </div>
+          </div>
+          <input type="hidden" id="sheet_status_select" name="status_id" />
+        </div>
+        <div className="row">
+          <div className="col-md-4" style={{ marginTop: 20 }}>
+            <div className="col-md-12" style={{ padding: 0 }}>
+              <div className="col-md-3" style={{ marginTop: 10, fontSize: 16, width: "31%" }}>
+                رقم البوليصة
+                <input id="waybills" type="checkbox" checked={mode === "waybill"} onChange={() => setMode("waybill")} />
+              </div>
+              <div className="col-md-3" style={{ marginTop: 10, fontSize: 16, width: "31%" }}>
+                رقم الطلب
+                <input id="orders" type="checkbox" checked={mode === "order"} onChange={() => setMode("order")} />
+              </div>
+              <div className="col-md-3" style={{ marginTop: 10, fontSize: 16, width: "31%" }}>
+                كود العميل
+                <input id="clients" type="checkbox" checked={mode === "client"} onChange={() => setMode("client")} />
+              </div>
+              <textarea className="col-md-12" id="shipments" style={{ height: 150 }} value={waybills} onChange={(e) => setWaybills(e.target.value)} onBlur={() => void find()} />
+              <div className="col-md-6" style={{ marginTop: 10, fontSize: 16 }}>
+                رقم الهاتف
+                <input id="search_field" type="checkbox" checked={mode === "phone"} onChange={() => setMode("phone")} />
+              </div>
+              <button type="button" className="btn blue" onClick={() => void find()}>بحث</button>
+            </div>
+          </div>
+          <div className="col-md-8" style={{ marginTop: 25 }}>
+            <label className="col-md-6" style={{ fontSize: 20, fontWeight: 600 }}>عدد الشحنات: <span id="shipments_count">{rows.length}</span></label>
+            <table className="table table-bordered table-condensed dataTable table-vertical-center checkboxs js-table-sortable" id="example" style={{ background: "#fff" }}>
+              <thead style={{ backgroundColor: "white" }}>
+                <tr>
+                  <th>رقم البوليصة</th>
+                  <th>رقم الطلب</th>
+                  <th>الراسل</th>
+                  <th>المرسل اليه</th>
+                  <th>المنطقة</th>
+                  <th>حالة الشحنة</th>
+                  <th>مبلغ التحصيل</th>
+                  <th>حذف</th>
+                </tr>
+              </thead>
+              <tbody id="table_body">
+                {rows.map((r) => (
+                  <tr key={r.id}>
+                    <td>{r.waybill}</td>
+                    <td>{r.order_id || ""}</td>
+                    <td>{r.sender_name || "نعام العاصمة"}</td>
+                    <td>{r.recipient_name}</td>
+                    <td />
+                    <td>{statusLabel(r.status_code)}</td>
+                    <td>{r.cod}</td>
+                    <td><button type="button" onClick={() => setRows((prev) => prev.filter((row) => row.id !== r.id))}>حذف</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div className="row">
+          <div className="col-md-12">
+            <input className="btn blue pull-left col-md-3 add-btn" style={{ width: "auto", marginTop: 18 }} type="submit" value="اضافة" />
+          </div>
+        </div>
+      </form>
+    </>
   );
 }
 
