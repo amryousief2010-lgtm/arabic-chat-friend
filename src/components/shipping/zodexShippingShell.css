@@ -48,3 +48,13 @@
 }
 .zx-shell .zx-filter-actions { display: flex; gap: 8px; justify-content: flex-start; margin-top: 8px; }
 .zx-shell .icons-actions { display: inline-flex; flex-direction: column; align-items: center; }
+.zx-shell.navigation-shell { --color-sidebar: #662D8C !important; --color-navbar: #4b2168 !important; }
+.zx-shell .page-sidebar-wrapper,
+.zx-shell .page-sidebar { background: #662D8C !important; }
+.zx-shell .page-logo { background: #4b2168 !important; }
+.zx-shell .system-accordion-heading { background: #000 !important; color: #fff !important; }
+.zx-shell .filter-search { display: block; min-height: 62px; margin-bottom: 8px; }
+.zx-shell .filter-search > label,
+.zx-shell .filter-search > .col-md-8 { float: none; width: 100%; display: block; padding: 0; }
+.zx-shell .filter-search > label { height: 18px; margin: 0 0 8px; font-size: 12px; white-space: nowrap; }
+.zx-shell .filter-search .form-control { height: 36px; min-height: 36px; }
