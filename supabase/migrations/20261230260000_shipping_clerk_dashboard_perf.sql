@@ -42,6 +42,32 @@ CREATE POLICY shipping_accounts_read ON public.shipping_fin_ops
   FOR SELECT TO authenticated
   USING ((SELECT public.shipping_staff_access()));
 
+DROP POLICY IF EXISTS shipping_accounts_read ON public.shipping_collection_items;
+CREATE POLICY shipping_accounts_read ON public.shipping_collection_items
+  FOR SELECT TO authenticated
+  USING ((SELECT public.shipping_staff_access()));
+
+DROP POLICY IF EXISTS shipping_accounts_read ON public.shipping_supply_items;
+CREATE POLICY shipping_accounts_read ON public.shipping_supply_items
+  FOR SELECT TO authenticated
+  USING ((SELECT public.shipping_staff_access()));
+
+DROP POLICY IF EXISTS shipping_accounts_read ON public.shipping_collection_reports;
+CREATE POLICY shipping_accounts_read ON public.shipping_collection_reports
+  FOR SELECT TO authenticated
+  USING ((SELECT public.shipping_staff_access()));
+
+DROP POLICY IF EXISTS shipping_accounts_read ON public.shipping_supply_reports;
+CREATE POLICY shipping_accounts_read ON public.shipping_supply_reports
+  FOR SELECT TO authenticated
+  USING ((SELECT public.shipping_staff_access()));
+
+DROP POLICY IF EXISTS shipping_access ON public.shipping_status_history;
+CREATE POLICY shipping_access ON public.shipping_status_history
+  FOR ALL TO authenticated
+  USING ((SELECT public.shipping_staff_access()))
+  WITH CHECK ((SELECT public.shipping_staff_access()));
+
 CREATE OR REPLACE FUNCTION public.shipping_performance_snapshot(
   p_from date,
   p_to date,

@@ -92,7 +92,7 @@
 .zx-shell #returned_data + .buttons { margin-top: -24px !important; }
 .zx-shell .innerLR #example { margin-top: -20px; }
 .zx-shell .ship-stat-hero { margin-top: -3px; }
-.zx-shell .zx-all-shipments-scroll { margin-top: -75px; }
+.zx-shell .zx-all-shipments-scroll { margin-top: 0; }
 .zx-shell #add_shipment_form .row { margin-top: 10px; }
 .zx-shell #add_shipment_form .section > .row { margin-top: 0; }
 .zx-shell #add_shipment_form .section > .row > .row { margin-top: 10px; }
