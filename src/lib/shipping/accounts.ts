@@ -100,11 +100,23 @@ export function cashReport(input: {
 }) {
   const revenue = input.shipping + input.returns + input.exchange + input.overweight + input.extra + input.other;
   const margin = revenue - input.commissions;
-  return { revenue, margin, netProfit: margin - input.expenses };
+  return { revenue, margin, commissions: input.commissions, expenses: input.expenses, netProfit: revenue - input.expenses };
+}
+
+export function isExpenseOp(opType: string, dataset?: string | null) {
+  if (dataset === "expenses") return true;
+  if (FIN_OP_TYPES.some((t) => t.name === opType && t.nature === "expense")) return true;
+  return opType.startsWith("مصروف");
+}
+
+export function safeSourceKey(kind: string, memberCode: string | null | undefined, displayName: string) {
+  const code = (memberCode || "").trim();
+  return `${kind}:${code || `name:${displayName}`}`;
 }
 
 export const ACCOUNTANT_REVIEW_FLAGS = [
   { flag: "fin_ops_blank_source_2074", label: "عمليات بلا مصدر", count: 2074 },
   { flag: "cash_report_vs_supply_reports_12156", label: "فرق تقرير الخزنة عن تقارير التوريد", count: 12156 },
   { flag: "courier_commission_88472_vs_unpaid_0", label: "عمولة المناديب 88,472 مقابل غير مدفوع 0", count: 88472 },
+  { flag: "expenses_blank_source_10", label: "10 مصروفات بلا مصدر وقيمتها صفر", count: 10 },
 ] as const;
