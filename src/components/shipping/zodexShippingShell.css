@@ -55,6 +55,8 @@
 .zx-shell .panel-heading.system-accordion-heading { background: #000 !important; background-color: #000 !important; color: #fff !important; }
 .zx-shell .filter-search.col-md-3 { width: 216px !important; float: right; margin-inline-end: 15px; }
 .zx-shell .icons-actions { width: 85px; min-height: 109px; }
+.zx-shell .page-sidebar-menu > li.open > .sub-menu { display: block !important; }
+.zx-shell .page-sidebar-menu .sub-menu > li > a { display: flex; align-items: center; min-height: 28px; padding: 5px 12px; }
 .zx-shell .filter-search { display: block; min-height: 62px; margin-bottom: 8px; }
 .zx-shell .filter-search > label,
 .zx-shell .filter-search > .col-md-8 { float: none; width: 100%; display: block; padding: 0; }
