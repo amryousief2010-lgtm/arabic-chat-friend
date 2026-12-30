@@ -16,6 +16,7 @@ import {
 } from "@/lib/shipping/statusModel";
 import { maskShippingPhone, shippingCan } from "@/lib/shipping/permissions";
 import { visibleForShippingScope } from "@/lib/shipping/employeeRoles";
+import { openZodexDatePicker, ZodexDateInput } from "@/components/shipping/ZodexDateInput";
 import { normalizeImportPhone } from "@/lib/shipping/importNormalize";
 import { orderCod } from "@/lib/shipping/liveSync";
 import { parseWaybillList } from "@/lib/shipping/print";
@@ -217,8 +218,8 @@ function FilterBar({ filters, setFilters, onSearch, onReset }: {
                   {field("الراسل", <select className="inputs form-control" value={filters.sender} onChange={(e) => set("sender", e.target.value)}><option value="">اختار</option>{lookups.senders.map((s) => <option key={s} value={s}>{s}</option>)}</select>)}
                   {field("عهدة العضو", <select className="inputs form-control" value={filters.courier} onChange={(e) => set("courier", e.target.value)}><option value="">اختار</option>{lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>)}
                   {field("حالة الشحنة", <select className="filter-multi form-control inputs" id="status" value={filters.status} onChange={(e) => set("status", e.target.value)}><option value="">اختار</option>{SHIPPING_STATUSES.filter((s) => s.code !== 0).map((s) => <option key={s.code} value={s.code}>{s.nameAr}</option>)}</select>)}
-                  {field("الحالة من", <input className="inputs form-control input-circle" id="date_from_status" type="date" value={filters.statusFrom} onChange={(e) => set("statusFrom", e.target.value)} placeholder="تاريخ الحالة" />)}
-                  {field("الحالة الى", <input className="inputs form-control input-circle" id="date_to_status" type="date" value={filters.statusTo} onChange={(e) => set("statusTo", e.target.value)} placeholder="تاريخ الحالة" />)}
+                  {field("الحالة من", <ZodexDateInput className="inputs form-control input-circle" id="date_from_status" value={filters.statusFrom} onChange={(value) => set("statusFrom", value)} placeholder="تاريخ الحالة" title="تاريخ الحالة" />)}
+                  {field("الحالة الى", <ZodexDateInput className="inputs form-control input-circle" id="date_to_status" value={filters.statusTo} onChange={(value) => set("statusTo", value)} placeholder="تاريخ الحالة" title="تاريخ الحالة" />)}
                 </div>
                 <div className="row">
                   {field("المدينة", <select className="form-control filter-multi inputs" id="govID" value={filters.gov} onChange={(e) => set("gov", e.target.value)}><option value="">اختار المدينة</option>{lookups.governorates.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select>)}
@@ -239,8 +240,8 @@ function FilterBar({ filters, setFilters, onSearch, onReset }: {
                   {field("منطقة البيك أب", <select className="inputs form-control input-circle" id="pickup_area_select" value={filters.pickupArea} onChange={(e) => set("pickupArea", e.target.value)}><option value="">اختار</option>{lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>)}
                 </div>
                 <div className="row">
-                  {field("تاريخ انشاء الشحنة (من)", <input className="inputs form-control input-circle" id="date_from" type="date" value={filters.from} onChange={(e) => set("from", e.target.value)} />)}
-                  {field("تاريخ انشاء الشحنة (الى)", <input className="inputs form-control input-circle" id="date_to" type="date" value={filters.to} onChange={(e) => set("to", e.target.value)} />)}
+                  {field("تاريخ انشاء الشحنة (من)", <ZodexDateInput className="inputs form-control input-circle" id="date_from" value={filters.from} onChange={(value) => set("from", value)} placeholder="تاريخ انشاء الشحنة (من)" />)}
+                  {field("تاريخ انشاء الشحنة (الى)", <ZodexDateInput className="inputs form-control input-circle" id="date_to" value={filters.to} onChange={(value) => set("to", value)} placeholder="تاريخ انشاء الشحنة (الى)" />)}
                   {field("موظف المبيعات", <select className="inputs form-control" value={filters.sales} onChange={(e) => set("sales", e.target.value)}><option value="">اختار</option>{lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>)}
                   {field("موظف خدمة العملاء", <select className="inputs form-control" value={filters.agent} onChange={(e) => set("agent", e.target.value)}><option value="">اختار</option>{lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>)}
                   {field("موجهة الى", <select className="inputs form-control" value={filters.directed} onChange={(e) => set("directed", e.target.value)}><option value="">اختار</option>{lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>)}
@@ -1375,13 +1376,13 @@ export function PickupPage() {
                 <div className="col-md-3 filter-search" style={{ padding: "2px 15px" }}>
                   <label className="col-md-4" style={{ padding: 0 }}>من</label>
                   <div className="col-md-8 input-group date form_advance_datetime" style={{ padding: 0 }}>
-                    <input className="inputs form-control input-circle" id="date_from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+                    <ZodexDateInput className="inputs form-control input-circle" id="date_from" value={from} onChange={setFrom} />
                   </div>
                 </div>
                 <div className="col-md-3 filter-search" style={{ padding: "2px 15px" }}>
                   <label className="col-md-4" style={{ padding: 0 }}>إلي</label>
                   <div className="col-md-8 input-group date form_advance_datetime" style={{ padding: 0 }}>
-                    <input className="inputs form-control input-circle" id="date_to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+                    <ZodexDateInput className="inputs form-control input-circle" id="date_to" value={to} onChange={setTo} />
                   </div>
                 </div>
                 <div className="col-md-12" style={{ padding: "2px 15px", marginTop: -10 }}>
@@ -1396,11 +1397,11 @@ export function PickupPage() {
         <span id="msg-notSelect" style={{ color: "red" }}>{msg}</span>
         <div className="tools shipping-actions pickup-actions">
           <input className="counter-select" type="hidden" value={selected.length} />
-          <button type="button" className="icons-actions hidden-print check-shipments" title="فحص الشحنات" onClick={() => navigate("/shipping/check")}><ScanBarcode {...ACTION_ICON} /><span className="shipping-action__label">فحص الشحنات</span></button>
-          <button type="button" className="icons-actions hidden-print" title="اضف شيت" onClick={() => navigate("/shipping/sheets/new")}><Package {...ACTION_ICON} /><span className="shipping-action__label">اضف شيت</span></button>
-          <button type="button" className="icons-actions hidden-print print" title="طباعة" onClick={() => { if (requireSelection()) window.print(); }}><Printer {...ACTION_ICON} /><span className="shipping-action__label">طباعة</span></button>
-          <button type="button" className="icons-actions hidden-print print-label" title="طباعة ملصق" onClick={() => { if (!requireSelection()) return; const waybill = chosenRows[0]?.waybill; navigate(waybill ? `/shipping/print/label/${waybill}` : "/shipping/print/sheets"); }}><ThermalPrinterIcon /><span className="shipping-action__label">طباعة ملصق</span></button>
-          <button type="button" className="icons-actions hidden-print change-target" title="توجيه البيك أب للمناديب" onClick={() => { if (requireSelection()) navigate("/shipping/dispatch"); }}><Forward {...ACTION_ICON} /><span className="shipping-action__label">توجيه البيك أب للمناديب</span></button>
+          <button type="button" className="icons-actions hidden-print check-shipments" title="فحص الشحنات" aria-label="فحص الشحنات" onClick={() => navigate("/shipping/check")}><ScanBarcode {...ACTION_ICON} /></button>
+          <button type="button" className="icons-actions hidden-print" title="اضف شيت" aria-label="اضف شيت" onClick={() => navigate("/shipping/sheets/new")}><Package {...ACTION_ICON} /></button>
+          <button type="button" className="icons-actions hidden-print print" title="طباعة" aria-label="طباعة" onClick={() => { if (requireSelection()) window.print(); }}><Printer {...ACTION_ICON} /></button>
+          <button type="button" className="icons-actions hidden-print print-label" title="طباعة ملصق" aria-label="طباعة ملصق" onClick={() => { if (!requireSelection()) return; const waybill = chosenRows[0]?.waybill; navigate(waybill ? `/shipping/print/label/${waybill}` : "/shipping/print/sheets"); }}><ThermalPrinterIcon /></button>
+          <button type="button" className="icons-actions hidden-print change-target" title="توجيه البيك أب للمناديب" aria-label="توجيه البيك أب للمناديب" onClick={() => { if (requireSelection()) navigate("/shipping/dispatch"); }}><Forward {...ACTION_ICON} /></button>
         </div>
         <div className="table-scroll">
           <table className="table table-bordered table-condensed dataTable table-vertical-center checkboxs js-table-sortable" id="example" style={{ background: "#fff" }}>
@@ -1664,15 +1665,15 @@ export function DelayedPage() {
               <div className="delayed-field">
                 <label className="hidden-print">من التاريخ</label>
                 <div className="input-group date form_advance_datetime">
-                  <input className="inputs form-control" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-                  <span className="input-group-btn"><button type="button" className="btn default date-set"><i className="fa fa-calendar" /></button></span>
+                  <ZodexDateInput className="inputs form-control" value={from} onChange={setFrom} />
+                  <span className="input-group-btn"><button type="button" className="btn default date-set" onClick={openZodexDatePicker}><i className="fa fa-calendar" /></button></span>
                 </div>
               </div>
               <div className="delayed-field">
                 <label className="hidden-print">إلي التاريخ</label>
                 <div className="input-group date form_advance_datetime">
-                  <input className="inputs form-control" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-                  <span className="input-group-btn"><button type="button" className="btn default date-set"><i className="fa fa-calendar" /></button></span>
+                  <ZodexDateInput className="inputs form-control" value={to} onChange={setTo} />
+                  <span className="input-group-btn"><button type="button" className="btn default date-set" onClick={openZodexDatePicker}><i className="fa fa-calendar" /></button></span>
                 </div>
               </div>
               <div className="delayed-field">
@@ -1771,7 +1772,7 @@ export function CourierShipmentsPage() {
                   </select>
                 </div>
               </div>
-              <input className="col-md-2 btn blue search-btn" type="submit" value="بحث" />
+              <input className="col-md-2 btn blue search-btn" type="submit" value="" aria-label="بحث" title="بحث" />
             </div>
           </form>
           <div className="courier_info col-md-2" style={{ display: "none", marginRight: -75, textAlign: "center" }} />
@@ -1886,15 +1887,15 @@ export function SheetsPage() {
             <div className="col-md-4 filter-search mb-4">
               <label className="col-md-3">من</label>
               <div className="col-md-9 input-group date form_advance_datetime">
-                <input className="inputs form-control" id="date_from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-                <span className="input-group-btn"><button type="button" className="btn date-set"><i className="fa fa-calendar" /></button></span>
+                <ZodexDateInput className="inputs form-control" id="date_from" value={from} onChange={setFrom} />
+                <span className="input-group-btn"><button type="button" className="btn date-set" onClick={openZodexDatePicker}><i className="fa fa-calendar" /></button></span>
               </div>
             </div>
             <div className="col-md-4 filter-search mb-4">
               <label className="col-md-3">إلي</label>
               <div className="col-md-9 input-group date form_advance_datetime">
-                <input className="inputs form-control" id="date_to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-                <span className="input-group-btn"><button type="button" className="btn date-set"><i className="fa fa-calendar" /></button></span>
+                <ZodexDateInput className="inputs form-control" id="date_to" value={to} onChange={setTo} />
+                <span className="input-group-btn"><button type="button" className="btn date-set" onClick={openZodexDatePicker}><i className="fa fa-calendar" /></button></span>
               </div>
             </div>
             <div className="col-md-4 mb-4">
@@ -1906,15 +1907,15 @@ export function SheetsPage() {
           </div>
           <div className="row">
             <div className="col-md-12">
-              <input className="btn blue pull-right search-btn ms-0 mt-0" type="submit" value="بحث" />
+              <input className="btn blue pull-right search-btn sheets-search-btn ms-0 mt-0" type="submit" value="" aria-label="بحث" title="بحث" />
             </div>
           </div>
           <div style={{ display: "flex" }}><ul className="filters" /></div>
         </form>
       </div>
       <div className="icons sheet-icon-actions">
-        <Link to="/shipping/sheets/new" title="اضافة شيت"><i className="fa fa-plus-square" aria-hidden="true" /><span>اضافة شيت</span></Link>
-        <Link className="is-excel" to="/shipping/print/sheets" title="تصدير"><i className="fa fa-file-excel" aria-hidden="true" /><span>تصدير</span></Link>
+        <Link to="/shipping/sheets/new" title="اضافة شيت" aria-label="اضافة شيت"><i className="fa fa-plus-square" aria-hidden="true" /></Link>
+        <Link className="is-excel" to="/shipping/print/sheets" title="تصدير" aria-label="تصدير"><i className="fa fa-file-excel" aria-hidden="true" /></Link>
       </div>
       <div className="messages" style={{ display: "none" }} />
       <div className="row" style={{ marginTop: 20, marginBottom: 10 }}>
@@ -2118,8 +2119,9 @@ export function InventoryPage() {
           </div>
           <div className="col-md-8 col-sm-12">
             <div className="form-group" style={{ marginBottom: 0 }}>
-              <label style={{ fontWeight: 700, marginBottom: 8, fontSize: 14, color: "#2c3e50" }}>
+              <label style={{ fontWeight: 700, marginBottom: 8, fontSize: 14, color: "#2c3e50", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <ScanBarcode width={22} height={22} aria-label="عمل سكان بالباركود" />
                   <span>سكان ارقام البوالص الموجودة فعلياً في الفرع:</span>
                 </span>
                 <span className="badge" id="scanned_badge" style={{ backgroundColor: "#3598dc", fontSize: 12, fontWeight: 600 }}>
@@ -2128,7 +2130,6 @@ export function InventoryPage() {
               </label>
               <textarea className="form-control" id="shipments_scan" name="shipments_waybills" style={{ width: "100%", height: 120, border: "2px dashed #3598dc", borderRadius: 8 }} value={text} onChange={(e) => setText(e.target.value)} placeholder="ضع المؤشر هنا وقم بمسح البوالص بالباركود مباشرة (كل بوليصة في سطر)..." />
               <small className="text-muted" style={{ display: "block", marginTop: 6, color: "#777", fontSize: 12 }}>* قم بمسح بوالص الشحن باستخدام جهاز قارئ الباركود، وسيتم إدراج كل بوليصة تلقائيا</small>
-              <Link to="/shipping/print/inventory">طباعة تقرير الجرد</Link>
               {msg && <div>{msg}</div>}
             </div>
           </div>

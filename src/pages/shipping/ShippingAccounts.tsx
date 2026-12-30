@@ -12,6 +12,7 @@ import {
   supplyLine, supplyReportTotals,
 } from "@/lib/shipping/accounts";
 import { returnCostAllowed, statusLabel } from "@/lib/shipping/statusModel";
+import { openZodexDatePicker, ZodexDateInput } from "@/components/shipping/ZodexDateInput";
 
 function money(n: number | null | undefined) {
   return Number(n || 0).toLocaleString("en-US");
@@ -410,8 +411,8 @@ export function CashReportPage() {
                 <div className="filter-field-group filter-search" style={{ zIndex: 1 }}>
                   <label>إلي التاريخ</label>
                   <div className="input-group date form_datetime custom-date-group">
-                    <input className="inputs form-control" id="to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-                    <span className="input-group-btn"><button type="button" className="btn default date-set"><i className="fa fa-calendar" /></button></span>
+                    <ZodexDateInput className="inputs form-control" id="to" value={to} onChange={setTo} />
+                    <span className="input-group-btn"><button type="button" className="btn default date-set" onClick={openZodexDatePicker}><i className="fa fa-calendar" /></button></span>
                   </div>
                 </div>
                 <div className="filter-actions-group">
