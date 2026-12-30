@@ -16,7 +16,7 @@ import { normalizeImportPhone } from "@/lib/shipping/importNormalize";
 import { orderCod } from "@/lib/shipping/liveSync";
 import { parseWaybillList } from "@/lib/shipping/print";
 import { cairoDay, cairoStamp, prepaidOf, productTextFromItems } from "@/lib/shipping/display";
-import { useShippingLookups } from "@/lib/shipping/lookups";
+import { useShippingLookups, type LookupOption } from "@/lib/shipping/lookups";
 import { downloadZodexExcelTemplate, mapExcelRows, type ExcelShipmentRow } from "@/lib/shipping/excelImport";
 import { COC_TERMS_SECTIONS, COC_TERMS_TITLE } from "./cocTerms";
 import { IconTile, Pager, Portlet } from "@/components/shipping/zodexUi";
@@ -91,6 +91,21 @@ const EXTRA_COLUMNS = [
   "منطقة الراسل الفرعى", "العنوان", "اسم المنتج", "كود العميل", "رقم الطلب", "الملاحظات",
   "فرع", "المحافظة", "نوع الخدمة", "موعد التأجيل", "موبايل 2",
 ] as const;
+
+async function nextWaybill() {
+  const { data } = await (supabase as any).from("shipping_shipments").select("waybill").ilike("waybill", "ZX%").order("created_at", { ascending: false }).limit(200);
+  let max = 800000000;
+  for (const row of data || []) {
+    const n = Number(String(row.waybill || "").replace(/^ZX/i, "").replace(/[PR]$/i, ""));
+    if (Number.isFinite(n) && n > max) max = n;
+  }
+  for (let i = 1; i < 8; i++) {
+    const candidate = `ZX${max + i}`;
+    const exists = await (supabase as any).from("shipping_shipments").select("id").eq("waybill", candidate).maybeSingle();
+    if (!exists.data) return candidate;
+  }
+  return `ZX${Date.now()}`;
+}
 
 function waybillClause(term: string) {
   const value = term.trim();
@@ -464,7 +479,24 @@ export function NewShipmentPage() {
   });
   const [err, setErr] = useState<string | null>(null);
   const [prefillMsg, setPrefillMsg] = useState<string | null>(null);
+  const [branchChoices, setBranchChoices] = useState<LookupOption[]>([]);
   const set = (key: keyof typeof form, value: string | boolean) => setForm((prev) => ({ ...prev, [key]: value }));
+
+  useEffect(() => {
+    void (async () => {
+      const { data: user } = await supabase.auth.getUser();
+      if (!user.user) return;
+      const scope = await (supabase as any).from("shipping_user_scopes").select("branch_id").eq("user_id", user.user.id).maybeSingle();
+      const scoped = scope.data?.branch_id as string | null;
+      if (scoped) {
+        setForm((prev) => ({ ...prev, branch: scoped }));
+        setBranchChoices(lookups.branches.filter((b) => b.id === scoped));
+        return;
+      }
+      setBranchChoices(lookups.branches);
+      if (lookups.branches.length === 1) setForm((prev) => ({ ...prev, branch: lookups.branches[0].id }));
+    })();
+  }, [lookups.branches]);
 
   const lookupPhone = async () => {
     if (!form.phone1.trim()) { setPrefillMsg("اكتب رقم الموبايل أولاً"); return; }
@@ -500,11 +532,11 @@ export function NewShipmentPage() {
 
   const save = async () => {
     setErr(null);
-    const waybill = form.waybill.trim().toUpperCase();
-    if (!/^ZX[0-9]+[PR]?$/.test(waybill) || !form.phone1 || !form.recipient_name || !form.address || !form.cod || !form.area) {
-      setErr("البوليصة واسم المستلم والموبايل والعنوان والمنطقة والتحصيل مطلوبة");
+    if (!form.phone1 || !form.recipient_name || !form.address || !form.cod || !form.area) {
+      setErr("اسم المستلم والموبايل والعنوان والمنطقة والتحصيل مطلوبة");
       return;
     }
+    const waybill = await nextWaybill();
     const { data: user } = await supabase.auth.getUser();
     let orderId: string | null = null;
     if (form.order_number.trim()) {
@@ -553,7 +585,7 @@ export function NewShipmentPage() {
           <div className="row" style={{ marginTop: 10 }}>
             <div className="col-lg-6">
               <label className="col-md-3">عنوان الراسل الفرعى</label>
-              <div className="col-md-9"><textarea className="form-control" value={form.sender_address} onChange={(e) => set("sender_address", e.target.value)} /></div>
+              <div className="col-md-9"><textarea className="form-control" rows={1} value={form.sender_address} onChange={(e) => set("sender_address", e.target.value)} /></div>
             </div>
             <div className="col-lg-6">
               <label className="col-md-3">منطقة الراسل الفرعى</label>
@@ -576,7 +608,7 @@ export function NewShipmentPage() {
               <input className="form-control dashed-border-green fixNumbers" value={form.phone1} onChange={(e) => set("phone1", e.target.value)} placeholder="اكتب رقم الموبايل ثم أضغط Enter" style={{ flex: "1 1 145px", minWidth: 135 }} />
               <button type="button" className="btn blue search_phone" onClick={() => void lookupPhone()}>بحث برقم الهاتف</button>
               <button type="button" className="btn blue" title="عرض نسبة التسليم لهذا الرقم" onClick={() => void lookupPhone()}>استعلام</button>
-              <button type="button" className="btn blue" onClick={() => void lookupPhone()}>عرض الشحنات السابقة</button>
+              <button type="button" className="btn blue" style={{ display: "none" }} onClick={() => void lookupPhone()}>عرض الشحنات السابقة</button>
             </div>
           </div>
           <div className="col-lg-6 col-xs-12">
@@ -597,7 +629,7 @@ export function NewShipmentPage() {
         <div className="row" style={{ marginTop: 10 }}>
           <div className="col-lg-6 col-xs-12">
             <label className="col-md-3">العنوان <span className="text-danger">*</span></label>
-            <div className="col-md-9"><textarea className="form-control dashed-border-green" value={form.address} onChange={(e) => set("address", e.target.value)} /></div>
+            <div className="col-md-9"><textarea className="form-control dashed-border-green" rows={2} value={form.address} onChange={(e) => set("address", e.target.value)} /></div>
           </div>
           <div className="col-lg-3 col-xs-12">
             <label className="col-md-4">المنطقة <span className="text-danger">*</span></label>
@@ -625,7 +657,7 @@ export function NewShipmentPage() {
         <div className="row" style={{ marginTop: 10 }}>
           <div className="col-lg-6 col-xs-12">
             <label className="col-md-3 col-xs-2">اسم المنتج</label>
-            <div className="col-md-9 col-xs-10"><textarea className="form-control" value={form.product_text} onChange={(e) => set("product_text", e.target.value)} /></div>
+            <div className="col-md-9 col-xs-10"><textarea className="form-control" rows={2} value={form.product_text} onChange={(e) => set("product_text", e.target.value)} /></div>
           </div>
           <div className="col-md-3 col-xs-12">
             <label className="col-md-4">مبلغ التحصيل <span className="text-danger">*</span></label>
@@ -644,7 +676,8 @@ export function NewShipmentPage() {
         <div className="row" style={{ marginTop: 10 }}>
           <div className="col-lg-6 col-xs-12">
             <label className="col-lg-3">الوصف</label>
-            <div className="col-lg-6"><textarea className="form-control" value={form.description} onChange={(e) => set("description", e.target.value)} /></div>
+            <div className="col-lg-6" style={{ paddingLeft: 10 }}><textarea className="form-control" rows={2} value={form.description} onChange={(e) => set("description", e.target.value)} /></div>
+            <a className="btn col-md-3 blue" id="items_modal_btn" style={{ padding: "15px 0" }} onClick={() => void prefillFromOrder()}>سحب من المخزون</a>
           </div>
           <div className="col-lg-6 col-xs-12">
             <div className="col-md-6">
@@ -660,7 +693,7 @@ export function NewShipmentPage() {
         <div className="row" style={{ marginTop: 10 }}>
           <div className="col-lg-6 col-xs-12">
             <label className="col-md-3">الملاحظات</label>
-            <div className="col-md-9"><textarea className="form-control" value={form.notes} onChange={(e) => set("notes", e.target.value)} /></div>
+            <div className="col-md-9"><textarea className="form-control" rows={1} value={form.notes} onChange={(e) => set("notes", e.target.value)} /></div>
           </div>
           <div className="col-lg-6 col-xs-12">
             <div className="col-md-4"><label className="col-md-4">الوزن</label><div className="col-md-8"><input className="form-control" value={form.weight} onChange={(e) => set("weight", e.target.value)} /></div></div>
@@ -668,30 +701,36 @@ export function NewShipmentPage() {
             <div className="col-md-4"><label className="col-md-4">العدد</label><div className="col-md-8"><input className="form-control" value={form.quantity} onChange={(e) => set("quantity", e.target.value)} /></div></div>
           </div>
         </div>
-        <div className="row" style={{ marginTop: 10 }}>
-          <div className="col-lg-6 col-xs-12">
-            <label className="col-md-3">فرع</label>
-            <div className="col-md-9">
-              <select className="form-control dashed-border-green" value={form.branch} onChange={(e) => set("branch", e.target.value)}>
-                <option value="">فرع المهندسين</option>
-                {lookups.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </select>
+        {branchChoices.length > 1 && (
+          <div className="row" id="store_div" style={{ marginTop: 10 }}>
+            <div className="col-lg-6 col-xs-12">
+              <label className="col-md-3">فرع</label>
+              <div className="col-md-9">
+                <select className="form-control dashed-border-green" value={form.branch} onChange={(e) => set("branch", e.target.value)}>
+                  <option value="">اختار الفرع</option>
+                  {branchChoices.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+              </div>
             </div>
           </div>
-          <div className="col-lg-6 col-xs-12">
-            <label className="col-md-3">رقم البوليصة</label>
-            <div className="col-md-9"><input className="form-control" value={form.waybill} onChange={(e) => set("waybill", e.target.value)} /></div>
-          </div>
-        </div>
-        <div className="row" style={{ marginTop: 12 }}>
+        )}
+        <div className="row mt-3">
           <div className="col-12">
-            <button type="button" className="btn blue" onClick={() => void prefillFromOrder()}>سحب من المخزون</button>
-            <label className="me-1 my-2"><input type="checkbox" checked={form.received} onChange={(e) => set("received", e.target.checked)} /> تم الاستلام فى المخزن</label>
-            <select className="me-3" value={form.print_type} onChange={(e) => set("print_type", e.target.value)}>
-              <option value="label">ليبل 4*6 سم (التصميم الجديد)</option>
-              <option value="landscape">بوليصة أفقية</option>
-              <option value="none">بدون طباعة</option>
-            </select>
+            <div className="d-inline-flex align-items-center p-3 border border-success rounded">
+              <input id="received_warehouse" type="checkbox" checked={form.received} onChange={(e) => set("received", e.target.checked)} />
+              <label className="me-1 my-2" style={{ fontWeight: 100 }}>تم الاستلام فى المخزن</label>
+            </div>
+            <div className="d-inline-flex mx-2 p-3 border border-success rounded">
+              <div className="d-inline-flex align-items-center">
+                <input id="printCheckBox" type="checkbox" checked={form.print_type !== "none"} onChange={(e) => set("print_type", e.target.checked ? "label" : "none")} />
+                <span>طباعة</span>
+              </div>
+              <select className="me-3" id="printSelect" value={form.print_type} onChange={(e) => set("print_type", e.target.value)}>
+                <option value="label">ليبل 4*6 سم (التصميم الجديد)</option>
+                <option value="landscape">بوليصة أفقية</option>
+                <option value="none">بدون طباعة</option>
+              </select>
+            </div>
             <button className="btn blue submit-btn" style={{ width: 120 }} type="submit">أضافة</button>
           </div>
         </div>
@@ -828,7 +867,7 @@ export function DetailPage() {
                 {field("مبلغ التحصيل", <input className="form-control input-circle fixNumbers price" defaultValue={row.cod ?? ""} onBlur={(e) => void saveField({ cod: e.target.value ? Number(e.target.value) : null })} placeholder="أدخل مبلغ التحصيل" />)}
                 {field("حالة الشحنة", <input className="form-control input-circle" disabled value={statusLabel(row.status_code)} />, true)}
                 {field("السماح بفتح الشحنة ", <input className="form-control input-circle" defaultValue="" />)}
-                <div className="col-md-12"><input className="btn blue pull-right" type="submit" value="تعديل" /></div>
+                <div className="col-md-12"><input className="btn blue pull-right zx-detail-edit" type="submit" value="" aria-label="تعديل" title="تعديل" /></div>
               </div>
             </div>
             <div className="section">
@@ -841,6 +880,15 @@ export function DetailPage() {
                 <div className="col-md-6" style={{ marginBottom: 8 }}>
                   <label className="col-md-2" style={{ padding: 0 }}>العنوان<span className="requied">*</span></label>
                   <div className="col-md-10" style={{ padding: 0 }}><textarea className="form-control input-circle" defaultValue={row.address || ""} onBlur={(e) => void saveField({ address: e.target.value })} /></div>
+                </div>
+                <div className="col-md-6" style={{ marginBottom: 8 }}>
+                  <label className="col-md-2" style={{ padding: 0 }}> رابط الموقع كاملاً </label>
+                  <div className="col-md-6" style={{ padding: 0, position: "relative" }}>
+                    <input className="form-control input-circle text-start fixNumbers mt-3" id="location" placeholder=" رابط الموقع " style={{ direction: "ltr" }} defaultValue="" readOnly />
+                  </div>
+                  <div className="col-md-1 mt-3">
+                    <a href="https://www.google.com/maps" target="_blank" rel="noreferrer"><img height={30} width={30} alt="الموقع" src="https://cdn-icons-png.flaticon.com/512/1865/1865269.png" style={{ cursor: "pointer" }} /></a>
+                  </div>
                 </div>
               </div>
             </div>
@@ -877,8 +925,16 @@ export function DetailPage() {
                 <h3 className="col-md-12" style={{ marginTop: "auto" }}>بيانات الراسل الفرعى</h3>
                 {field("اسم الراسل الفرعى", <input className="form-control input-circle" defaultValue="" readOnly />)}
                 {field("رقم الراسل الفرعى", <input className="form-control input-circle" defaultValue="" readOnly />)}
-                {field("منطقة الراسل الفرعى", <input className="form-control input-circle" defaultValue="" readOnly />)}
-                {field("عنوان الراسل الفرعى", <input className="form-control input-circle" defaultValue="" readOnly />)}
+                {field("منطقة الراسل الفرعى", (
+                  <select className="form-control input-circle sender_sector" defaultValue="">
+                    <option value="">--اختار المنطقة--</option>
+                    {lookups.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                  </select>
+                ))}
+                <div className="col-md-6" style={{ marginBottom: 8 }}>
+                  <label className="col-md-2" style={{ padding: 0 }}> عنوان الراسل الفرعى </label>
+                  <div className="col-md-10" style={{ padding: 0 }}><textarea className="form-control input-circle" placeholder=" عنوان الراسل الفرعى " defaultValue="" readOnly /></div>
+                </div>
               </div>
             </div>
           </div>
