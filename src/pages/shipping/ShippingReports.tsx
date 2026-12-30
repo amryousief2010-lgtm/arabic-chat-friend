@@ -26,7 +26,7 @@ function printRows(title: string, rows: Row[]) {
   openPrintWindow(title, `<header><h1>${escapeHtml(title)}</h1></header><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`);
 }
 
-function ReportTable({ title, rows }: { title: string; rows: Row[] }) {
+function ReportTable({ title, rows, printTo }: { title: string; rows: Row[]; printTo?: string }) {
   const cols = rows[0] ? Object.keys(rows[0]) : [];
   return (
     <Card>
@@ -34,7 +34,9 @@ function ReportTable({ title, rows }: { title: string; rows: Row[] }) {
         <CardTitle>{title}</CardTitle>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => void exportExcel(title, rows)}>تصدير Excel</Button>
-          <Button variant="outline" onClick={() => printRows(title, rows)}>طباعة</Button>
+          {printTo
+            ? <Button variant="outline" asChild><Link to={printTo}>طباعة</Link></Button>
+            : <Button variant="outline" onClick={() => printRows(title, rows)}>طباعة</Button>}
         </div>
       </CardHeader>
       <CardContent className="overflow-x-auto">
@@ -157,7 +159,7 @@ export function ReportPage() {
     return [];
   }, [reportId, data, month]);
   if (!meta) return <div className="p-6">التقرير غير موجود</div>;
-  return <ReportTable title={meta.title} rows={rows as Row[]} />;
+  return <ReportTable title={meta.title} rows={rows as Row[]} printTo={`/shipping/print/report/${reportId}`} />;
 }
 
 export function SummaryDashboardPage() {

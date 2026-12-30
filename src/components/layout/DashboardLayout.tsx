@@ -98,13 +98,17 @@ const DashboardLayoutInner = ({ children }: DashboardLayoutProps) => {
 
 
       {/* Desktop Sidebar (collapsible, state persisted in LocalStorage) */}
-      <div className={sidebarCollapsed ? "hidden" : "hidden md:block"}>
+      <div className={sidebarCollapsed ? "hidden" : "hidden md:block"} data-print-chrome="">
         <AppSidebar />
       </div>
-      <SidebarToggleButton collapsed={sidebarCollapsed} onToggle={toggleSidebar} />
+      <div data-print-chrome="">
+        <SidebarToggleButton collapsed={sidebarCollapsed} onToggle={toggleSidebar} />
+      </div>
       
       {/* Mobile Bottom Navigation */}
-      <MobileNavigation />
+      <div data-print-chrome="">
+        <MobileNavigation />
+      </div>
       
       {/* Main Content with Pull to Refresh */}
       <main 
@@ -137,8 +141,10 @@ const DashboardLayoutInner = ({ children }: DashboardLayoutProps) => {
 
       {/* Floating Clock + Calendar widget (visible to all users on every page) */}
       <Suspense fallback={null}>
-        <ClockCalendarWidget />
-        <VoiceAssistantFab />
+        <div data-print-chrome="">
+          <ClockCalendarWidget />
+          <VoiceAssistantFab />
+        </div>
       </Suspense>
     </div>
     </DashboardLayoutContext.Provider>

@@ -455,7 +455,7 @@ export function DispatchSheetPage() {
   return (
     <div className="space-y-3 print:p-0">
       <div className="flex gap-2 print:hidden">
-        <Button onClick={() => window.print()}>طباعة شيت التوزيع</Button>
+        <Button asChild><Link to={`/shipping/print/dispatch/${sheet.id}`}>طباعة شيت التوزيع</Link></Button>
         <Button variant="outline" asChild><Link to="/shipping/dispatch">رجوع</Link></Button>
       </div>
       <Card>
@@ -523,6 +523,9 @@ export function ReceiveFromCouriersPage() {
       <CardContent className="space-y-2">
         <textarea className="w-full min-h-[140px] border rounded p-2 font-mono" value={text} onChange={(e) => setText(e.target.value)} placeholder="امسح بوالص المرتجع غير المسلَّم" />
         <Button onClick={() => void receive()}>ارتجاع للمخزن</Button>
+        <Button variant="outline" asChild>
+          <Link to={`/shipping/print/receive?bills=${encodeURIComponent(text.split(/\s+/).map((s) => s.trim().toUpperCase()).filter(Boolean).join(","))}`}>طباعة إيصال المرتجع</Link>
+        </Button>
         {msg && <div>{msg}</div>}
       </CardContent>
     </Card>
