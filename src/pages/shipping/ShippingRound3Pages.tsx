@@ -1533,37 +1533,70 @@ export function CourierShipmentsPage() {
     setShown(true);
   };
   return (
-    <div className="zx-card">
-      <h2>شحنات المناديب</h2>
-      <Portlet title="أدوات البحث">
-      <div className="zx-form-row">
-        <label>المندوب</label>
-        <select value={courier} onChange={(e) => setCourier(e.target.value)}>
-          <option value="">من فضلك اختار</option>
-          {lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <label>الراسل</label>
-        <select value={sender} onChange={(e) => setSender(e.target.value)}>
-          <option value="">اختار الراسل</option>
-          {lookups.senders.map((s) => <option key={s}>{s}</option>)}
-        </select>
-        <label>من</label><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-        <label>إلي</label><input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-        <label>شيت</label>
-        <select value={sheet} onChange={(e) => setSheet(e.target.value)}>
-          <option value="">من فضلك اختار</option>
-          {sheets.map((s) => <option key={s.id} value={s.id}>{s.sheet_no} — {s.sheet_type}{s.sender_name ? ` — ${s.sender_name}` : ""}</option>)}
-        </select>
+    <>
+      <div className="search no-print">
+        <div className="row align-center">
+          <form className="col-md-10" id="search_form" onSubmit={(e) => { e.preventDefault(); void show(); }}>
+            <input type="hidden" name="filter" />
+            <input type="hidden" id="day" name="day" />
+            <input type="hidden" name="sheet_type" />
+            <div className="row" style={{ marginBottom: 20 }}>
+              <div className="col-md-4">
+                <label className="col-md-3">المندوب</label>
+                <div className="col-md-9" style={{ padding: 0 }}>
+                  <select className="col-md-8" id="courier" aria-label="المندوب" value={courier} onChange={(e) => setCourier(e.target.value)}>
+                    <option value="">من فضلك  اختار</option>
+                    {lookups.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="col-md-4">
+                <label className="col-md-3">شيت</label>
+                <div className="col-md-9" style={{ padding: 0 }}>
+                  <select className="col-md-8 sheetSelect" id="sheet" aria-label="شيت" value={sheet} onChange={(e) => setSheet(e.target.value)}>
+                    <option value="">من فضلك  اختار</option>
+                    {sheets.map((s) => <option key={s.id} value={s.id}>{s.sheet_no} — {s.sheet_type}{s.sender_name ? ` — ${s.sender_name}` : ""}</option>)}
+                  </select>
+                </div>
+              </div>
+              <input className="col-md-2 btn blue search-btn" style={{ marginLeft: 15 }} type="submit" value="بحث" />
+            </div>
+          </form>
+          <div className="courier_info col-md-2" style={{ display: "none", marginRight: -75, textAlign: "center" }} />
+        </div>
       </div>
-      <button type="button" className="zx-btn" onClick={() => void show()}>بحث</button>
-      </Portlet>
-      {shown && (
-        <table className="table table-striped table-bordered table-condensed">
-          <thead><tr>{["البوليصة", "المستلم", "الحالة", "التحصيل", "التاريخ"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-          <tbody>{rows.map((r) => <tr key={r.id}><td><Link to={`/shipping/${r.waybill}`}>{r.waybill}</Link></td><td>{r.recipient_name}</td><td>{statusLabel(r.status_code)}</td><td>{r.cod}</td><td>{cairoDay(r.created_at)}</td></tr>)}</tbody>
-        </table>
-      )}
-    </div>
+      <div className="balance_info" style={{ display: shown ? "block" : "none" }} />
+      <div className="buttons" style={{ display: shown ? "block" : "none" }} />
+      <div className="messages" style={{ display: "none" }} />
+      <div className="errors" style={{ display: "none" }} />
+      <div className="sheet_messages" style={{ display: "none" }} />
+      <div className="shipments" style={{ display: shown ? "block" : "none" }}>
+        {shown && (
+          <table className="table table-bordered table-condensed dataTable table-vertical-center checkboxs js-table-sortable" id="example" style={{ tableLayout: "fixed", width: "100%" }}>
+            <thead>
+              <tr>
+                <th>رقم البوليصة</th>
+                <th>المرسل اليه</th>
+                <th>حالة الشحنة</th>
+                <th>مبلغ التحصيل</th>
+                <th>التاريخ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td><Link to={`/shipping/${r.waybill}`}>{r.waybill}</Link></td>
+                  <td>{r.recipient_name}</td>
+                  <td>{statusLabel(r.status_code)}</td>
+                  <td>{r.cod}</td>
+                  <td>{cairoDay(r.created_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </>
   );
 }
 
