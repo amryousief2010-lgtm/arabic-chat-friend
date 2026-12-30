@@ -1444,23 +1444,59 @@ export function DelayedPage() {
     groups.set(day, (groups.get(day) || 0) + 1);
   }
   return (
-    <div>
-      <div className="zx-card">
-        <div className="zx-form-row">
-          <label>من التاريخ</label><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-          <label>إلي التاريخ</label><input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-          <label>الفرع</label>
-          <select value={branch} onChange={(e) => setBranch(e.target.value)}>
-            <option value="">اختار</option>
-            {lookups.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-          </select>
-        </div>
-        <button type="button" className="zx-btn" onClick={() => void load()}>بحث</button>
+    <div className="delayed-page">
+      <div className="delayed-card">
+        <form onSubmit={(e) => { e.preventDefault(); void load(); }}>
+          <div className="portlet-body form">
+            <div className="delayed-filter-grid">
+              <div className="delayed-field">
+                <label className="hidden-print">من التاريخ</label>
+                <div className="input-group date form_advance_datetime">
+                  <input className="inputs form-control" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+                  <span className="input-group-btn"><button type="button" className="btn default date-set"><i className="fa fa-calendar" /></button></span>
+                </div>
+              </div>
+              <div className="delayed-field">
+                <label className="hidden-print">إلي التاريخ</label>
+                <div className="input-group date form_advance_datetime">
+                  <input className="inputs form-control" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+                  <span className="input-group-btn"><button type="button" className="btn default date-set"><i className="fa fa-calendar" /></button></span>
+                </div>
+              </div>
+              <div className="delayed-field">
+                <label className="hidden-print">الفرع</label>
+                <div>
+                  <select className="inputs form-control filter-multi" value={branch} onChange={(e) => setBranch(e.target.value)}>
+                    <option value="">اختار</option>
+                    {lookups.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div className="delayed-actions">
+              <button type="submit" className="btn blue delayed-search-btn"><span>بحث</span><i className="fa fa-search" /></button>
+            </div>
+          </div>
+        </form>
       </div>
-      <table className="table table-striped table-bordered table-condensed">
-        <thead><tr><th>تاريخ التأجيل</th><th>عدد كافة الشحنات</th></tr></thead>
-        <tbody>{[...groups.entries()].map(([day, count]) => <tr key={day}><td>{day}</td><td>{count}</td></tr>)}</tbody>
-      </table>
+      <div className="delayed-table-card">
+        <table className="table table-bordered table-condensed table-striped table-vertical-center checkboxs js-table-sortable" id="table">
+          <thead>
+            <tr>
+              <th>تاريخ التأجيل</th>
+              <th>عدد  كافة الشحنات</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...groups.entries()].map(([day, count]) => (
+              <tr key={day}>
+                <td style={{ width: 200, fontWeight: 600 }}>{day}</td>
+                <td><Link className="delayed-count-badge" to={`/shipping?q=${encodeURIComponent(day)}`}>{count}</Link></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
