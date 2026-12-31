@@ -76,7 +76,7 @@ async function fetchAllRows<T extends { id?: string }>(table: string, columns: s
   return rows;
 }
 
-function useReportData() {
+function useReportData(enabled = true) {
   const { user, loading: authLoading } = useAuth();
   const [ships, setShips] = useState<ReportShipment[]>([]);
   const [couriers, setCouriers] = useState<any[]>([]);
@@ -90,7 +90,7 @@ function useReportData() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [scopeBranchName, setScopeBranchName] = useState<string | null>(null);
   useEffect(() => {
-    if (authLoading || !user?.id) return;
+    if (!enabled || authLoading || !user?.id) return;
     let cancelled = false;
     setReady(false);
     void (async () => {
@@ -125,7 +125,7 @@ function useReportData() {
       }
     })();
     return () => { cancelled = true; };
-  }, [authLoading, user?.id]);
+  }, [enabled, authLoading, user?.id]);
   const govName = (id: string | null | undefined) => govs.find((g) => g.id === id)?.name || "بدون محافظة";
   const courierName = (id: string | null | undefined) => couriers.find((c) => c.id === id)?.display_name || "بدون مندوب";
   const branchName = (id: string | null | undefined) => branches.find((b) => b.id === id)?.name || "بدون فرع";
@@ -145,10 +145,33 @@ export function ReportsIndexPage() {
   );
 }
 
+const FAST_REPORTS = new Set(["shipment-ages", "monthly-pickup", "sender-monthly", "courier-debt", "sender-payments"]);
+
+function useFastReport(reportId: string, month: string) {
+  const { user, loading: authLoading } = useAuth();
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!FAST_REPORTS.has(reportId) || authLoading || !user?.id) return;
+    let cancelled = false;
+    setRows(null);
+    setError(null);
+    void (supabase as any).rpc("shipping_report_snapshot", { p_report: reportId, p_month: month }).then(({ data, error: err }: { data: Row[] | null; error: { message?: string } | null }) => {
+      if (cancelled) return;
+      if (err) setError(err.message || "تعذر تحميل التقرير");
+      else setRows(Array.isArray(data) ? data : []);
+    });
+    return () => { cancelled = true; };
+  }, [reportId, month, authLoading, user?.id]);
+  return { rows, error };
+}
+
 export function ReportPage() {
   const { reportId: rawReportId = "" } = useParams();
   const reportId = REPORT_ALIASES[rawReportId] || rawReportId;
-  const data = useReportData();
+  const fast = FAST_REPORTS.has(reportId);
+  const data = useReportData(!fast);
+  const fastReport = useFastReport(reportId, new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit" }).format(new Date()));
   const meta = ZODEX_REPORTS.find((r) => r.id === reportId);
   const month = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit" }).format(new Date());
   const rows = useMemo(() => {
@@ -217,6 +240,11 @@ export function ReportPage() {
     return [];
   }, [reportId, data, month]);
   if (!meta) return <div className="p-6">التقرير غير موجود</div>;
+  if (fast) {
+    if (fastReport.error) return <div className="p-6">{fastReport.error}</div>;
+    if (!fastReport.rows) return <div className="p-6">جاري التحميل…</div>;
+    return <ReportTable title={meta.title} rows={fastReport.rows} printTo={`/shipping/print/report/${reportId}`} />;
+  }
   if (!data.ready) return <div className="p-6">جاري التحميل…</div>;
   if (data.loadError) return <div className="p-6">{data.loadError}</div>;
   return <ReportTable title={meta.title} rows={rows as Row[]} printTo={`/shipping/print/report/${reportId}`} />;

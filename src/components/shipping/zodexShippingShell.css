@@ -253,8 +253,9 @@
 .zx-shell .zx-all-shipments-scroll,
 .zx-shell .zx-all-shipments-scroll .dataTables_wrapper,
 .zx-shell .zx-all-shipments-scroll .table-scrollable {
-  width: 1636px !important;
-  max-width: 1636px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow-x: auto;
 }
 .zx-shell #example.zx-all-shipments { width: 1634px !important; margin-right: 1px; }
 .zx-shell .shipping-actions { justify-content: flex-start !important; gap: 4px !important; }
@@ -715,6 +716,13 @@
 .zx-shell.zx-embedded .page-content,
 .zx-shell.zx-embedded .page-footer {
   margin-right: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+.zx-shell.zx-embedded .page-content-wrapper,
+.zx-shell.zx-embedded .page-container {
+  max-width: 100%;
+  overflow-x: hidden;
 }
 .zx-shell.zx-embedded .page-content {
   min-height: 0;

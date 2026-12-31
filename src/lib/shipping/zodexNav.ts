@@ -5,8 +5,26 @@ export type ZodexNavItem = {
   to?: string;
   perm?: ShippingPerm;
   icon?: string;
+  clerkHidden?: boolean;
   children?: ZodexNavItem[];
 };
+
+/** Routes the Zodex follow-up role «المتابعه شحنات وشكاوي العملاء» cannot open. */
+export const CLERK_BLOCKED_PATHS = [
+  "/shipping/staff",
+  "/shipping/branches/new",
+  "/shipping/whatsapp",
+  "/shipping/inventory",
+  "/shipping/inventory-log",
+  "/shipping/branch-dashboard",
+  "/shipping/branch-timings",
+] as const;
+
+export function clerkRouteBlocked(pathname: string, roles: readonly string[] | null | undefined) {
+  if (!roles?.includes("shipping_clerk")) return false;
+  if (roles.some((role) => role === "general_manager" || role === "executive_manager" || role === "shipping_ops_manager")) return false;
+  return CLERK_BLOCKED_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+}
 
 /** Same 17 top items and submenu order as the Zodex admin portal. */
 export const ZODEX_NAV: ZodexNavItem[] = [
@@ -87,22 +105,22 @@ export const ZODEX_NAV: ZodexNavItem[] = [
   { label: "طلبات العملاء (الراسلين)", to: "/shipping/requests" },
   { label: "الشكاوى و متابعتها", to: "/shipping/complaints" },
   { label: "المناطق", to: "/shipping/areas", perm: "view_areas" },
-  { label: "صلاحيات الادارة", to: "/shipping/staff" },
+  { label: "صلاحيات الادارة", to: "/shipping/staff", clerkHidden: true },
   {
     label: "الفروع",
     children: [
       { label: "عرض الفروع", to: "/shipping/branches", perm: "view_branches", icon: "icon-bar-chart" },
-      { label: "اضافة فرع", to: "/shipping/branches/new", perm: "view_branches", icon: "icon-home" },
+      { label: "اضافة فرع", to: "/shipping/branches/new", perm: "view_branches", clerkHidden: true, icon: "icon-home" },
       { label: "تقرير مؤشرات الفروع", to: "/shipping/branch-kpis", icon: "icon-home" },
-      { label: "جرد الشحنات", to: "/shipping/inventory", perm: "inventory_count", icon: "icon-rocket" },
-      { label: "عمليات جرد الشحنات", to: "/shipping/inventory-log", perm: "inventory_count", icon: "icon-rocket" },
-      { label: "داش بورد الفروع", to: "/shipping/branch-dashboard", icon: "icon-grid" },
+      { label: "جرد الشحنات", to: "/shipping/inventory", perm: "inventory_count", clerkHidden: true, icon: "icon-rocket" },
+      { label: "عمليات جرد الشحنات", to: "/shipping/inventory-log", perm: "inventory_count", clerkHidden: true, icon: "icon-rocket" },
+      { label: "داش بورد الفروع", to: "/shipping/branch-dashboard", clerkHidden: true, icon: "icon-grid" },
       { label: "شحنات الفروع", to: "/shipping/branch-shipments", icon: "icon-grid" },
-      { label: "تحديد الوقت للفروع", to: "/shipping/branch-timings", icon: "icon-grid" },
+      { label: "تحديد الوقت للفروع", to: "/shipping/branch-timings", clerkHidden: true, icon: "icon-grid" },
     ],
   },
   { label: "سيستم التخزين للتجار", to: "/shipping/stock" },
-  { label: "حملات الواتساب", to: "/shipping/whatsapp" },
+  { label: "حملات الواتساب", to: "/shipping/whatsapp", clerkHidden: true },
 ];
 
 export const MISSING_SCREENS: Record<string, string> = {

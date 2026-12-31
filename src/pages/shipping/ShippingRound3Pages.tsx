@@ -392,12 +392,14 @@ function BulkBar({ rows, selected, onDone }: {
   const applyStatus = async () => {
     if (!shippingCan(roles, "change_status")) return;
     if (!requireSelection() || !next) { setMsg("اختر الحالة والشحنات"); return; }
-    if (!window.confirm(`تأكيد تعديل حالة ${chosen.length} شحنة إلى ${statusLabel(Number(next))}؟`)) return;
+    const targets = next.split(",").map((code) => Number(code)).filter((code) => Number.isFinite(code));
+    if (!window.confirm(`تأكيد تعديل حالة ${chosen.length} شحنة إلى ${statusLabel(targets[0])}؟`)) return;
     let changed = 0;
     for (const row of chosen) {
-      if (!canTransition(row.status_code, Number(next))) continue;
-      await (supabase as any).from("shipping_shipments").update({ status_code: Number(next), updated_at: new Date().toISOString() }).eq("id", row.id);
-      await (supabase as any).from("shipping_status_history").insert({ shipment_id: row.id, from_code: row.status_code, to_code: Number(next), note: "تعديل جماعي" });
+      const target = targets.find((code) => canTransition(row.status_code, code));
+      if (target == null) continue;
+      await (supabase as any).from("shipping_shipments").update({ status_code: target, updated_at: new Date().toISOString() }).eq("id", row.id);
+      await (supabase as any).from("shipping_status_history").insert({ shipment_id: row.id, from_code: row.status_code, to_code: target, note: "تعديل جماعي" });
       changed += 1;
     }
     setMsg(changed ? `تم تعديل حالة ${changed} شحنة` : "لا يمكن نقل الشحنات المحددة إلى هذه الحالة");
@@ -448,7 +450,7 @@ function BulkBar({ rows, selected, onDone }: {
           <ClipboardList {...ACTION_ICON} />
           <span className="shipping-action__label">تصدير شيت</span>
         </button>
-        <button type="button" className="icons-actions hidden-print" title="طباعة ملصق" onClick={() => go(`/shipping/print/label/${chosen[0]?.waybill || ""}`)}>
+        <button type="button" className="icons-actions hidden-print" title="طباعة ملصق" onClick={() => go(`/shipping/print/labels?waybills=${encodeURIComponent(bills)}`)}>
           <ThermalPrinterIcon />
           <span className="btn-print"><span className="shipping-action__label">طباعة ملصق</span></span>
         </button>
@@ -478,7 +480,7 @@ function BulkBar({ rows, selected, onDone }: {
             <div className="d-flex my-3">
               <select className="input-small input-circle" id="action" style={{ width: 200 }} value={next} onChange={(e) => setNext(e.target.value)}>
                 <option value="">-- من فضلك  اختار--</option>
-                {SHIPPING_STATUSES.map((s) => <option key={s.code} value={s.code}>{s.nameAr}</option>)}
+                {SHIPPING_STATUSES.filter((s, index, all) => all.findIndex((other) => other.nameAr === s.nameAr) === index).map((s) => <option key={s.nameAr} value={SHIPPING_STATUSES.filter((other) => other.nameAr === s.nameAr).map((other) => other.code).join(",")}>{s.nameAr}</option>)}
               </select>
               <button type="button" className="btn btn-default btn-delete-ok btn-confirm mx-3" onClick={() => void applyStatus()}>تنفيذ</button>
             </div>
@@ -495,7 +497,10 @@ export function AllShipmentsPage({ status, title }: { status?: number | number[]
   const [visible, setVisible] = useState<string[]>([...ALL_COLUMNS]);
   const [colQuery, setColQuery] = useState("");
   const [colsOpen, setColsOpen] = useState(false);
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selected, setSelected] = useState<string[]>(() => {
+    try { return JSON.parse(sessionStorage.getItem("shipping-selected-ids") || "[]"); } catch { return []; }
+  });
+  useEffect(() => { sessionStorage.setItem("shipping-selected-ids", JSON.stringify(selected)); }, [selected]);
   const fullPhone = shippingCan(roles, "view_shipment");
   const lookups = useShippingLookups();
   const areaName = (id?: string | null) => lookups.areas.find((a) => a.id === id)?.name;
@@ -1902,6 +1907,7 @@ export function SheetsPage() {
   const type = sheetParams.get("type") || "pickup";
   const incomingWaybills = sheetParams.get("waybills") || "";
   const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [day, setDay] = useState<number | null>(null);
   const [waybill, setWaybill] = useState("");
   const [sender, setSender] = useState("");
@@ -1910,6 +1916,7 @@ export function SheetsPage() {
   const [to, setTo] = useState("");
   const [sheetNo, setSheetNo] = useState("");
   const load = async () => {
+    setLoading(true);
     let q = (supabase as any).from("shipping_sheets").select("*").eq("sheet_type", type).order("created_at", { ascending: false });
     if (sender) q = q.eq("sender_name", sender);
     if (courier) q = q.eq("courier_id", courier);
@@ -1927,6 +1934,7 @@ export function SheetsPage() {
       list = list.filter((r: any) => sheetIds.has(r.id));
     }
     setRows(list);
+    setLoading(false);
   };
   useEffect(() => { void load(); }, [type, incomingWaybills]);
   const shown = rows.filter((r) => !day || new Date(r.created_at).getDate() === day);
@@ -2025,7 +2033,8 @@ export function SheetsPage() {
                   <td><Link to={`/shipping/print/dispatch/${r.id}`}>طباعة الشيت</Link></td>
                 </tr>
               ))}
-              {!shown.length && <tr><td colSpan={4}>لا توجد شيتات مطابقة.</td></tr>}
+              {loading && <tr><td colSpan={4}>جاري التحميل…</td></tr>}
+              {!loading && !shown.length && <tr><td colSpan={4}>لا توجد شيتات مطابقة.</td></tr>}
             </tbody>
           </table>
         </div>

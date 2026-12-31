@@ -16,7 +16,7 @@ import { normalizeImportPhone } from "@/lib/shipping/importNormalize";
 import { formatSyncIndicator, orderCod } from "@/lib/shipping/liveSync";
 import { parseWaybillList } from "@/lib/shipping/print";
 import { cairoDay, cairoStamp, prepaidOf, productTextFromItems } from "@/lib/shipping/display";
-import { MISSING_SCREENS } from "@/lib/shipping/zodexNav";
+import { clerkRouteBlocked, MISSING_SCREENS } from "@/lib/shipping/zodexNav";
 import { ZodexShippingShell } from "@/components/shipping/ZodexShippingShell";
 import {
   AddBranchPage, BranchDashboardPage, BranchKpisPage, BranchShipmentsPage,
@@ -867,13 +867,18 @@ function OldCourierShipmentsPage() {
 
 function DeletedShipmentsPage() {
   const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
-    void (supabase as any).from("shipping_deleted_shipments").select("*").order("deleted_at", { ascending: false }).limit(50).then(({ data }: any) => setRows(data || []));
+    void (supabase as any).from("shipping_deleted_shipments").select("*").order("deleted_at", { ascending: false }).limit(50).then(({ data }: any) => {
+      setRows(data || []);
+      setLoading(false);
+    });
   }, []);
   return (
     <div className="zx-card">
       <h2>الشحنات المحذوفة</h2>
-      {!rows.length && <p>لا توجد شحنات محذوفة معروضة.</p>}
+      {loading && <p>جاري التحميل…</p>}
+      {!loading && !rows.length && <p>لا توجد شحنات محذوفة معروضة.</p>}
       {rows.map((r) => <div key={r.id}>{r.waybill || r.id}</div>)}
     </div>
   );
@@ -985,6 +990,7 @@ function OldDelayedPage() {
 }
 
 function ShippingSyncIndicator() {
+  const [ready, setReady] = useState(false);
   const [state, setState] = useState<{
     last_sync_at?: string | null;
     last_success_at?: string | null;
@@ -997,10 +1003,14 @@ function ShippingSyncIndicator() {
     let cancelled = false;
     void (async () => {
       const { data } = await (supabase as any).from("shipping_sync_state").select("last_sync_at, last_success_at, mirrored_count, pulled_count, last_error, scrape_pull_enabled").eq("id", true).maybeSingle();
-      if (!cancelled) setState(data ?? null);
+      if (!cancelled) {
+        setState(data ?? null);
+        setReady(true);
+      }
     })();
     return () => { cancelled = true; };
   }, []);
+  if (!ready) return <div className="text-xs text-muted-foreground" data-testid="shipping-sync-indicator">جاري التحميل…</div>;
   const view = formatSyncIndicator(state);
   const when = view.lastSync === "لم تتم بعد" ? view.lastSync : new Date(view.lastSync).toLocaleString("ar-EG", { timeZone: "Africa/Cairo" });
   return (
@@ -1110,9 +1120,10 @@ export default function ShippingModule() {
       </Suspense>
   );
   if (printRoute) return <div dir="rtl">{body}</div>;
+  const blocked = clerkRouteBlocked(location.pathname, roles);
   return (
     <ZodexShippingShell>
-      {body}
+      {blocked ? <div className="p-6">هذه الشاشة غير متاحة لحسابك.</div> : body}
       {!courierOnly && !location.pathname.startsWith("/shipping/home") && <ShippingSyncIndicator />}
     </ZodexShippingShell>
   );

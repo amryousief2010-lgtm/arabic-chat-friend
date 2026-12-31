@@ -7,6 +7,14 @@ import { canSeeShippingAi } from "@/lib/shipping/aiAccess";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { shippingCan } from "@/lib/shipping/permissions";
 import { ZODEX_NAV, type ZodexNavItem } from "@/lib/shipping/zodexNav";
+
+const SHEET_TITLES: Record<string, string> = {
+  pickup: "شيتات البيك أب",
+  returned: "شيتات المرتجعات",
+  travel: "شيتات السفر",
+  returned_travel: "شيتات سفر المرتجعات",
+  courier: "شيتات المناديب",
+};
 import "./zodexShippingShell.css";
 
 const ICONS: Record<string, string> = {
@@ -55,6 +63,8 @@ const CRUMBS: Record<string, string> = {
 };
 
 function allowed(item: ZodexNavItem, roles: readonly string[] | null | undefined): boolean {
+  const clerkOnly = !!roles?.includes("shipping_clerk") && !roles.some((role) => role === "general_manager" || role === "executive_manager" || role === "shipping_ops_manager");
+  if (clerkOnly && item.clerkHidden) return false;
   if (item.perm && !shippingCan(roles, item.perm)) return false;
   if (item.children) return item.children.some((child) => allowed(child, roles));
   return true;
@@ -77,7 +87,9 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [open, setOpen] = useState<string | null>("الشحنات");
   const [query, setQuery] = useState("");
-  const crumb = CRUMBS[location.pathname]
+  const sheetType = new URLSearchParams(location.search).get("type") || "pickup";
+  const crumb = (location.pathname === "/shipping/sheets" ? SHEET_TITLES[sheetType] || SHEET_TITLES.pickup : null)
+    || CRUMBS[location.pathname]
     || (location.pathname.startsWith("/shipping/reports/") ? "التقارير" : null)
     || (location.pathname.startsWith("/shipping/") && !/^\/shipping\/ZX/i.test(location.pathname) ? "الشحن" : null)
     || (location.pathname.startsWith("/shipping/") ? "تفاصيل الشحنة" : "الرئيسية");

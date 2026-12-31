@@ -23,14 +23,20 @@ function downloadCsv(name: string, rows: Row[], cols: string[]) {
 function ShipmentList({ title, apply }: { title: string; apply: (q: any) => any }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
     void (async () => {
       let q = (supabase as any).from("shipping_shipments").select("id, waybill, recipient_name, phone1, address, status_code, cod, created_at, sender_name, area_id, branch_id").order("created_at", { ascending: false }).limit(50);
       q = apply(q);
       const { data, error: err } = await q;
+      if (cancelled) return;
       if (err) setError(err.message);
       setRows(data || []);
+      setLoading(false);
     })();
+    return () => { cancelled = true; };
   }, [title]);
   return (
     <div className="zx-card">
@@ -54,7 +60,8 @@ function ShipmentList({ title, apply }: { title: string; apply: (q: any) => any 
           ))}
         </tbody>
       </table>
-      {!rows.length && !error && <p>لا توجد شحنات مطابقة.</p>}
+      {loading && <p>جاري التحميل…</p>}
+      {!loading && !rows.length && !error && <p>لا توجد شحنات مطابقة.</p>}
     </div>
   );
 }
