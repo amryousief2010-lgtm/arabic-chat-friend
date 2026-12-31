@@ -24,7 +24,7 @@ DECLARE
   v_line2 uuid := gen_random_uuid();
   v_session uuid := gen_random_uuid();
   v_note text;
-  v_out_wh uuid := gen_random_uuid();
+  v_out_wh uuid := '07ce03a3-2250-4894-b7f6-c7b79445edab';
   v_out_prod uuid := gen_random_uuid();
   v_out_item uuid;
   v_stmt uuid;
@@ -287,7 +287,10 @@ BEGIN
   PERFORM set_config('app.inventory_stock_write', 'off', true);
 
   -- Monthly outlet statement: one source key per line, lock override, reverse.
-  INSERT INTO public.warehouses (id, name) VALUES (v_out_wh, 'هايبر كارفور كشف');
+  -- Trigger auto_link_product_to_customer_warehouses links by fixed warehouse ids since migration 20261119010000.
+  INSERT INTO public.warehouses (id, name)
+  VALUES (v_out_wh, 'هايبر كارفور')
+  ON CONFLICT (id) DO NOTHING;
   PERFORM set_config('request.jwt.claim.sub', '', true);
   INSERT INTO public.products (id, name, price, barcode, cost_price, pack_weight_kg, is_active)
   VALUES (v_out_prod, 'فيليه كشف', 10, '622400320' || lpad((abs(hashtext(v_out_prod::text)) % 10000)::text, 4, '0'), 1, 0.5, false);
