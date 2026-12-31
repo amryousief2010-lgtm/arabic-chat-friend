@@ -317,5 +317,4 @@ CREATE TRIGGER trg_shipping_refresh_order_offers
   FOR EACH ROW
   EXECUTE FUNCTION public.shipping_refresh_order_item_shipment();
 
--- Refresh path for shipments mirrored before the fraction-preserving product text.
-SELECT public.shipping_backfill_live('2026-12-29 21:00:00+00');
+-- Live backfill is intentionally not run here. It is a separate manual step after every migration, and only after an approved dry-run.

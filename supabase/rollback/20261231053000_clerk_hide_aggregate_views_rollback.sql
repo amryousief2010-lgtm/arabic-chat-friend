@@ -1,0 +1,2 @@
+-- Rollback clerk aggregate-view guard. Rehearsal only.
+-- Restore each view from its previous definition without the clerk_guard wrapper.
