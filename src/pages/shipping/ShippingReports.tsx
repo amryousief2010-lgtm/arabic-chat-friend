@@ -94,14 +94,16 @@ function useReportData() {
     setReady(false);
     void (async () => {
       try {
-        const s = await fetchAllRows<ReportShipment>("shipping_shipments", "id, waybill, status_code, cod, created_at, updated_at, courier_id, branch_id, governorate_id, failure_reason_id, sender_name");
-        const c = await fetchAllRows<any>("shipping_couriers", "id, display_name, branch_id");
-        const g = await fetchAllRows<any>("shipping_governorates", "id, name");
-        const b = await fetchAllRows<any>("shipping_branches", "id, name");
-        const sf = await fetchAllRows<any>("shipping_safes", "*");
-        const su = await fetchAllRows<any>("shipping_supply_reports", "*");
-        const co = await fetchAllRows<any>("shipping_collection_reports", "*");
-        const op = await fetchAllRows<any>("shipping_fin_ops", "id, op_type, amount, expense_branch, sender_branch, created_at");
+        const [s, c, g, b, sf, su, co, op] = await Promise.all([
+          fetchAllRows<ReportShipment>("shipping_shipments", "id, waybill, status_code, cod, created_at, updated_at, courier_id, branch_id, governorate_id, failure_reason_id, sender_name"),
+          fetchAllRows<any>("shipping_couriers", "id, display_name, branch_id"),
+          fetchAllRows<any>("shipping_governorates", "id, name"),
+          fetchAllRows<any>("shipping_branches", "id, name"),
+          fetchAllRows<any>("shipping_safes", "*"),
+          fetchAllRows<any>("shipping_supply_reports", "*"),
+          fetchAllRows<any>("shipping_collection_reports", "*"),
+          fetchAllRows<any>("shipping_fin_ops", "id, op_type, amount, expense_branch, sender_branch, created_at"),
+        ]);
         if (cancelled) return;
         setShips(s);
         setCouriers(c);
