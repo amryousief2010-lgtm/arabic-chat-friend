@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { getLandingForCurrentWindow } from '@/constants/roleLandings';
+import { prefetchShippingEntry } from '@/lib/shipping/prefetch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -30,7 +31,12 @@ const Auth = () => {
   const [loginPassword, setLoginPassword] = useState('');
 
   useEffect(() => {
+    prefetchShippingEntry();
+  }, []);
+
+  useEffect(() => {
     if (user && !authLoading) {
+      prefetchShippingEntry(true);
       if (nextPath) {
         window.location.replace(nextPath);
         return;

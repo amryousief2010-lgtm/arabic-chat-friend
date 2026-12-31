@@ -22,6 +22,7 @@ import { orderCod, parseManualWaybill } from "@/lib/shipping/liveSync";
 import { parseWaybillList } from "@/lib/shipping/print";
 import { cairoDay, cairoStamp, prepaidOf, productTextFromItems } from "@/lib/shipping/display";
 import { useShippingLookups, type LookupOption } from "@/lib/shipping/lookups";
+import { takeFirstShipmentsPage } from "@/lib/shipping/prefetch";
 import { canSeeShippingAi } from "@/lib/shipping/aiAccess";
 import { downloadZodexExcelTemplate, mapExcelRows, type ExcelShipmentRow } from "@/lib/shipping/excelImport";
 
@@ -298,6 +299,9 @@ function useShipmentQuery(status?: number | number[]) {
       if (Array.isArray(status)) q = q.in("status_code", status);
       return applyFilters(q, applied, search);
     };
+    const prefetched = page === 0 && pageSize === 50 && !status && !search && !applied.order.trim() && !applied.sheet.trim() && applied === EMPTY_FILTERS
+      ? takeFirstShipmentsPage()
+      : null;
     let q = narrow((supabase as any).from("shipping_shipments").select(columns))
       .order("created_at", { ascending: false }).order("id", { ascending: false }).range(from, from + pageSize - 1);
     let orderId: string | null = null;
@@ -313,7 +317,7 @@ function useShipmentQuery(status?: number | number[]) {
       sheetIds = (items.data || []).map((r: any) => r.shipment_id);
       q = q.in("id", sheetIds.length ? sheetIds : ["00000000-0000-0000-0000-000000000000"]);
     }
-    const { data, error: err } = await q;
+    const { data, error: err } = prefetched ? await prefetched : await q;
     if (id !== seq.current) return;
     if (err) setError(err.message); else setError(null);
     if (id !== seq.current) return;
@@ -1212,6 +1216,14 @@ export function ScanPage() {
   const [byPhone, setByPhone] = useState(false);
   const [result, setResult] = useState<string>("");
   const [found, setFound] = useState<Shipment[]>([]);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void (supabase as any).from("shipping_sync_state").select("id").eq("id", true).maybeSingle().then(() => {
+      if (!cancelled) setReady(true);
+    });
+    return () => { cancelled = true; };
+  }, []);
   const receive = async () => {
     const tokens = [...new Set(text.split(/\s+/).map((s) => s.trim()).filter(Boolean))];
     let ok = 0;
@@ -1294,7 +1306,9 @@ export function ScanPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {found.length ? found.map((r) => (
+                      {!ready ? (
+                        <tr className="scan-empty-row"><td colSpan={8}>جاري التحميل…</td></tr>
+                      ) : found.length ? found.map((r) => (
                         <tr key={r.id}>
                           <td>{r.waybill}</td>
                           <td>{r.order_id || ""}</td>
@@ -1914,6 +1928,12 @@ export function SheetsPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [sheetNo, setSheetNo] = useState("");
+  const [seenType, setSeenType] = useState(type);
+  if (seenType !== type) {
+    setSeenType(type);
+    setLoading(true);
+    setRows([]);
+  }
   const load = async () => {
     setLoading(true);
     let q = (supabase as any).from("shipping_sheets").select("*").eq("sheet_type", type).order("created_at", { ascending: false });
