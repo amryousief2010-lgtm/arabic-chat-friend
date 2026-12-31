@@ -615,6 +615,7 @@
 }
 
 /* Round 17: shipping UI sits inside the COC DashboardLayout content area. */
+main:has(.zx-shell.zx-embedded) { overflow: visible !important; }
 .zx-shell.zx-embedded {
   position: relative;
   inset: auto;
