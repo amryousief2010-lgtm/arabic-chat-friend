@@ -45,6 +45,29 @@ Deno.serve((req) => {
       if (error) throw new Error(error.message);
       return data;
     },
+    updateSiteSnapshot: async (row) => {
+      const { data: existing } = await admin.from("woo_site_products")
+        .select("name, sku, type, permalink, image_url, categories, is_in_stock")
+        .eq("woo_product_id", row.woo_product_id).eq("woo_variation_id", row.woo_variation_id).maybeSingle();
+      const { error } = await admin.from("woo_site_products").upsert({
+        woo_product_id: row.woo_product_id,
+        woo_variation_id: row.woo_variation_id,
+        name: row.name && !row.name.startsWith("منتج ") ? row.name : (existing?.name ?? row.name),
+        sku: row.sku ?? existing?.sku ?? null,
+        type: row.type ?? existing?.type ?? null,
+        price: row.price,
+        regular_price: row.regular_price,
+        sale_price: row.sale_price,
+        on_sale: row.on_sale,
+        is_in_stock: row.is_in_stock ?? existing?.is_in_stock ?? null,
+        permalink: row.permalink ?? existing?.permalink ?? null,
+        image_url: row.image_url ?? existing?.image_url ?? null,
+        categories: row.categories.length ? row.categories : (existing?.categories ?? []),
+        fetched_at: new Date().toISOString(),
+        removed_at: null,
+      }, { onConflict: "woo_product_id,woo_variation_id" });
+      if (error) throw new Error(error.message);
+    },
     loadProduct: async (id) => {
       const { data } = await admin.from("products").select("id, name, price, barcode, image_url, unit").eq("id", id).maybeSingle();
       return data ? { id: data.id, name: data.name, price: data.price === null ? null : Number(data.price), barcode: data.barcode, image_url: data.image_url ?? null, unit: data.unit ?? null } : null;

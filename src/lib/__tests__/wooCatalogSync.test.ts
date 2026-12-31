@@ -24,6 +24,12 @@ function makeDeps(over: Partial<CatalogDeps> = {}) {
       return new Response(JSON.stringify([storeItem(937, "850"), storeItem(940, "300")]), { headers: { "x-wp-totalpages": "1" } });
     }
     restCalls.push({ method, url: u, body: init?.body ? JSON.parse(String(init.body)) : null });
+    if (method === "GET" && /\/wc\/v3\/products\?[^"]*per_page=/.test(u)) {
+      return new Response(JSON.stringify([
+        { id: 937, name: "استيك نعام", regular_price: "850", sale_price: "", price: "850", sku: "", status: "publish", permalink: "https://capitalostrich.com/product/937/", images: [], categories: [] },
+        { id: 940, name: "كبدة نعام", regular_price: "300", sale_price: "", price: "300", sku: "", status: "publish", permalink: "https://capitalostrich.com/product/940/", images: [], categories: [] },
+      ]), { headers: { "x-wp-totalpages": "1" } });
+    }
     if (method === "GET") return new Response(JSON.stringify({ id: 937, name: "استيك نعام حلال", regular_price: "850", sale_price: "", sku: "", short_description: "", status: "publish", catalog_visibility: "visible", images: [] }));
     // WooCommerce echoes the saved product (including prices) in the write response.
     const sent = init?.body ? JSON.parse(String(init.body)) : {};
@@ -36,6 +42,7 @@ function makeDeps(over: Partial<CatalogDeps> = {}) {
     authenticate: async () => ({ userId: "u1", token: "jwt" }),
     canManage: async () => true,
     saveSiteProducts: vi.fn(async () => ({ upserted: 2 })),
+    updateSiteSnapshot: vi.fn(async () => {}),
     loadProduct: async () => ({ id: PID, name: "استيك حلال", price: 800, barcode: "6224003208018" }),
     loadBox: async () => ({ id: BID, name: "بوكس 1500", offer_price: 1500, shipping_cost: 120, items: [
       { name: "استيك حلال", quantity: 1, is_gift: false }, { name: "مرقة", quantity: 1, is_gift: true }] }),
@@ -108,13 +115,33 @@ describe("handleCatalogSync", () => {
     expect((await handleCatalogSync(post({ action: "status" }), d2)).status).toBe(403);
   });
 
-  it("refresh reads the public Store API and saves the snapshot (no REST call)", async () => {
+  it("refresh with keys reads Woo REST v3 and saves the live snapshot", async () => {
     const { deps, restCalls } = makeDeps();
     const res = await handleCatalogSync(post({ action: "refresh" }), deps);
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ count: 2, complete: true });
+    expect(await res.json()).toMatchObject({ count: 2, complete: true, source: "rest" });
     expect(deps.saveSiteProducts).toHaveBeenCalledWith(expect.any(Array), true, "u1");
+    expect(restCalls.some((c) => c.method === "GET" && c.url.includes("/wc/v3/products?"))).toBe(true);
+  });
+
+  it("refresh without keys falls back to the public Store API", async () => {
+    const { deps, restCalls } = makeDeps({ env: {} });
+    const res = await handleCatalogSync(post({ action: "refresh" }), deps);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ count: 2, complete: true, source: "store" });
     expect(restCalls).toHaveLength(0);
+  });
+
+  it("diffs re-fetches live prices and upserts the snapshot before returning", async () => {
+    const { deps } = makeDeps();
+    const res = await handleCatalogSync(post({ action: "diffs" }), deps);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, count: 2, source: "rest" });
+    expect(deps.saveSiteProducts).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ woo_product_id: 937, price: 850 })]),
+      true,
+      "u1",
+    );
   });
 
   it("fetchStoreProducts pages until x-wp-totalpages", async () => {
@@ -139,6 +166,7 @@ describe("handleCatalogSync", () => {
     expect(put.url).toMatch(/\/wp-json\/wc\/v3\/products\/937$/);
     expect(put.body).toEqual({ regular_price: "800", sku: "6224003208018" });
     expect(logs[0]).toMatchObject({ action: "push_update", status: "applied", woo_product_id: 937, actor: "u1", before: expect.objectContaining({ regular_price: "850" }) });
+    expect(deps.updateSiteSnapshot).toHaveBeenCalledWith(expect.objectContaining({ woo_product_id: 937, regular_price: 800 }));
   });
 
   it("apply with a stale token → 409 and no write", async () => {
@@ -242,6 +270,7 @@ describe("site edits (price / sale / visibility / SKU / image)", () => {
     expect(res.status).toBe(200);
     expect(restCalls.find((c) => c.method === "PUT")!.body).toEqual({ regular_price: "900" });
     expect(logs[0]).toMatchObject({ action: "site_price", status: "applied", product_id: PID, woo_product_id: 937 });
+    expect(deps.updateSiteSnapshot).toHaveBeenCalledWith(expect.objectContaining({ woo_product_id: 937, regular_price: 900 }));
   });
 
   it("sale: sets sale_price + dates, must stay below the price; clear removes it", async () => {
@@ -522,16 +551,16 @@ describe("cache-busting reads and post-write price verification", () => {
     expect(cacheBustUrl("https://capitalostrich.com/wp-json/wc/store/v1/products?per_page=100&page=2", 456)).toBe("https://capitalostrich.com/wp-json/wc/store/v1/products?per_page=100&page=2&_cb=456");
   });
 
-  it("refresh reads the Store API with a cache-busting _cb param", async () => {
+  it("refresh reads Woo REST with a cache-busting _cb param when keys are configured", async () => {
     const urls: string[] = [];
     const { deps } = makeDeps();
     const inner = deps.fetchImpl;
     deps.fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => { urls.push(String(url)); return inner(url, init); }) as unknown as typeof fetch;
     const res = await handleCatalogSync(post({ action: "refresh" }), deps);
     expect(res.status).toBe(200);
-    const store = urls.filter((u) => u.includes("/wc/store/v1/products"));
-    expect(store.length).toBeGreaterThan(0);
-    for (const u of store) expect(u).toMatch(/[?&]_cb=\d+$/);
+    const rest = urls.filter((u) => u.includes("/wc/v3/products?"));
+    expect(rest.length).toBeGreaterThan(0);
+    for (const u of rest) expect(u).toMatch(/[?&]_cb=\d+$/);
   });
 
   it("preview reads wc/v3 with a cache-busting _cb param", async () => {
