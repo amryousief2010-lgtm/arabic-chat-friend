@@ -8,7 +8,7 @@ const MotionDiv = lazyWithRetry(() =>
   import("framer-motion").then((mod) => ({ default: mod.motion.div })),
 );
 
-const MOTION_WAIT_MS = 2000;
+const MOTION_WAIT_MS = 1000;
 
 // A route remount must not restart the wait or hide a page that already fell back.
 let motionWaitPath = "";
