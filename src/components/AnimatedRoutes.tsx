@@ -1,4 +1,5 @@
-import { lazy as reactLazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { AI_REPORTS_PATH, AI_REPORTS_ROLES } from "@/config/aiReports";
 import { WEBSITE_ORDERS_PATH, WEBSITE_ORDERS_ROLES } from "@/config/websiteOrders";
 import { B2B_QUOTES_PATH, B2B_QUOTES_VIEW_ROLES } from "@/config/b2bQuotes";
@@ -26,26 +27,7 @@ import { findHrSidebarGroup, hrGroupAllowedRoles } from "@/config/hrSidebarGroup
 // new deploy invalidated old chunk hashes), we force a single hard reload instead
 // of crashing the whole app / closing the sidebar.
 import { CHAT_MANAGEMENT_SHIFTS_PATH, CHAT_MANAGEMENT_SETTINGS_PATH, CHAT_MANAGEMENT_VIEW_ROLES, CHAT_SHIFTS_VIEW_ROLES, CHAT_INBOX_PATH, CHAT_INBOX_ROLES, CHAT_SUPERVISOR_PATH, CHAT_SUPERVISOR_ROLES, CHAT_PHONE_REVIEW_PATH, CHAT_PHONE_REVIEW_ROLES, CHAT_KPIS_PATH, CHAT_KPIS_ROLES, CHAT_AD_SPEND_PATH, CHAT_AD_SPEND_ROLES, CHAT_CALLS_PATH, CHAT_CALLS_ROLES } from "@/config/chatManagement";
-const lazy: typeof reactLazy = ((factory: any) =>
-  reactLazy(() =>
-    factory().catch((err: any) => {
-      const msg = String(err?.message || err || "");
-      const isChunkErr =
-        msg.includes("dynamically imported module") ||
-        msg.includes("Failed to fetch dynamically imported") ||
-        msg.includes("Importing a module script failed") ||
-        err?.name === "ChunkLoadError";
-      if (isChunkErr && typeof window !== "undefined") {
-        const key = "__lov_chunk_reload__";
-        if (!sessionStorage.getItem(key)) {
-          sessionStorage.setItem(key, String(Date.now()));
-          window.location.reload();
-          return { default: (() => null) as any };
-        }
-      }
-      throw err;
-    })
-  )) as any;
+const lazy = lazyWithRetry;
 
 // All page components are lazy-loaded to dramatically reduce initial bundle size.
 // Each route's JS chunk is only fetched when the user navigates to it.
@@ -314,7 +296,7 @@ const RouteFallback = () => (
   </div>
 );
 
-const AnimatePresence = reactLazy(() =>
+const AnimatePresence = lazyWithRetry(() =>
   import("framer-motion").then((mod) => ({ default: mod.AnimatePresence })),
 );
 

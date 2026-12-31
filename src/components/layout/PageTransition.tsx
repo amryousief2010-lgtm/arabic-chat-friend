@@ -1,9 +1,10 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import type { Transition, Variants } from "framer-motion";
 import { useLocation } from "react-router-dom";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import DashboardLayout from "./DashboardLayout";
 
-const MotionDiv = lazy(() =>
+const MotionDiv = lazyWithRetry(() =>
   import("framer-motion").then((mod) => ({ default: mod.motion.div })),
 );
 
@@ -44,7 +45,13 @@ const PageTransition = ({ children }: PageTransitionProps) => {
       new URLSearchParams(window.location.search).get("embed") === "1");
 
   const content = (
-    <Suspense fallback={children}>
+    <Suspense
+      fallback={
+        <div style={{ opacity: 0 }} aria-hidden="true">
+          {children}
+        </div>
+      }
+    >
       <MotionDiv
         initial="initial"
         animate="animate"

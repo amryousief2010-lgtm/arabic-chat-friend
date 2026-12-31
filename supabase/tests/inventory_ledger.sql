@@ -296,9 +296,7 @@ BEGIN
     FROM public.inventory_items
    WHERE warehouse_id = v_out_wh AND product_id = v_out_prod;
   IF v_out_item IS NULL THEN
-    v_out_item := gen_random_uuid();
-    INSERT INTO public.inventory_items (id, warehouse_id, product_id, name, unit, stock, pack_weight_kg)
-    VALUES (v_out_item, v_out_wh, v_out_prod, 'فيليه كشف', 'كجم', 0, 0.5);
+    RAISE EXCEPTION 'outlet card was not created';
   END IF;
   UPDATE public.inventory_items SET pack_weight_kg = 0.5 WHERE id = v_out_item;
 
