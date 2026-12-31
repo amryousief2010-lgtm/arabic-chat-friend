@@ -225,7 +225,9 @@ export function ReportPage() {
         if (s.status_code === 5) { cur.delivered += 1; cur.cod += Number(s.cod) || 0; }
         map.set(name, cur);
       }
-      return [...map.entries()].map(([branch, v]) => ({ الفرع: branch, مستلم: v.recv, مسلّم: v.delivered, التحصيل: v.cod }));
+      return [...map.entries()].map(([branch, v]) => reportId === "branch-deliveries"
+        ? { الفرع: branch, مستلم: v.recv, مسلّم: v.delivered, "تحصيل تسليم ناجح": v.cod }
+        : { الفرع: branch, مستلم: v.recv, مسلّم: v.delivered, التحصيل: v.cod });
     }
     if (reportId === "courier-daily") {
       const today = new Date().toISOString().slice(0, 10);
@@ -243,7 +245,12 @@ export function ReportPage() {
   if (fast) {
     if (fastReport.error) return <div className="p-6">{fastReport.error}</div>;
     if (!fastReport.rows) return <div className="p-6">جاري التحميل…</div>;
-    return <ReportTable title={meta.title} rows={fastReport.rows} printTo={`/shipping/print/report/${reportId}`} />;
+    return (
+      <>
+        {reportId === "branch-deliveries" && <p className="p-3 text-sm">عمود التحصيل هنا هو تحصيل الشحنات ذات حالة تسليم ناجح فقط، وليس إجمالي مبلغ كل الشحنات.</p>}
+        <ReportTable title={meta.title} rows={fastReport.rows} printTo={`/shipping/print/report/${reportId}`} />
+      </>
+    );
   }
   if (!data.ready) return <div className="p-6">جاري التحميل…</div>;
   if (data.loadError) return <div className="p-6">{data.loadError}</div>;

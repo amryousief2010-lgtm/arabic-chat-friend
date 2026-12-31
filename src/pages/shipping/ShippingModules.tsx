@@ -52,7 +52,7 @@ function SimpleCrud({ table, title, fields, empty }: {
           </table>
         </div>
         {loading && <p>جاري التحميل…</p>}
-        {!loading && !rows.length && <p className="text-sm text-muted-foreground">لا توجد سجلات. الوحدة جاهزة حتى لو كانت غير مستخدمة اليوم.</p>}
+        {!loading && !rows.length && <p className="text-sm text-muted-foreground">{table === "shipping_chats" ? "لا يوجد نتائج" : "لا توجد سجلات."}</p>}
       </CardContent>
     </Card>
   );

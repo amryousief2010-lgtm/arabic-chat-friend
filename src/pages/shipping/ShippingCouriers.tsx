@@ -836,7 +836,7 @@ export function CourierTurnoverPage() {
     <Card>
       <CardHeader><CardTitle>دوران المندوب</CardTitle></CardHeader>
       <CardContent>
-        <p className="text-xs text-muted-foreground mb-2">نسخة خفيفة من تقرير زودكس. التقارير الكاملة في المرحلة 4.</p>
+        <p className="text-xs text-muted-foreground mb-2">معدل الدوران = الشحنات المسلّمة ÷ الشحنات المسندة.</p>
         <table className="w-full text-sm">
           <thead className="bg-muted/50"><tr>{["المندوب", "مسند", "مسلَّم", "قيمة التحصيل", "معدل الدوران"].map((h) => <th key={h} className="p-2 text-right">{h}</th>)}</tr></thead>
           <tbody>

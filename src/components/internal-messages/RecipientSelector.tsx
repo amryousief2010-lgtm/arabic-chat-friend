@@ -50,7 +50,7 @@ export const RecipientSelector = ({ value, onChange }: Props) => {
   const { user } = useAuth();
   const [search, setSearch] = useState("");
 
-  const { data: users = [] } = useQuery({
+  const { data: users = [], isLoading, isFetching } = useQuery({
     queryKey: ["internal-msg-users"],
     queryFn: async () => {
       const { data: profiles } = await supabase
@@ -60,13 +60,27 @@ export const RecipientSelector = ({ value, onChange }: Props) => {
       const { data: roles } = await supabase.from("user_roles").select("user_id, role");
       const roleMap = new Map<string, string>();
       (roles || []).forEach((r: any) => {
-        if (!roleMap.has(r.user_id)) roleMap.set(r.user_id, r.role);
+        if (!roleMap.has(r.user_id) || r.role === "general_manager") roleMap.set(r.user_id, r.role);
       });
-      return (profiles || []).map((p: any) => ({
-        id: p.id,
-        full_name: p.full_name,
-        role: roleMap.get(p.id),
-      })) as RecipientOption[];
+      const seen = new Set<string>();
+      const rows: RecipientOption[] = [];
+      for (const p of profiles || []) {
+        if (seen.has(p.id)) continue;
+        seen.add(p.id);
+        const role = roleMap.get(p.id);
+        const raw = String(p.full_name || "").trim();
+        const emailLike = raw.includes("@");
+        let full_name = raw && !emailLike ? raw : "";
+        if (role === "general_manager") full_name = "المهندس عمرو يوسف — المدير العام";
+        else if (!full_name && raw) full_name = raw.split("@")[0].replace(/[._]/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
+        rows.push({ id: p.id, full_name: full_name || "موظف", role });
+      }
+      const gm = rows.filter((row) => row.role === "general_manager");
+      if (gm.length > 1) {
+        const keep = gm.find((row) => row.id === "7bda161e-9622-49f0-925f-5d613a6fb6c1")?.id || gm[0].id;
+        return rows.filter((row) => row.role !== "general_manager" || row.id === keep);
+      }
+      return rows;
     },
   });
 
@@ -123,7 +137,9 @@ export const RecipientSelector = ({ value, onChange }: Props) => {
       </div>
       <ScrollArea className="h-56 rounded-md border">
         <div className="p-1">
-          {filtered.length === 0 ? (
+          {isLoading || (isFetching && users.length === 0) ? (
+            <div className="py-8 text-center text-sm text-muted-foreground">جاري تحميل الموظفين…</div>
+          ) : filtered.length === 0 ? (
             <div className="py-8 text-center text-sm text-muted-foreground">لا توجد نتائج</div>
           ) : (
             filtered.map((u) => {

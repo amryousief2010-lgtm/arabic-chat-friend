@@ -143,7 +143,7 @@ export function DeletedFinOpsPage() {
   }, []);
   return (
     <div className="zx-card">
-      <h2>العميات المالية المحذوفة</h2>
+      <h2>العمليات المالية المحذوفة</h2>
       <p>لا يوجد جدول حذف مستقل. المعروض هو القيود العكسية المسجّلة، بلا حذف للتاريخ.</p>
       <table className="table table-striped table-bordered table-condensed">
         <thead><tr><th>التاريخ</th><th>النوع</th><th>القيمة</th><th>البوليصة</th></tr></thead>
@@ -222,9 +222,10 @@ export function BranchKpisPage() {
   return (
     <div className="zx-card">
       <h2>تقرير مؤشرات الفروع</h2>
+      <p className="text-sm">عمود التحصيل هنا هو إجمالي مبلغ التحصيل لكل شحنات الفرع، بما فيها غير المسلّمة والمرتجعة والتسليم الجزئي.</p>
       <table className="table table-striped table-bordered table-condensed">
-        <thead><tr><th>الفرع</th><th>شحنات محمّلة</th><th>تسليم ناجح</th><th>التحصيل</th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r["الفرع"]}><td>{r["الفرع"]}</td><td>{r["شحنات"]}</td><td>{r["تسليم ناجح"]}</td><td>{r["التحصيل"]}</td></tr>)}</tbody>
+        <thead><tr><th>الفرع</th><th>شحنات محمّلة</th><th>تسليم ناجح</th><th>إجمالي مبلغ التحصيل لكل الشحنات</th></tr></thead>
+        <tbody>{rows.map((r) => <tr key={r["الفرع"]}><td>{r["الفرع"]}</td><td>{r["شحنات"]}</td><td>{r["تسليم ناجح"]}</td><td>{r["إجمالي مبلغ التحصيل لكل الشحنات"]}</td></tr>)}</tbody>
       </table>
     </div>
   );

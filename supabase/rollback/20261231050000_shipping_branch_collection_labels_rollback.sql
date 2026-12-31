@@ -1,0 +1,2 @@
+-- Rollback round 32 branch collection labels. Rehearsal only.
+-- Reapply supabase/migrations/20261231030000_shipping_round27_snapshots.sql

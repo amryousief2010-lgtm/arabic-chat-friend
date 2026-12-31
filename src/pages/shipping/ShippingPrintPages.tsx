@@ -376,7 +376,9 @@ export function ReportPrintPage() {
         if (s.status_code === 5) { cur.delivered += 1; cur.cod += Number(s.cod) || 0; }
         map.set(name, cur);
       }
-      return [...map.entries()].map(([branch, v]) => ({ الفرع: branch, مستلم: v.recv, مسلّم: v.delivered, التحصيل: v.cod }));
+      return [...map.entries()].map(([branch, v]) => reportId === "branch-deliveries"
+        ? { الفرع: branch, مستلم: v.recv, مسلّم: v.delivered, "تحصيل تسليم ناجح": v.cod }
+        : { الفرع: branch, مستلم: v.recv, مسلّم: v.delivered, التحصيل: v.cod });
     }
     if (reportId === "courier-daily") {
       const today = new Date().toISOString().slice(0, 10);

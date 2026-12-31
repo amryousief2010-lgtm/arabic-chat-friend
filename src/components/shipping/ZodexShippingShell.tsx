@@ -51,6 +51,7 @@ const CRUMBS: Record<string, string> = {
   "/shipping/sheets/new": "اضافة شيت بيك أب",
   "/shipping/inventory": "جرد المخزن",
   "/shipping/accounts/cash": "تقرير كاش ارصدة أعضاء الإدارة",
+  "/shipping/accounts/cash-pl": "تقرير الكاش و الارباح و الخسائر",
   "/shipping/dashboard": "ملخص الأداء",
   "/shipping/tasks": "التاسكات",
   "/shipping/members": "الأعضاء",
@@ -78,7 +79,7 @@ function groupForPath(pathname: string, items: ZodexNavItem[]): string | null {
 }
 
 export function ZodexShippingShell({ children }: { children: ReactNode }) {
-  const { roles, user, profile } = useAuth();
+  const { roles, user, profile, loading: authLoading } = useAuth();
   const showAi = canSeeShippingAi(user?.email, profile?.full_name, user?.id);
   const location = useLocation();
   const navigate = useNavigate();
@@ -97,7 +98,7 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
   const items = useMemo(
     () => ZODEX_NAV.filter((item) => allowed(item, roles)).map((item) => ({
       ...item,
-      children: item.children?.filter((child) => allowed(child, roles) && (showAi || (child.to !== "/shipping/add-ai" && child.to !== "/shipping/no-area-ai"))),
+      children: item.children?.filter((child) => allowed(child, roles) && (showAi || (child.to !== "/shipping/add-ai" && child.to !== "/shipping/excel-ai" && child.to !== "/shipping/no-area-ai"))),
     })),
     [roles, showAi],
   );
@@ -161,6 +162,13 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
         <div className="page-sidebar-wrapper">
           <div className="page-sidebar navbar-collapse collapse" id="main-sidebar">
             <ul className={`page-sidebar-menu${collapsed ? " page-sidebar-menu-closed" : ""}`}>
+              {(authLoading || roles.length === 0) && (
+                <li data-testid="shipping-menu-skeleton" aria-busy="true" style={{ padding: 12 }}>
+                  <div className="h-8 animate-pulse rounded bg-white/30" />
+                  <div className="h-8 animate-pulse rounded bg-white/30" />
+                  <div className="h-8 animate-pulse rounded bg-white/30" />
+                </li>
+              )}
               {items.map((item) => {
                 const icon = ICONS[item.label] || "icon-grid";
                 const childActive = item.children?.some((child) => child.to && location.pathname === child.to.split("?")[0]);
@@ -211,7 +219,7 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
                 <div className="modern-breadcrumb">
                   <div className="modern-breadcrumb-actions">
                     <Link className="modern-action-btn" to="/shipping/new" title="اضافة شحنة"><i className="fa-solid fa-plus" /></Link>
-                    <Link className="modern-action-btn" to="/shipping/excel-ai" title="رفع شيت اكسيل"><i className="fa-solid fa-file-excel" /></Link>
+                    {showAi && <Link className="modern-action-btn" to="/shipping/excel-ai" title="رفع شيت اكسيل"><i className="fa-solid fa-file-excel" /></Link>}
                   </div>
                   <ol className="modern-breadcrumb-list">
                     <li className="modern-breadcrumb-item">

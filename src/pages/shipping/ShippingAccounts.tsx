@@ -492,6 +492,29 @@ export function CashReportPage() {
   );
 }
 
+export function CashProfitPage() {
+  const [report, setReport] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void (supabase as any).rpc("shipping_cash_report").then(({ data, error: err }: any) => {
+      if (err) setError(err.message);
+      else setReport(data || {});
+    });
+  }, []);
+  if (error) return <div className="p-6">{error}</div>;
+  if (!report) return <div className="p-6">جاري التحميل…</div>;
+  return (
+    <Card>
+      <CardHeader><CardTitle>تقرير الكاش و الارباح و الخسائر</CardTitle></CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        <div>الإيراد: {money(report.revenue)}</div>
+        <div>المصروفات: {money(report.expenses)}</div>
+        <div>صافي الربح: {money(report.net_profit)}</div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function BranchCostsPage() {
   const [rows, setRows] = useState<any[] | null>(null);
   const [error, setError] = useState<string | null>(null);

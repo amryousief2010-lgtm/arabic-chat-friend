@@ -17,6 +17,7 @@ import { formatSyncIndicator, orderCod } from "@/lib/shipping/liveSync";
 import { parseWaybillList } from "@/lib/shipping/print";
 import { cairoDay, cairoStamp, prepaidOf, productTextFromItems } from "@/lib/shipping/display";
 import { clerkRouteBlocked, MISSING_SCREENS } from "@/lib/shipping/zodexNav";
+import { canSeeShippingAi } from "@/lib/shipping/aiAccess";
 import { ZodexShippingShell } from "@/components/shipping/ZodexShippingShell";
 import {
   AddBranchPage, BranchDashboardPage, BranchKpisPage, BranchShipmentsPage,
@@ -50,7 +51,6 @@ const CourierHomePage = lazy(() => import("./ShippingCouriers").then((m) => ({ d
 const CourierShipmentPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.CourierShipmentPage })));
 const CourierKpisPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.CourierKpisPage })));
 const CourierDailyStatsPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.CourierDailyStatsPage })));
-const CourierTurnoverPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.CourierTurnoverPage })));
 const CourierLocationsPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.CourierLocationsPage })));
 const StaffRolesPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.StaffRolesPage })));
 const FinOpsPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.FinOpsPage })));
@@ -61,6 +61,7 @@ const SupplyReportsPage = lazy(() => import("./ShippingAccounts").then((m) => ({
 const SupplyReportDetailPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.SupplyReportDetailPage })));
 const ExpensesPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.ExpensesPage })));
 const CashReportPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.CashReportPage })));
+const CashProfitPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.CashProfitPage })));
 const BranchCostsPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.BranchCostsPage })));
 const FinReviewPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.FinReviewPage })));
 const AccountsImportPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.AccountsImportPage })));
@@ -1030,10 +1031,11 @@ function ShippingSyncIndicator() {
 }
 
 export default function ShippingModule() {
-  const { roles } = useAuth();
+  const { roles, user, profile } = useAuth();
   const location = useLocation();
   const courierOnly = isShippingCourierOnly(roles);
   const printRoute = location.pathname.startsWith("/shipping/print/");
+  const aiBlocked = ["/shipping/add-ai", "/shipping/excel-ai", "/shipping/no-area-ai"].includes(location.pathname) && !canSeeShippingAi(user?.email, profile?.full_name, user?.id);
   const body = (
       <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">جاري التحميل…</div>}>
         <Routes>
@@ -1094,7 +1096,7 @@ export default function ShippingModule() {
           <Route path="receive-couriers" element={<ReceiveFromCouriersPage />} />
           <Route path="kpis" element={<CourierKpisPage />} />
           <Route path="courier-stats" element={<CourierDailyStatsPage />} />
-          <Route path="courier-turnover" element={<CourierTurnoverPage />} />
+          <Route path="courier-turnover" element={<Navigate to="/shipping/reports/courier-turnover" replace />} />
           <Route path="locations" element={<CourierLocationsPage />} />
           <Route path="staff" element={<StaffRolesPage />} />
           <Route path="accounts" element={<FinOpsPage />} />
@@ -1105,6 +1107,7 @@ export default function ShippingModule() {
           <Route path="accounts/supply/:id" element={<SupplyReportDetailPage />} />
           <Route path="accounts/expenses" element={<ExpensesPage />} />
           <Route path="accounts/cash" element={<CashReportPage />} />
+          <Route path="accounts/cash-pl" element={<CashProfitPage />} />
           <Route path="accounts/branches" element={<BranchCostsPage />} />
           <Route path="accounts/review" element={<FinReviewPage />} />
           <Route path="accounts/import" element={<AccountsImportPage />} />
@@ -1128,7 +1131,7 @@ export default function ShippingModule() {
   const blocked = clerkRouteBlocked(location.pathname, roles);
   return (
     <ZodexShippingShell>
-      {blocked ? <div className="p-6">هذه الشاشة غير متاحة لحسابك.</div> : body}
+      {blocked || aiBlocked ? <div className="p-6">هذه الشاشة غير متاحة لحسابك.</div> : body}
       {!courierOnly && !location.pathname.startsWith("/shipping/home") && <ShippingSyncIndicator />}
     </ZodexShippingShell>
   );

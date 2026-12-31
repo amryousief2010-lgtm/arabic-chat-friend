@@ -25,6 +25,7 @@ import { useSwipeNavigation } from "@/hooks/useSwipeNavigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSidebarCollapsed } from "@/hooks/useSidebarCollapsed";
+import { useAuth } from "@/hooks/useAuth";
 import SidebarToggleButton from "./SidebarToggleButton";
 
 interface DashboardLayoutProps {
@@ -63,6 +64,8 @@ const DashboardLayoutInner = ({ children }: DashboardLayoutProps) => {
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
+  const { user, roles, loading: authLoading } = useAuth();
+  const shellPending = authLoading || (!!user && roles.length === 0);
 
   const handleRefresh = useCallback(async () => {
     // Invalidate all queries to refresh data
@@ -139,7 +142,13 @@ const DashboardLayoutInner = ({ children }: DashboardLayoutProps) => {
         />
         <MandatoryMessagesGate />
         <UnreadMessagesBanner />
-        {children}
+        {shellPending ? (
+          <div className="space-y-3 p-4" data-testid="post-login-skeleton" aria-busy="true">
+            <div className="h-8 w-48 animate-pulse rounded bg-muted" />
+            <div className="h-24 animate-pulse rounded bg-muted" />
+            <div className="h-24 animate-pulse rounded bg-muted" />
+          </div>
+        ) : children}
         
         {/* Swipe Navigation Indicator */}
         {isMobile && currentIndex !== -1 && (

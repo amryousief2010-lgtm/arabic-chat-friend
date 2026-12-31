@@ -18,6 +18,9 @@ export const CLERK_BLOCKED_PATHS = [
   "/shipping/inventory-log",
   "/shipping/branch-dashboard",
   "/shipping/branch-timings",
+  "/shipping/add-ai",
+  "/shipping/excel-ai",
+  "/shipping/no-area-ai",
 ] as const;
 
 export function clerkRouteBlocked(pathname: string, roles: readonly string[] | null | undefined) {
@@ -57,14 +60,13 @@ export const ZODEX_NAV: ZodexNavItem[] = [
     label: "الحسابات",
     children: [
       { label: "حسابات الموظفين", to: "/shipping/accounts/cash", icon: "icon-user" },
-      { label: "تقارير التوريدات (الفواتير)", to: "/shipping/accounts/supply", icon: "icon-speech" },
       { label: "كافة العمليات المالية", to: "/shipping/accounts", icon: "icon-puzzle" },
       { label: "اضافة عملية مالية", to: "/shipping/accounts", clerkHidden: true, icon: "icon-rocket" },
       { label: "تقرير حسابات العملاء", to: "/shipping/shipper-accounts", icon: "icon-user" },
-      { label: "تقرير الكاش و الارباح و الخسائر", to: "/shipping/accounts/cash", icon: "icon-wallet" },
+      { label: "تقرير الكاش و الارباح و الخسائر", to: "/shipping/accounts/cash-pl", icon: "icon-wallet" },
       { label: "تقارير التوريدات (دفعات الراسلين)", to: "/shipping/accounts/supply", icon: "icon-disc" },
       { label: "تقارير التحصيلات (التحصيل من المناديب)", to: "/shipping/accounts/collections", icon: "icon-disc" },
-      { label: "العميات المالية المحذوفة", to: "/shipping/deleted-fin", icon: "icon-wallet" },
+      { label: "العمليات المالية المحذوفة", to: "/shipping/deleted-fin", icon: "icon-wallet" },
       { label: "شيتات التوريد النقدي", to: "/shipping/cash-sheets", icon: "icon-wallet" },
       { label: "انشاء تقارير التوريد المجمعة", to: "/shipping/cash-sheets", clerkHidden: true, icon: "icon-disc" },
       { label: "تصدير العمليات المالية", to: "/shipping/export-fin", icon: "icon-grid" },
@@ -94,7 +96,7 @@ export const ZODEX_NAV: ZodexNavItem[] = [
     children: [
       { label: "تقرير البيك أب الشهري", to: "/shipping/reports/monthly-pickup", icon: "icon-rocket" },
       { label: "تقرير نسب التسليمات والمرتجعات", to: "/shipping/reports/delivery-returns", icon: "icon-docs" },
-      { label: "تقرير معدل دوران شحنات المناديب", to: "/shipping/courier-turnover", perm: "view_courier_kpis", icon: "icon-docs" },
+      { label: "تقرير معدل دوران شحنات المناديب", to: "/shipping/reports/courier-turnover", perm: "view_courier_kpis", icon: "icon-docs" },
       { label: "تقرير اعمار شحنات الراسلين", to: "/shipping/reports/sender-age", icon: "icon-docs" },
       { label: "تقرير اعمار المتحصلات المتاخرة", to: "/shipping/reports/courier-debt", icon: "icon-docs" },
       { label: "تقرير اعمار مدفوعات الراسلين", to: "/shipping/reports/shipper-debt", icon: "icon-docs" },
@@ -144,7 +146,7 @@ export const MISSING_SCREENS: Record<string, string> = {
   "no-area-ai": "شحنات بدون مناطق بالذكاء الاصطناعي",
   export: "تصدير الشحنات",
   "shipper-accounts": "تقرير حسابات العملاء",
-  "deleted-fin": "العميات المالية المحذوفة",
+  "deleted-fin": "العمليات المالية المحذوفة",
   "cash-sheets": "شيتات التوريد النقدي",
   "aggregate-supply": "انشاء تقارير التوريد المجمعة",
   "export-fin": "تصدير العمليات المالية",
