@@ -588,7 +588,13 @@
   color: #1e293b;
 }
 .zx-shell .scan-mode-toggle input[type="checkbox"] { opacity: 0; width: 0; height: 0; margin: 0; }
-.zx-shell #search_form .sheets-search-btn { width: 100px !important; }
+.zx-shell #search_form .sheets-search-btn {
+  width: 100px !important;
+  background: #3598dc !important;
+  border-color: #3598dc !important;
+  color: #fff !important;
+  border-radius: 25px !important;
+}
 .zx-shell .zodex-date-input { position: relative; display: block; width: 100%; }
 .zx-shell .zodex-date-picker {
   position: absolute;
@@ -689,14 +695,15 @@
 }
 .zx-shell.zx-embedded .page-sidebar-wrapper {
   position: sticky;
-  top: 0;
+  top: 8px;
+  align-self: flex-start;
   right: auto;
   bottom: auto;
   width: 232px;
   flex: 0 0 232px;
   height: auto;
   max-height: calc(100vh - 7rem);
-  z-index: 1;
+  z-index: 2;
 }
 .zx-shell.zx-embedded .page-sidebar {
   height: 100%;
@@ -719,10 +726,13 @@
   max-width: 100%;
   overflow-x: hidden;
 }
-.zx-shell.zx-embedded .page-content-wrapper,
-.zx-shell.zx-embedded .page-container {
+.zx-shell.zx-embedded .page-content-wrapper {
   max-width: 100%;
   overflow-x: hidden;
+}
+.zx-shell.zx-embedded .page-container {
+  max-width: 100%;
+  overflow: visible;
 }
 .zx-shell.zx-embedded .page-content {
   min-height: 0;

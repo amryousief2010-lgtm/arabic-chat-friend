@@ -145,7 +145,7 @@ export function ReportsIndexPage() {
   );
 }
 
-const FAST_REPORTS = new Set(["shipment-ages", "monthly-pickup", "sender-monthly", "courier-debt", "sender-payments"]);
+const FAST_REPORTS = new Set(ZODEX_REPORTS.map((report) => report.id));
 
 function useFastReport(reportId: string, month: string) {
   const { user, loading: authLoading } = useAuth();
@@ -169,7 +169,7 @@ function useFastReport(reportId: string, month: string) {
 export function ReportPage() {
   const { reportId: rawReportId = "" } = useParams();
   const reportId = REPORT_ALIASES[rawReportId] || rawReportId;
-  const fast = FAST_REPORTS.has(reportId);
+  const fast = FAST_REPORTS.has(reportId as typeof ZODEX_REPORTS[number]["id"]);
   const data = useReportData(!fast);
   const fastReport = useFastReport(reportId, new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit" }).format(new Date()));
   const meta = ZODEX_REPORTS.find((r) => r.id === reportId);

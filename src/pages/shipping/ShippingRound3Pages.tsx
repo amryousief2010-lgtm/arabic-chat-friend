@@ -2002,7 +2002,7 @@ export function SheetsPage() {
           </div>
           <div className="row">
             <div className="col-md-12">
-              <input className="btn blue pull-right search-btn sheets-search-btn ms-0 mt-0" type="submit" value="" aria-label="بحث" title="بحث" />
+              <button className="btn blue pull-right search-btn sheets-search-btn ms-0 mt-0" type="submit" aria-label="بحث" title="بحث"><i className="fa fa-search" aria-hidden="true" /> بحث</button>
             </div>
           </div>
           <div style={{ display: "flex" }}><ul className="filters" /></div>

@@ -108,6 +108,12 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
     setDrawerOpen(false);
   }, [location.pathname, items]);
 
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    document.querySelector("main")?.scrollTo({ top: 0 });
+    document.querySelector(".zx-shell")?.scrollTo({ top: 0 });
+  }, [location.pathname, location.search]);
+
   const search = () => {
     const q = query.trim();
     if (!q) return;

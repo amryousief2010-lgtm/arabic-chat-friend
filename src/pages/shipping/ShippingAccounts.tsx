@@ -63,7 +63,7 @@ export function FinOpsPage() {
   };
   return (
     <div className="space-y-3">
-      <Card>
+      {canWrite && <Card>
         <CardHeader><CardTitle>اضافة عملية مالية</CardTitle></CardHeader>
         <CardContent className="grid sm:grid-cols-2 gap-2">
           <select className="border rounded h-10 px-2" value={form.op_type} onChange={(e) => setForm({ ...form, op_type: e.target.value })}>
@@ -78,7 +78,7 @@ export function FinOpsPage() {
           {canWrite && <Button onClick={() => void save()}>حفظ</Button>}
           {msg && <div className="text-sm text-destructive">{msg}</div>}
         </CardContent>
-      </Card>
+      </Card>}
       <Card>
         <CardHeader><CardTitle>كافة العمليات المالية</CardTitle></CardHeader>
         <CardContent className="overflow-x-auto">
@@ -379,7 +379,9 @@ export function CashReportPage() {
   const [branch, setBranch] = useState("");
   const [to, setTo] = useState("");
   const [shown, setShown] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const load = async () => {
+    setLoading(true);
     const [{ data: cash }, { data: safeRows }, { data: branchRows }] = await Promise.all([
       (supabase as any).rpc("shipping_cash_report"),
       (supabase as any).from("shipping_safes").select("id, display_name, imported_balance, imported_advances, branch_name").order("display_name"),
@@ -390,6 +392,7 @@ export function CashReportPage() {
     setBranches(branchRows || []);
     const branchName = (branchRows || []).find((b: any) => b.id === branch)?.name;
     setShown((safeRows || []).filter((s: any) => !branchName || s.branch_name === branchName || !s.branch_name));
+    setLoading(false);
   };
   useEffect(() => { void load(); }, []);
   const revenue = Number(report?.revenue) || 0;
@@ -405,6 +408,7 @@ export function CashReportPage() {
     a.href = url; a.download = "cash-report.csv"; a.click();
     URL.revokeObjectURL(url);
   };
+  if (loading) return <div className="p-6">جاري التحميل…</div>;
   return (
     <>
       <div className="row" style={{ margin: 0 }}><div className="error_message" /></div>
