@@ -123,6 +123,7 @@ interface Order {
   transfer_reference?: string | null;
   collection_note?: string | null;
   deposit_amount?: number;
+  deposit_method?: string | null;
   collection_status?: string | null;
 }
 
@@ -343,6 +344,7 @@ const OrderDetails = () => {
         transfer_reference: (orderData as any).transfer_reference ?? null,
         collection_note: (orderData as any).collection_note ?? null,
         deposit_amount: Number((orderData as { deposit_amount?: number | null }).deposit_amount ?? 0),
+        deposit_method: (orderData as { deposit_method?: string | null }).deposit_method ?? null,
         collection_status: (orderData as { collection_status?: string | null }).collection_status ?? null,
         items: (itemsData || []).map((item: any) => ({
           id: item.id,

@@ -23,6 +23,7 @@ import { parseWaybillList } from "@/lib/shipping/print";
 import { cairoDay, cairoStamp, prepaidOf, productTextFromItems } from "@/lib/shipping/display";
 import { useShippingLookups, type LookupOption } from "@/lib/shipping/lookups";
 import { takeFirstShipmentsPage } from "@/lib/shipping/prefetch";
+import { downloadShipmentCsv, fetchAllShipmentRows } from "@/lib/shipping/exportShipments";
 import { canSeeShippingAi } from "@/lib/shipping/aiAccess";
 import { downloadZodexExcelTemplate, mapExcelRows, type ExcelShipmentRow } from "@/lib/shipping/excelImport";
 
@@ -340,10 +341,12 @@ function useShipmentQuery(status?: number | number[]) {
   return { rows, total, error, loading, page, setPage, pageSize, setPageSize, filters, setFilters, applied, setApplied, load };
 }
 
-function BulkBar({ rows, selected, onDone }: {
+function BulkBar({ rows, selected, onDone, status, filters }: {
   rows: Shipment[];
   selected: string[];
   onDone: () => void;
+  status?: number | number[];
+  filters: Filters;
 }) {
   const { roles } = useAuth();
   const navigate = useNavigate();
@@ -361,14 +364,21 @@ function BulkBar({ rows, selected, onDone }: {
     return false;
   };
   const exportRows = () => {
-    if (!requireSelection()) return;
-    const csv = ["waybill,recipient,cod,status", ...chosen.map((r) => `${r.waybill},${r.recipient_name || ""},${r.cod ?? ""},${r.status_code}`)].join("\n");
-    const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = "shipments.csv"; a.click();
-    URL.revokeObjectURL(url);
-    setMsg(`تم تصدير ${chosen.length} شحنة`);
+    void (async () => {
+      try {
+        const search = new URLSearchParams(window.location.search).get("q") || "";
+        const data = await fetchAllShipmentRows((query) => {
+          let next = query;
+          if (typeof status === "number") next = next.eq("status_code", status);
+          if (Array.isArray(status)) next = next.in("status_code", status);
+          return applyFilters(next, filters, search);
+        }, "waybill, recipient_name, cod, status_code");
+        downloadShipmentCsv("shipments.csv", data, ["waybill", "recipient_name", "cod", "status_code"]);
+        setMsg(`تم تصدير ${data.length} شحنة`);
+      } catch (error) {
+        setMsg(error instanceof Error ? error.message : "تعذر التصدير");
+      }
+    })();
   };
   const openCod = () => {
     if (!requireSelection()) return;
@@ -533,7 +543,7 @@ export function AllShipmentsPage({ status, title }: { status?: number | number[]
         onSearch={() => { q.setPage(0); q.setApplied(q.filters); }}
         onReset={() => { q.setFilters(EMPTY_FILTERS); q.setApplied(EMPTY_FILTERS); q.setPage(0); }}
       />
-      <BulkBar rows={q.rows} selected={selected} onDone={() => void q.load()} />
+      <BulkBar rows={q.rows} selected={selected} onDone={() => void q.load()} status={status} filters={q.applied} />
       <div className="colvis-wrapper hidden-print">
         <div className="dropdown colvis-dropdown-group">
           <button type="button" className="btn btn-default dropdown-toggle colvis-toggle-btn" onClick={() => setColsOpen((v) => !v)}>
@@ -1350,7 +1360,7 @@ export function CheckPage() {
         </div>
       </div>
       <FilterBar filters={q.filters} setFilters={q.setFilters} onSearch={() => { q.setPage(0); q.setApplied(q.filters); }} onReset={() => { q.setFilters(EMPTY_FILTERS); q.setApplied(EMPTY_FILTERS); }} />
-      <BulkBar rows={q.rows} selected={[]} onDone={() => void q.load()} />
+      <BulkBar rows={q.rows} selected={[]} onDone={() => void q.load()} filters={q.applied} />
       <div className="colvis-wrapper hidden-print">
         <button type="button" className="btn btn-default dropdown-toggle colvis-toggle-btn">
           <i className="fa fa-columns" />
@@ -2317,7 +2327,7 @@ export function SellerAppPage() {
 
 export function AiNeededPage({ title }: { title: string }) {
   const { user, profile } = useAuth();
-  if (!canSeeShippingAi(user?.email, profile?.full_name)) {
+  if (!canSeeShippingAi(user?.email, profile?.full_name, user?.id)) {
     return (
       <div className="zx-card">
         <h2>{title}</h2>

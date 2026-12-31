@@ -79,7 +79,7 @@ function groupForPath(pathname: string, items: ZodexNavItem[]): string | null {
 
 export function ZodexShippingShell({ children }: { children: ReactNode }) {
   const { roles, user, profile } = useAuth();
-  const showAi = canSeeShippingAi(user?.email, profile?.full_name);
+  const showAi = canSeeShippingAi(user?.email, profile?.full_name, user?.id);
   const location = useLocation();
   const navigate = useNavigate();
   const isMobile = useIsMobile();

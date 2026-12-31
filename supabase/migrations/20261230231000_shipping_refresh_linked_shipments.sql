@@ -26,4 +26,4 @@ $$;
 REVOKE ALL ON FUNCTION public.shipping_refresh_linked_shipments() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.shipping_refresh_linked_shipments() TO service_role;
 
-SELECT public.shipping_refresh_linked_shipments();
+-- Do not call the refresh here. Run it once manually after 20261230240000 and 20261230250000.

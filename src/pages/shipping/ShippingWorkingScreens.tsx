@@ -6,6 +6,7 @@ import { shippingCan } from "@/lib/shipping/permissions";
 import { cairoDay, cairoStamp } from "@/lib/shipping/display";
 import { statusLabel } from "@/lib/shipping/statusModel";
 import { parseWaybillList } from "@/lib/shipping/print";
+import { downloadShipmentCsv, fetchAllShipmentRows } from "@/lib/shipping/exportShipments";
 
 type Row = Record<string, any>;
 
@@ -89,10 +90,13 @@ export function BranchShipmentsPage() {
 export function ExportShipmentsPage() {
   const [msg, setMsg] = useState("");
   const run = async () => {
-    const { data, error } = await (supabase as any).from("shipping_shipments").select("waybill, recipient_name, phone1, address, status_code, cod, created_at").order("created_at", { ascending: false }).limit(1000);
-    if (error) { setMsg(error.message); return; }
-    downloadCsv("shipments.csv", data || [], ["waybill", "recipient_name", "phone1", "address", "status_code", "cod", "created_at"]);
-    setMsg(`تم تصدير ${(data || []).length} شحنة من أحدث السجلات.`);
+    try {
+      const data = await fetchAllShipmentRows((query) => query, "waybill, recipient_name, phone1, address, status_code, cod, created_at");
+      downloadShipmentCsv("shipments.csv", data, ["waybill", "recipient_name", "phone1", "address", "status_code", "cod", "created_at"]);
+      setMsg(`تم تصدير ${data.length} شحنة.`);
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : "تعذر التصدير");
+    }
   };
   return <div className="zx-card"><h2>تصدير الشحنات</h2><button type="button" className="zx-btn" onClick={() => void run()}>تصدير</button>{msg && <p>{msg}</p>}</div>;
 }

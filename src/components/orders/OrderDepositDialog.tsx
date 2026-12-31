@@ -16,12 +16,13 @@ const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 
 export default function OrderDepositDialog({ open, onOpenChange, order, onSaved }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  order: { id: string; order_number: string; total: number; deposit_amount?: number | null; instapay_amount?: number | null; vodafone_cash_amount?: number | null; bank_transfer_amount?: number | null; payment_status?: string | null };
+  order: { id: string; order_number: string; total: number; deposit_amount?: number | null; deposit_method?: string | null; instapay_amount?: number | null; vodafone_cash_amount?: number | null; bank_transfer_amount?: number | null; payment_status?: string | null };
   onSaved: () => void;
 }) {
   // الأب بيعيد تركيب الحوار مع كل فتح (key) → القيم الابتدائية تتقري من الطلب من غير useEffect
   const [amount, setAmount] = useState(order.deposit_amount ? String(order.deposit_amount) : "");
-  const [method, setMethod] = useState<DepositMethod | "">("");
+  const savedMethod = order.deposit_method && order.deposit_method in DEPOSIT_METHOD_LABEL ? order.deposit_method as DepositMethod : "";
+  const [method, setMethod] = useState<DepositMethod | "">(savedMethod);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
 

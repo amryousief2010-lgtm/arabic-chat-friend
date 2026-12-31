@@ -110,11 +110,17 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
     role === 'social_media_manager' ? '/social-media/daily' :
     isMarketingOnly ? '/social-media/marketing-dashboard' : '/';
 
+  const isShippingClerkOnly =
+    effectiveRoles.length > 0 && effectiveRoles.every((r) => r === 'shipping_clerk');
+  const clerkPathAllowed = ['/shipping', '/quick-guide', '/org-chart', '/internal-messages', '/mandatory-messages', '/unauthorized']
+    .some((prefix) => location.pathname === prefix || location.pathname.startsWith(prefix + '/'));
+
   const isModeratorBlocked =
     (role === 'sales_moderator' && !isPathAllowedForModerator(location.pathname)) ||
     (role === 'private_delivery_rep' && !isPathAllowedForPrivateRep(location.pathname)) ||
     (role === 'social_media_manager' && !isPathAllowedForSocialMedia(location.pathname)) ||
-    (isMarketingOnly && !isPathAllowedForMarketingOnly(location.pathname));
+    (isMarketingOnly && !isPathAllowedForMarketingOnly(location.pathname)) ||
+    (isShippingClerkOnly && !clerkPathAllowed);
   // 2) Standard role check — pass if ANY of the user's roles is allowed.
   const isRoleDenied = !!(allowedRoles && !(effectiveRoles.some((r) => allowedRoles.includes(r))));
   const isDenied = isCmGateDenied || isModeratorBlocked || isRoleDenied;
@@ -169,6 +175,9 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
   if (isDenied) {
     if (role === 'sales_moderator' || role === 'private_delivery_rep' || role === 'social_media_manager' || isMarketingOnly) {
       return <Navigate to={moderatorTarget} replace />;
+    }
+    if (isShippingClerkOnly) {
+      return <Navigate to="/shipping" replace />;
     }
     return <Navigate to="/unauthorized" state={{ from: location.pathname }} replace />;
   }

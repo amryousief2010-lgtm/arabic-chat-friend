@@ -24,6 +24,7 @@ import { useReminderPrefs } from "@/hooks/useReminderPrefs";
 import { useTaskHistory, writeTodaySnapshot } from "@/hooks/useTaskHistory";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ROLE_GUIDES, type RoleGuide, type GuideLink } from "@/data/roleGuides";
+import { ShippingClerkGuide } from "@/components/shipping/ShippingClerkGuide";
 import { toast } from "sonner";
 import {
   BookOpen,
@@ -50,7 +51,8 @@ import {
 
 
 export default function QuickGuide() {
-  const { user, role, profile, isGeneralManager } = useAuth();
+  const { user, role, roles, profile, isGeneralManager } = useAuth();
+  const showShippingClerkGuide = !!roles?.some((r) => r === "shipping_clerk" || r === "general_manager" || r === "executive_manager");
   const printRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [refQuery, setRefQuery] = useState("");
@@ -365,6 +367,8 @@ export default function QuickGuide() {
             </AlertDescription>
           </Alert>
         )}
+
+        {showShippingClerkGuide && <ShippingClerkGuide />}
 
         {myGuide && (
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 no-print">
