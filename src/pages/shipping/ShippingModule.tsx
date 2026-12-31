@@ -16,7 +16,8 @@ import { normalizeImportPhone } from "@/lib/shipping/importNormalize";
 import { formatSyncIndicator, orderCod } from "@/lib/shipping/liveSync";
 import { parseWaybillList } from "@/lib/shipping/print";
 import { cairoDay, cairoStamp, prepaidOf, productTextFromItems } from "@/lib/shipping/display";
-import { MISSING_SCREENS } from "@/lib/shipping/zodexNav";
+import { clerkRouteBlocked, MISSING_SCREENS } from "@/lib/shipping/zodexNav";
+import { canSeeShippingAi } from "@/lib/shipping/aiAccess";
 import { ZodexShippingShell } from "@/components/shipping/ZodexShippingShell";
 import {
   AddBranchPage, BranchDashboardPage, BranchKpisPage, BranchShipmentsPage,
@@ -31,6 +32,7 @@ import {
 } from "./ShippingRound3Pages";
 
 const WaybillPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.WaybillPrintPage })));
+const LabelsPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.LabelsPrintPage })));
 const DispatchPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.DispatchPrintPage })));
 const SheetsPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.SheetsPrintPage })));
 const ReportPrintPage = lazy(() => import("./ShippingPrintPages").then((m) => ({ default: m.ReportPrintPage })));
@@ -49,7 +51,6 @@ const CourierHomePage = lazy(() => import("./ShippingCouriers").then((m) => ({ d
 const CourierShipmentPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.CourierShipmentPage })));
 const CourierKpisPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.CourierKpisPage })));
 const CourierDailyStatsPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.CourierDailyStatsPage })));
-const CourierTurnoverPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.CourierTurnoverPage })));
 const CourierLocationsPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.CourierLocationsPage })));
 const StaffRolesPage = lazy(() => import("./ShippingCouriers").then((m) => ({ default: m.StaffRolesPage })));
 const FinOpsPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.FinOpsPage })));
@@ -60,6 +61,7 @@ const SupplyReportsPage = lazy(() => import("./ShippingAccounts").then((m) => ({
 const SupplyReportDetailPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.SupplyReportDetailPage })));
 const ExpensesPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.ExpensesPage })));
 const CashReportPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.CashReportPage })));
+const CashProfitPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.CashProfitPage })));
 const BranchCostsPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.BranchCostsPage })));
 const FinReviewPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.FinReviewPage })));
 const AccountsImportPage = lazy(() => import("./ShippingAccounts").then((m) => ({ default: m.AccountsImportPage })));
@@ -535,23 +537,35 @@ function OldScanPage() {
   );
 }
 
+const BRANCH_LABELS: Record<string, string> = {
+  name: "اسم الفرع",
+  zodex_id: "رقم زودكس",
+  is_agouza_alias: "منفذ العجوزة",
+};
+
 function SimpleTablePage({ table, title, cols }: { table: string; title: string; cols: string[] }) {
   const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
-    void (supabase as any).from(table).select("*").limit(300).then(({ data }: any) => setRows(data || []));
+    setLoading(true);
+    void (supabase as any).from(table).select("*").limit(300).then(({ data }: any) => {
+      setRows(data || []);
+      setLoading(false);
+    });
   }, [table]);
+  if (loading) return <div className="p-6">جاري التحميل…</div>;
   return (
     <Card>
       <CardHeader><CardTitle>{title}</CardTitle></CardHeader>
       <CardContent className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead><tr>{cols.map((c) => <th key={c} className="p-2 text-right">{c}</th>)}</tr></thead>
+        {!loading && <table className="w-full text-sm">
+          <thead><tr>{cols.map((c) => <th key={c} className="p-2 text-right">{table === "shipping_branches" ? (BRANCH_LABELS[c] || c) : c}</th>)}</tr></thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} className="border-t">{cols.map((c) => <td key={c} className="p-2">{String(r[c] ?? "—")}</td>)}</tr>
+              <tr key={r.id} className="border-t">{cols.map((c) => <td key={c} className="p-2">{c === "is_agouza_alias" ? (r[c] ? "نعم" : "لا") : String(r[c] ?? "—")}</td>)}</tr>
             ))}
           </tbody>
-        </table>
+        </table>}
         {table === "shipping_branches" && <p className="text-xs text-muted-foreground mt-2">فرع المهندسين مربوط بمخزن/منفذ العجوزة — مش موقع مخزون مكرر.</p>}
         {table === "shipping_areas" && !rows.length && <p className="text-sm text-muted-foreground">الأحياء الكاملة (~497) تُحمَّل لاحقًا من تصدير زودكس. القاهرة افتراضي 65 والجيزة 75.</p>}
       </CardContent>
@@ -669,14 +683,19 @@ function AreasPage() {
   const [rows, setRows] = useState<any[]>([]);
   const [govs, setGovs] = useState<Record<string, string>>({});
   const [onlyMissing, setOnlyMissing] = useState(false);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
-    void (supabase as any).from("shipping_areas").select("id, name, governorate_id, zodex_sector_id, needs_review, delivery_fee").order("name").limit(800)
-      .then(({ data }: any) => setRows(data || []));
-    void (supabase as any).from("shipping_governorates").select("id, name").then(({ data }: any) => {
-      setGovs(Object.fromEntries((data || []).map((g: any) => [g.id, g.name])));
+    void Promise.all([
+      (supabase as any).from("shipping_areas").select("id, name, governorate_id, zodex_sector_id, needs_review, delivery_fee").order("name").limit(800),
+      (supabase as any).from("shipping_governorates").select("id, name"),
+    ]).then(([areas, governorates]: any[]) => {
+      setRows(areas.data || []);
+      setGovs(Object.fromEntries((governorates.data || []).map((g: any) => [g.id, g.name])));
+      setLoading(false);
     });
   }, []);
   const filtered = onlyMissing ? rows.filter((r) => !r.governorate_id || r.needs_review) : rows;
+  if (loading) return <div className="p-6">جاري التحميل…</div>;
   return (
     <Card>
       <CardHeader><CardTitle>الأحياء والأسعار</CardTitle></CardHeader>
@@ -854,13 +873,18 @@ function OldCourierShipmentsPage() {
 
 function DeletedShipmentsPage() {
   const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
-    void (supabase as any).from("shipping_deleted_shipments").select("*").order("created_at", { ascending: false }).limit(50).then(({ data }: any) => setRows(data || []));
+    void (supabase as any).from("shipping_deleted_shipments").select("*").order("deleted_at", { ascending: false }).limit(50).then(({ data }: any) => {
+      setRows(data || []);
+      setLoading(false);
+    });
   }, []);
   return (
     <div className="zx-card">
-      <h2>الشحنات المحذوفة</h2>
-      {!rows.length && <p>لا توجد شحنات محذوفة معروضة.</p>}
+      {loading && <p>جاري التحميل…</p>}
+      {!loading && <h2>الشحنات المحذوفة</h2>}
+      {!loading && !rows.length && <p>لا توجد شحنات محذوفة معروضة.</p>}
       {rows.map((r) => <div key={r.id}>{r.waybill || r.id}</div>)}
     </div>
   );
@@ -972,21 +996,27 @@ function OldDelayedPage() {
 }
 
 function ShippingSyncIndicator() {
+  const [ready, setReady] = useState(false);
   const [state, setState] = useState<{
     last_sync_at?: string | null;
     last_success_at?: string | null;
     mirrored_count?: number | null;
     pulled_count?: number | null;
     last_error?: string | null;
+    scrape_pull_enabled?: boolean | null;
   } | null>(null);
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const { data } = await (supabase as any).from("shipping_sync_state").select("last_sync_at, last_success_at, mirrored_count, pulled_count, last_error").eq("id", true).maybeSingle();
-      if (!cancelled) setState(data ?? null);
+      const { data } = await (supabase as any).from("shipping_sync_state").select("last_sync_at, last_success_at, mirrored_count, pulled_count, last_error, scrape_pull_enabled").eq("id", true).maybeSingle();
+      if (!cancelled) {
+        setState(data ?? null);
+        setReady(true);
+      }
     })();
     return () => { cancelled = true; };
   }, []);
+  if (!ready) return <div className="text-xs text-muted-foreground" data-testid="shipping-sync-indicator">جاري التحميل…</div>;
   const view = formatSyncIndicator(state);
   const when = view.lastSync === "لم تتم بعد" ? view.lastSync : new Date(view.lastSync).toLocaleString("ar-EG", { timeZone: "Africa/Cairo" });
   return (
@@ -994,20 +1024,23 @@ function ShippingSyncIndicator() {
       <span>آخر مزامنة: {when}</span>
       <span>مرآة الطلبات: {view.mirrored}</span>
       <span>مسحوب من زودكس: {view.pulled}</span>
+      {view.pull && <span data-testid="shipping-scrape-stopped">{view.pull}</span>}
       {view.error && <span className="text-destructive">آخر خطأ: {view.error}</span>}
     </div>
   );
 }
 
 export default function ShippingModule() {
-  const { roles } = useAuth();
+  const { roles, user, profile } = useAuth();
   const location = useLocation();
   const courierOnly = isShippingCourierOnly(roles);
   const printRoute = location.pathname.startsWith("/shipping/print/");
+  const aiBlocked = ["/shipping/add-ai", "/shipping/excel-ai", "/shipping/no-area-ai"].includes(location.pathname) && !canSeeShippingAi(user?.email, profile?.full_name, user?.id);
   const body = (
       <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">جاري التحميل…</div>}>
         <Routes>
           <Route path="print/label/:waybill" element={<WaybillPrintPage />} />
+          <Route path="print/labels" element={<LabelsPrintPage />} />
           <Route path="print/dispatch/:sheetId" element={<DispatchPrintPage />} />
           <Route path="print/sheets" element={<SheetsPrintPage />} />
           <Route path="print/report/:reportId" element={<ReportPrintPage />} />
@@ -1063,7 +1096,7 @@ export default function ShippingModule() {
           <Route path="receive-couriers" element={<ReceiveFromCouriersPage />} />
           <Route path="kpis" element={<CourierKpisPage />} />
           <Route path="courier-stats" element={<CourierDailyStatsPage />} />
-          <Route path="courier-turnover" element={<CourierTurnoverPage />} />
+          <Route path="courier-turnover" element={<Navigate to="/shipping/reports/courier-turnover" replace />} />
           <Route path="locations" element={<CourierLocationsPage />} />
           <Route path="staff" element={<StaffRolesPage />} />
           <Route path="accounts" element={<FinOpsPage />} />
@@ -1074,6 +1107,7 @@ export default function ShippingModule() {
           <Route path="accounts/supply/:id" element={<SupplyReportDetailPage />} />
           <Route path="accounts/expenses" element={<ExpensesPage />} />
           <Route path="accounts/cash" element={<CashReportPage />} />
+          <Route path="accounts/cash-pl" element={<CashProfitPage />} />
           <Route path="accounts/branches" element={<BranchCostsPage />} />
           <Route path="accounts/review" element={<FinReviewPage />} />
           <Route path="accounts/import" element={<AccountsImportPage />} />
@@ -1094,9 +1128,10 @@ export default function ShippingModule() {
       </Suspense>
   );
   if (printRoute) return <div dir="rtl">{body}</div>;
+  const blocked = clerkRouteBlocked(location.pathname, roles);
   return (
     <ZodexShippingShell>
-      {body}
+      {blocked || aiBlocked ? <div className="p-6">هذه الشاشة غير متاحة لحسابك.</div> : body}
       {!courierOnly && !location.pathname.startsWith("/shipping/home") && <ShippingSyncIndicator />}
     </ZodexShippingShell>
   );

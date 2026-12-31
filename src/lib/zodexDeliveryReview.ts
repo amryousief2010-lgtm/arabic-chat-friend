@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 export interface ZodexReviewRow {
   id: string;
-  kind: "delivery" | "sync_conflict";
+  kind: "delivery" | "sync_conflict" | "order_edit";
   order_id: string | null;
   bill_no: string | null;
   status: "pending" | "confirmed";
@@ -48,6 +48,8 @@ export const REASON_AR: Record<string, string> = {
   order_total_missing: "إجمالي الأوردر غير مسجل",
   coc_cancelled_but_zodex_delivered: "ملغي في coc ومُسلَّم في زودكس",
   manual_waybill: "بوليصة يدوي",
+  items_changed_after_send: "الأصناف اتعدلت بعد إرسال البوليصة",
+  recipient_changed_after_send: "بيانات المستلم اتعدلت بعد إرسال البوليصة",
 };
 export const reasonLabel = (r: string) =>
   r.startsWith("waybill_sync_conflict") ? "تعارض بوليصة (" + r.split(":")[1] + ")" : (REASON_AR[r] || r);

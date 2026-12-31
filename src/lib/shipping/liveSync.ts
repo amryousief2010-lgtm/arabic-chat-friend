@@ -7,6 +7,8 @@ export {
   formatSyncIndicator,
   isAgouzaOrder,
   isShippingWaybill,
+  parseManualWaybill,
+  ZODEX_SCRAPE_STOPPED,
   mergeShipment,
   normalizeWaybill,
   orderCod,

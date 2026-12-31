@@ -50,6 +50,10 @@ async function loadLookups(): Promise<ShippingLookups> {
   }
 }
 
+export function prefetchShippingLookups() {
+  return loadLookups();
+}
+
 export function useShippingLookups() {
   const [lookups, setLookups] = useState<ShippingLookups>(cached || EMPTY);
   useEffect(() => {

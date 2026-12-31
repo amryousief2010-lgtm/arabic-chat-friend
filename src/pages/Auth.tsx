@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { getLandingForCurrentWindow } from '@/constants/roleLandings';
+import { prefetchShippingEntry } from '@/lib/shipping/prefetch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -30,7 +31,12 @@ const Auth = () => {
   const [loginPassword, setLoginPassword] = useState('');
 
   useEffect(() => {
+    prefetchShippingEntry();
+  }, []);
+
+  useEffect(() => {
     if (user && !authLoading) {
+      prefetchShippingEntry(true);
       if (nextPath) {
         window.location.replace(nextPath);
         return;
@@ -75,8 +81,18 @@ const Auth = () => {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
+      <div className="min-h-screen bg-background flex" data-testid="post-login-skeleton" aria-busy="true">
+        <aside className="hidden md:flex w-64 flex-col gap-3 bg-sidebar p-4">
+          <div className="h-12 animate-pulse rounded bg-muted" />
+          <div className="h-8 animate-pulse rounded bg-muted" />
+          <div className="h-8 animate-pulse rounded bg-muted" />
+          <div className="h-8 animate-pulse rounded bg-muted" />
+        </aside>
+        <main className="flex-1 space-y-3 p-6">
+          <div className="h-8 w-56 animate-pulse rounded bg-muted" />
+          <div className="h-28 animate-pulse rounded bg-muted" />
+          <div className="h-28 animate-pulse rounded bg-muted" />
+        </main>
       </div>
     );
   }

@@ -6,7 +6,7 @@ import companyLogo from "@/assets/company-logo.jpg";
 import { VoiceFabSidebarToggle } from "@/components/aiAssistant/VoiceFabMenuToggle";
 
 const AppSidebar = () => {
-  const { signOut, user, profile } = useAuth();
+  const { signOut, user, profile, roles, loading } = useAuth();
   const displayName = profile?.full_name || user?.email?.split("@")[0] || "مستخدم";
 
   return (
@@ -31,7 +31,13 @@ const AppSidebar = () => {
       </div>
 
       {/* Navigation */}
-      <SidebarMenuSections />
+      {loading || roles.length === 0 ? (
+        <div className="flex-1 space-y-2 p-3" data-testid="sidebar-skeleton" aria-busy="true">
+          <div className="h-8 animate-pulse rounded bg-sidebar-accent/40" />
+          <div className="h-8 animate-pulse rounded bg-sidebar-accent/40" />
+          <div className="h-8 animate-pulse rounded bg-sidebar-accent/40" />
+        </div>
+      ) : <SidebarMenuSections />}
 
       {/* Footer */}
       <div className="p-4 border-t border-sidebar-border">

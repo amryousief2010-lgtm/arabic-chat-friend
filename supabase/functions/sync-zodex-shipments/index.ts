@@ -324,6 +324,23 @@ Deno.serve(async (req) => {
     triggeredBy = verified.user.id;
   }
 
+  // Scrape pull stays off. The Zodex API cannot list shipments, and portal login
+  // has been captcha-blocked since 2026-12-20. Do not attempt login or record a failure.
+  const { data: pullFlag } = await supabase
+    .from("shipping_sync_state")
+    .select("scrape_pull_enabled")
+    .eq("id", true)
+    .maybeSingle();
+  const rehearsal = String(Deno.env.get("SUPABASE_URL") || "").includes("dnhmilojeuvmjazoqlzi");
+  if (rehearsal || (pullFlag as { scrape_pull_enabled?: boolean } | null)?.scrape_pull_enabled !== true) {
+    return new Response(JSON.stringify({
+      success: true,
+      skipped: true,
+      reason: "scrape_pull_disabled",
+      message: "سحب زودكس متوقف — الإدخال يدوي",
+    }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
+
   // Overlapping scrapes waste Zodex logins and can hit WORKER_RESOURCE_LIMIT.
   if (triggerSource === "schedule") {
     const { data: running } = await supabase.from("zodex_sync_runs")
@@ -1002,6 +1019,16 @@ Deno.serve(async (req) => {
       finished_at: new Date().toISOString(),
     }).eq("id", run!.id);
     if (!dryRun) await recordSyncHealth(supabase, "portal_pull", false, login.error, login.error_code);
+    if (!dryRun) {
+      try {
+        await supabase.rpc("shipping_record_sync_state", {
+          p_ok: false,
+          p_mirrored: 0,
+          p_pulled: 0,
+          p_error: String(login.error || e?.message || e).slice(0, 500),
+        });
+      } catch { /* indicator must not hide the scrape failure response */ }
+    }
     return new Response(JSON.stringify({ success: false, error: login.error, error_code: login.error_code, stats }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

@@ -165,7 +165,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // Whenever the signed-in user changes (sign-in, sign-out, account
         // switch), immediately wipe role/profile state so the UI cannot show
         // the previous user's name or permissions during the async refetch.
-        if (newUserId !== currentUserId) {
+        const userChanged = newUserId !== currentUserId;
+        if (userChanged) {
           setRole(null);
           setRoles([]);
           setProfile(null);
@@ -179,16 +180,21 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // Defer role fetch with setTimeout to prevent deadlock
         if (session?.user) {
           const uid = session.user.id;
+          if (userChanged) setLoading(true);
           setTimeout(() => {
-            fetchUserRoles(uid).then(({ primary, all }) => {
-              // Guard against late responses after the user changed again.
-              if (currentUserId !== uid) return;
-              setRole(primary);
-              setRoles(all);
-            });
-            fetchUserProfile(uid).then((p) => {
-              if (currentUserId !== uid) return;
-              setProfile(p);
+            Promise.all([
+              fetchUserRoles(uid).then(({ primary, all }) => {
+                // Guard against late responses after the user changed again.
+                if (currentUserId !== uid) return;
+                setRole(primary);
+                setRoles(all);
+              }),
+              fetchUserProfile(uid).then((p) => {
+                if (currentUserId !== uid) return;
+                setProfile(p);
+              }),
+            ]).finally(() => {
+              if (currentUserId === uid) setLoading(false);
             });
           }, 0);
         } else {

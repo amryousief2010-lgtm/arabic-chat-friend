@@ -6,6 +6,7 @@ import { shippingCan } from "@/lib/shipping/permissions";
 import { cairoDay, cairoStamp } from "@/lib/shipping/display";
 import { statusLabel } from "@/lib/shipping/statusModel";
 import { parseWaybillList } from "@/lib/shipping/print";
+import { downloadShipmentCsv, fetchAllShipmentRows } from "@/lib/shipping/exportShipments";
 
 type Row = Record<string, any>;
 
@@ -23,14 +24,20 @@ function downloadCsv(name: string, rows: Row[], cols: string[]) {
 function ShipmentList({ title, apply }: { title: string; apply: (q: any) => any }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
     void (async () => {
       let q = (supabase as any).from("shipping_shipments").select("id, waybill, recipient_name, phone1, address, status_code, cod, created_at, sender_name, area_id, branch_id").order("created_at", { ascending: false }).limit(50);
       q = apply(q);
       const { data, error: err } = await q;
+      if (cancelled) return;
       if (err) setError(err.message);
       setRows(data || []);
+      setLoading(false);
     })();
+    return () => { cancelled = true; };
   }, [title]);
   return (
     <div className="zx-card">
@@ -39,7 +46,8 @@ function ShipmentList({ title, apply }: { title: string; apply: (q: any) => any 
       <div className="zx-actions">
         <button type="button" className="zx-btn" onClick={() => downloadCsv(`${title}.csv`, rows, ["waybill", "recipient_name", "phone1", "status_code", "cod", "created_at"])}>تصدير</button>
       </div>
-      <table className="table table-striped table-bordered table-condensed">
+      {loading && <p>جاري التحميل…</p>}
+      {!loading && <table className="table table-striped table-bordered table-condensed">
         <thead><tr>{["البوليصة", "التاريخ", "المستلم", "موبايل", "الحالة", "التحصيل"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>
           {rows.map((r) => (
@@ -53,8 +61,8 @@ function ShipmentList({ title, apply }: { title: string; apply: (q: any) => any 
             </tr>
           ))}
         </tbody>
-      </table>
-      {!rows.length && !error && <p>لا توجد شحنات مطابقة.</p>}
+      </table>}
+      {!loading && !rows.length && !error && <p>لا توجد شحنات مطابقة.</p>}
     </div>
   );
 }
@@ -82,26 +90,34 @@ export function BranchShipmentsPage() {
 export function ExportShipmentsPage() {
   const [msg, setMsg] = useState("");
   const run = async () => {
-    const { data, error } = await (supabase as any).from("shipping_shipments").select("waybill, recipient_name, phone1, address, status_code, cod, created_at").order("created_at", { ascending: false }).limit(1000);
-    if (error) { setMsg(error.message); return; }
-    downloadCsv("shipments.csv", data || [], ["waybill", "recipient_name", "phone1", "address", "status_code", "cod", "created_at"]);
-    setMsg(`تم تصدير ${(data || []).length} شحنة من أحدث السجلات.`);
+    try {
+      const data = await fetchAllShipmentRows((query) => query, "waybill, recipient_name, phone1, address, status_code, cod, created_at");
+      downloadShipmentCsv("shipments.csv", data, ["waybill", "recipient_name", "phone1", "address", "status_code", "cod", "created_at"]);
+      setMsg(`تم تصدير ${data.length} شحنة.`);
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : "تعذر التصدير");
+    }
   };
   return <div className="zx-card"><h2>تصدير الشحنات</h2><button type="button" className="zx-btn" onClick={() => void run()}>تصدير</button>{msg && <p>{msg}</p>}</div>;
 }
 
 export function NotesPage() {
   const [rows, setRows] = useState<Row[]>([]);
+  const [loadingNotes, setLoadingNotes] = useState(true);
   useEffect(() => {
-    void (supabase as any).from("shipping_notes").select("id, body, created_at, shipment_id").order("created_at", { ascending: false }).limit(50).then(({ data }: any) => setRows(data || []));
+    void (supabase as any).from("shipping_notes").select("id, body, created_at, shipment_id").order("created_at", { ascending: false }).limit(50).then(({ data }: any) => {
+      setRows(data || []);
+      setLoadingNotes(false);
+    });
   }, []);
   return (
     <div className="zx-card">
       <h2>الملاحظات</h2>
-      <table className="table table-striped table-bordered table-condensed">
+      {loadingNotes && <p>جاري التحميل…</p>}
+      {!loadingNotes && <table className="table table-striped table-bordered table-condensed">
         <thead><tr><th>التاريخ</th><th>الملاحظة</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.id}><td>{cairoStamp(r.created_at)}</td><td>{r.body}</td></tr>)}</tbody>
-      </table>
+      </table>}
     </div>
   );
 }
@@ -127,7 +143,7 @@ export function DeletedFinOpsPage() {
   }, []);
   return (
     <div className="zx-card">
-      <h2>العميات المالية المحذوفة</h2>
+      <h2>العمليات المالية المحذوفة</h2>
       <p>لا يوجد جدول حذف مستقل. المعروض هو القيود العكسية المسجّلة، بلا حذف للتاريخ.</p>
       <table className="table table-striped table-bordered table-condensed">
         <thead><tr><th>التاريخ</th><th>النوع</th><th>القيمة</th><th>البوليصة</th></tr></thead>
@@ -149,22 +165,18 @@ export function ExportFinPage() {
 }
 
 export function ShipperAccountsPage() {
-  const [rows, setRows] = useState<Row[]>([]);
+  const [rows, setRows] = useState<Row[] | null>(null);
   useEffect(() => {
-    void (supabase as any).from("shipping_shipments").select("cod, status_code").limit(1000).then(({ data }: any) => {
-      const list = data || [];
-      setRows([{
-        sender: "نعام العاصمة",
-        shipments: list.length,
-        cod: list.reduce((s: number, r: Row) => s + (Number(r.cod) || 0), 0),
-        delivered: list.filter((r: Row) => r.status_code === 5).length,
-      }]);
+    void (supabase as any).rpc("shipping_report_snapshot", { p_report: "sender-revenue" }).then(({ data }: any) => {
+      const row = Array.isArray(data) ? data[0] : null;
+      setRows(row ? [{ sender: row["الراسل"], shipments: row["الشحنات"], cod: row["التحصيل"], delivered: row["المسلم"] }] : []);
     });
   }, []);
+  if (!rows) return <div className="p-6">جاري التحميل…</div>;
   return (
     <div className="zx-card">
       <h2>تقرير حسابات العملاء</h2>
-      <p>الأرقام من أحدث 1000 شحنة محمّلة، وليست إجمالي كل التاريخ.</p>
+      <p>الأرقام من كل الشحنات الظاهرة لحسابك.</p>
       <table className="table table-striped table-bordered table-condensed">
         <thead><tr><th>الراسل</th><th>الشحنات</th><th>التحصيل</th><th>تسليم ناجح</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.sender}><td>{r.sender}</td><td>{r.shipments}</td><td>{r.cod}</td><td>{r.delivered}</td></tr>)}</tbody>
@@ -175,13 +187,18 @@ export function ShipperAccountsPage() {
 
 export function CashSheetsPage() {
   const [rows, setRows] = useState<Row[]>([]);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
-    void (supabase as any).from("shipping_supply_reports").select("*").order("created_at", { ascending: false }).limit(50).then(({ data }: any) => setRows(data || []));
+    void (supabase as any).from("shipping_supply_reports").select("*").order("created_at", { ascending: false }).limit(50).then(({ data }: any) => {
+      setRows(data || []);
+      setLoading(false);
+    });
   }, []);
   return (
     <div className="zx-card">
       <h2>شيتات التوريد النقدي</h2>
-      {!rows.length && <p>لا توجد شيتات توريد.</p>}
+      {loading && <p>جاري التحميل…</p>}
+      {!loading && !rows.length && <p>لا توجد شيتات توريد.</p>}
       {rows.map((r) => <div key={r.id}>{r.zodex_report_no || r.id} — {r.sender_name || "—"} — {r.row_net ?? r.header_amount ?? "—"} — {cairoStamp(r.created_at)}</div>)}
     </div>
   );
@@ -192,25 +209,23 @@ export function AggregateSupplyPage() {
 }
 
 export function BranchKpisPage() {
-  const [rows, setRows] = useState<Row[]>([]);
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    void (async () => {
-      const [{ data: branches }, { data: ships }] = await Promise.all([
-        (supabase as any).from("shipping_branches").select("id, name"),
-        (supabase as any).from("shipping_shipments").select("branch_id, status_code, cod").limit(1000),
-      ]);
-      setRows((branches || []).map((b: Row) => {
-        const mine = (ships || []).filter((s: Row) => s.branch_id === b.id);
-        return { name: b.name, count: mine.length, delivered: mine.filter((s: Row) => s.status_code === 5).length, cod: mine.reduce((s: number, r: Row) => s + (Number(r.cod) || 0), 0) };
-      }));
-    })();
+    void (supabase as any).rpc("shipping_report_snapshot", { p_report: "branch-kpis" }).then(({ data, error: err }: any) => {
+      if (err) setError(err.message);
+      else setRows(Array.isArray(data) ? data : []);
+    });
   }, []);
+  if (error) return <div className="p-6">{error}</div>;
+  if (!rows) return <div className="p-6">جاري التحميل…</div>;
   return (
     <div className="zx-card">
       <h2>تقرير مؤشرات الفروع</h2>
+      <p className="text-sm">عمود التحصيل هنا هو إجمالي مبلغ التحصيل لكل شحنات الفرع، بما فيها غير المسلّمة والمرتجعة والتسليم الجزئي.</p>
       <table className="table table-striped table-bordered table-condensed">
-        <thead><tr><th>الفرع</th><th>شحنات محمّلة</th><th>تسليم ناجح</th><th>التحصيل</th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.name}><td>{r.name}</td><td>{r.count}</td><td>{r.delivered}</td><td>{r.cod}</td></tr>)}</tbody>
+        <thead><tr><th>الفرع</th><th>شحنات محمّلة</th><th>تسليم ناجح</th><th>إجمالي مبلغ التحصيل لكل الشحنات</th></tr></thead>
+        <tbody>{rows.map((r) => <tr key={r["الفرع"]}><td>{r["الفرع"]}</td><td>{r["شحنات"]}</td><td>{r["تسليم ناجح"]}</td><td>{r["إجمالي مبلغ التحصيل لكل الشحنات"]}</td></tr>)}</tbody>
       </table>
     </div>
   );

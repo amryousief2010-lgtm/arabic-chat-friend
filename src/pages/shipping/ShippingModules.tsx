@@ -19,8 +19,12 @@ function SimpleCrud({ table, title, fields, empty }: {
   empty: Record<string, string>;
 }) {
   const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [form, setForm] = useState(empty);
-  const load = () => (supabase as any).from(table).select("*").order("created_at", { ascending: false }).limit(200).then(({ data }: any) => setRows(data || []));
+  const load = () => (supabase as any).from(table).select("*").order("created_at", { ascending: false }).limit(200).then(({ data }: any) => {
+    setRows(data || []);
+    setLoading(false);
+  });
   useEffect(() => { void load(); }, [table]);
   const save = async () => {
     await (supabase as any).from(table).insert(form);
@@ -47,7 +51,8 @@ function SimpleCrud({ table, title, fields, empty }: {
             </tbody>
           </table>
         </div>
-        {!rows.length && <p className="text-sm text-muted-foreground">لا توجد سجلات. الوحدة جاهزة حتى لو كانت غير مستخدمة اليوم.</p>}
+        {loading && <p>جاري التحميل…</p>}
+        {!loading && !rows.length && <p className="text-sm text-muted-foreground">{table === "shipping_chats" ? "لا يوجد نتائج" : "لا توجد سجلات."}</p>}
       </CardContent>
     </Card>
   );
@@ -55,13 +60,14 @@ function SimpleCrud({ table, title, fields, empty }: {
 
 export function TasksPage() {
   const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [content, setContent] = useState("");
   const [client, setClient] = useState("");
   const [assignee, setAssignee] = useState("");
   const [waybill, setWaybill] = useState("");
   const [notes, setNotes] = useState("");
   const [typeId, setTypeId] = useState("1");
-  const load = () => (supabase as any).from("shipping_tasks").select("*").order("created_at", { ascending: false }).then(({ data }: any) => setRows(data || []));
+  const load = () => (supabase as any).from("shipping_tasks").select("*").order("created_at", { ascending: false }).then(({ data }: any) => { setRows(data || []); setLoading(false); });
   useEffect(() => { void load(); }, []);
   const save = async () => {
     if (!content.trim()) return;
@@ -92,7 +98,8 @@ export function TasksPage() {
           <table className="w-full text-sm">
             <thead className="bg-muted/50"><tr>{["تاريخ الأضافة", "نوع التاسك", "العميل", "إلي الأعضاء", "محتوى التاسك", "رقم البوليصة", "حالة التاسك", "الملاحظات"].map((h) => <th key={h} className="p-2 text-right">{h}</th>)}</tr></thead>
             <tbody>
-              {rows.map((r) => (
+              {loading && <tr><td colSpan={8} className="p-3">جاري التحميل…</td></tr>}
+              {!loading && rows.map((r) => (
                 <tr key={r.id} className="border-t">
                   <td className="p-2">{r.created_at?.slice(0, 16)}</td>
                   <td className="p-2">{labelOf(TASK_TYPES, r.type_id)}</td>

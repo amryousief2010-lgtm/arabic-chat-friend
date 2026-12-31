@@ -13,6 +13,11 @@ import {
 } from "@/lib/shipping/accounts";
 import { returnCostAllowed, statusLabel } from "@/lib/shipping/statusModel";
 import { openZodexDatePicker, ZodexDateInput } from "@/components/shipping/ZodexDateInput";
+import { useAuth } from "@/hooks/useAuth";
+
+function canWriteShippingAccounts(roles: readonly string[] | null | undefined) {
+  return !!roles?.some((role) => ["accountant", "shipping_ops_manager", "general_manager", "executive_manager"].includes(role));
+}
 
 function money(n: number | null | undefined) {
   return Number(n || 0).toLocaleString("en-US");
@@ -26,12 +31,18 @@ function when(value: string | null | undefined) {
 }
 
 export function FinOpsPage() {
+  const { roles } = useAuth();
+  const canWrite = canWriteShippingAccounts(roles);
   const [rows, setRows] = useState<any[]>([]);
   const [form, setForm] = useState({ op_type: "كاش", amount: "", from_name: "", to_name: "", waybill: "", notes: "" });
   const [msg, setMsg] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const load = useCallback(async () => {
-    const { data } = await (supabase as any).from("shipping_fin_ops").select("*").order("created_at", { ascending: false }).limit(300);
+    setLoading(true);
+    const { data, error } = await (supabase as any).from("shipping_fin_ops").select("id, op_type, amount, from_name, to_name, waybill, notes, confirmed, created_at, payment_method, reverse_of, blank_source").order("created_at", { ascending: false }).limit(300);
+    if (error) setMsg(error.message);
     setRows(data || []);
+    setLoading(false);
   }, []);
   useEffect(() => { void load(); }, [load]);
   const save = async () => {
@@ -52,7 +63,7 @@ export function FinOpsPage() {
   };
   return (
     <div className="space-y-3">
-      <Card>
+      {canWrite && <Card>
         <CardHeader><CardTitle>اضافة عملية مالية</CardTitle></CardHeader>
         <CardContent className="grid sm:grid-cols-2 gap-2">
           <select className="border rounded h-10 px-2" value={form.op_type} onChange={(e) => setForm({ ...form, op_type: e.target.value })}>
@@ -64,14 +75,15 @@ export function FinOpsPage() {
           <Input placeholder="البوليصة" value={form.waybill} onChange={(e) => setForm({ ...form, waybill: e.target.value })} />
           <Input placeholder="ملاحظات" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           <p className="text-xs text-muted-foreground sm:col-span-2">طريقة الدفع تتبع نوع العملية. التصحيح بقيد عكسي فقط، بلا حذف.</p>
-          <Button onClick={() => void save()}>حفظ</Button>
+          {canWrite && <Button onClick={() => void save()}>حفظ</Button>}
           {msg && <div className="text-sm text-destructive">{msg}</div>}
         </CardContent>
-      </Card>
+      </Card>}
       <Card>
         <CardHeader><CardTitle>كافة العمليات المالية</CardTitle></CardHeader>
         <CardContent className="overflow-x-auto">
-          <table className="w-full text-sm">
+          {loading && <p>جاري التحميل…</p>}
+          {!loading && <table className="w-full text-sm">
             <thead className="bg-muted/50"><tr>{["التاريخ", "النوع", "من", "إلى", "القيمة", "البوليصة", "المصدر", "تأكيد", ""].map((h) => <th key={h} className="p-2 text-right">{h}</th>)}</tr></thead>
             <tbody>
               {rows.map((r) => (
@@ -84,11 +96,11 @@ export function FinOpsPage() {
                   <td className="p-2 font-mono">{r.waybill || "—"}</td>
                   <td className="p-2">{r.blank_source ? "بلا مصدر" : "ظاهر"}</td>
                   <td className="p-2">{r.confirmed ? "نعم" : "لا"}</td>
-                  <td className="p-2">{!r.reverse_of && <Button size="sm" variant="outline" onClick={() => void reverse(r.id)}>قيد عكسي</Button>}</td>
+                  <td className="p-2">{canWrite && !r.reverse_of && <Button size="sm" variant="outline" onClick={() => void reverse(r.id)}>قيد عكسي</Button>}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table>}
         </CardContent>
       </Card>
     </div>
@@ -151,13 +163,18 @@ export function SafesPage() {
 }
 
 export function CollectionReportsPage() {
+  const { roles } = useAuth();
+  const canWrite = canWriteShippingAccounts(roles);
   const [reports, setReports] = useState<any[]>([]);
   const [pending, setPending] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const load = useCallback(async () => {
+    setLoading(true);
     const r = await (supabase as any).from("shipping_collection_reports").select("*").order("created_at", { ascending: false }).limit(200);
     const c = await (supabase as any).from("shipping_cod_collections").select("*, shipping_shipments(waybill, status_code, shipping_fee, courier_id)").eq("settled", false).limit(300);
     setReports(r.data || []);
     setPending(c.data || []);
+    setLoading(false);
   }, []);
   useEffect(() => { void load(); }, [load]);
   const build = async () => {
@@ -184,6 +201,7 @@ export function CollectionReportsPage() {
     }
     void load();
   };
+  if (loading) return <div className="p-6">جاري التحميل…</div>;
   return (
     <div className="space-y-3">
       <Card>
@@ -191,7 +209,7 @@ export function CollectionReportsPage() {
         <CardContent className="space-y-2">
           <div className="flex gap-2 items-center">
             <Badge>{pending.length} تحصيل غير مسوّى</Badge>
-            <Button onClick={() => void build()}>انشاء تقرير تحصيل</Button>
+            {canWrite && <Button onClick={() => void build()}>انشاء تقرير تحصيل</Button>}
           </div>
           {reports.map((r) => (
             <div key={r.id} className="border rounded p-2 text-sm flex justify-between gap-2">
@@ -235,8 +253,14 @@ export function CollectionReportDetailPage() {
 }
 
 export function SupplyReportsPage() {
+  const { roles } = useAuth();
+  const canWrite = canWriteShippingAccounts(roles);
   const [reports, setReports] = useState<any[]>([]);
-  const load = () => (supabase as any).from("shipping_supply_reports").select("*").order("created_at", { ascending: false }).limit(400).then(({ data }: any) => setReports(data || []));
+  const [loading, setLoading] = useState(true);
+  const load = () => (supabase as any).from("shipping_supply_reports").select("*").order("created_at", { ascending: false }).limit(400).then(({ data }: any) => {
+    setReports(data || []);
+    setLoading(false);
+  });
   useEffect(() => { void load(); }, []);
   const build = async () => {
     const { data: ships } = await (supabase as any).from("shipping_shipments").select("*").in("status_code", [5, 8, 18]).limit(500);
@@ -258,12 +282,13 @@ export function SupplyReportsPage() {
     for (const line of lines) await (supabase as any).from("shipping_supply_items").insert({ report_id: report.id, ...line });
     void load();
   };
+  if (loading) return <div className="p-6">جاري التحميل…</div>;
   return (
     <Card>
       <CardHeader><CardTitle>تقارير التوريد للراسل</CardTitle></CardHeader>
       <CardContent className="space-y-2">
         <p className="text-xs text-muted-foreground">التسليم لا يعني استلام النقد. تكلفة المرتجع تُسجل فقط بعد تقفيل المرتجع. صافي التقرير من مجموع الصفوف وليس من رأس الصفحة.</p>
-        <Button onClick={() => void build()}>انشاء تقرير توريد</Button>
+        {canWrite && <Button onClick={() => void build()}>انشاء تقرير توريد</Button>}
         {reports.map((r) => (
           <div key={r.id} className="border rounded p-2 text-sm flex justify-between gap-2">
             <span>تقرير {r.zodex_report_no || "محلي"} — رأس {money(r.header_amount)} — صافي الصفوف {money(r.row_net)} — {r.cash_received ? "نقد مستلم" : "لم يُستلم النقد"}</span>
@@ -363,7 +388,9 @@ export function CashReportPage() {
   const [branch, setBranch] = useState("");
   const [to, setTo] = useState("");
   const [shown, setShown] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const load = async () => {
+    setLoading(true);
     const [{ data: cash }, { data: safeRows }, { data: branchRows }] = await Promise.all([
       (supabase as any).rpc("shipping_cash_report"),
       (supabase as any).from("shipping_safes").select("id, display_name, imported_balance, imported_advances, branch_name").order("display_name"),
@@ -374,6 +401,7 @@ export function CashReportPage() {
     setBranches(branchRows || []);
     const branchName = (branchRows || []).find((b: any) => b.id === branch)?.name;
     setShown((safeRows || []).filter((s: any) => !branchName || s.branch_name === branchName || !s.branch_name));
+    setLoading(false);
   };
   useEffect(() => { void load(); }, []);
   const revenue = Number(report?.revenue) || 0;
@@ -389,6 +417,7 @@ export function CashReportPage() {
     a.href = url; a.download = "cash-report.csv"; a.click();
     URL.revokeObjectURL(url);
   };
+  if (loading) return <div className="p-6">جاري التحميل…</div>;
   return (
     <>
       <div className="row" style={{ margin: 0 }}><div className="error_message" /></div>
@@ -463,23 +492,45 @@ export function CashReportPage() {
   );
 }
 
-export function BranchCostsPage() {
-  const [rows, setRows] = useState<any[]>([]);
+export function CashProfitPage() {
+  const [report, setReport] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    void (supabase as any).from("shipping_fin_ops").select("expense_branch, sender_branch, amount, op_type").then(({ data }: any) => {
-      const map = new Map<string, number>();
-      for (const r of data || []) {
-        const branch = r.expense_branch || r.sender_branch || "بدون فرع";
-        map.set(branch, (map.get(branch) || 0) + (Number(r.amount) || 0));
-      }
-      setRows([...map.entries()].map(([branch, amount]) => ({ branch, amount })));
+    void (supabase as any).rpc("shipping_cash_report").then(({ data, error: err }: any) => {
+      if (err) setError(err.message);
+      else setReport(data || {});
     });
   }, []);
+  if (error) return <div className="p-6">{error}</div>;
+  if (!report) return <div className="p-6">جاري التحميل…</div>;
+  return (
+    <Card>
+      <CardHeader><CardTitle>تقرير الكاش و الارباح و الخسائر</CardTitle></CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        <div>الإيراد: {money(report.revenue)}</div>
+        <div>المصروفات: {money(report.expenses)}</div>
+        <div>صافي الربح: {money(report.net_profit)}</div>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function BranchCostsPage() {
+  const [rows, setRows] = useState<any[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void (supabase as any).rpc("shipping_report_snapshot", { p_report: "branch-cost-ops" }).then(({ data, error: err }: any) => {
+      if (err) setError(err.message);
+      else setRows(Array.isArray(data) ? data : []);
+    });
+  }, []);
+  if (error) return <div className="p-6">{error}</div>;
+  if (!rows) return <div className="p-6">جاري التحميل…</div>;
   return (
     <Card>
       <CardHeader><CardTitle>تكاليف الفروع</CardTitle></CardHeader>
       <CardContent>
-        {rows.map((r) => <div key={r.branch} className="text-sm border-t py-1">{r.branch}: {money(r.amount)}</div>)}
+        {rows.map((r) => <div key={r["الفرع"]} className="text-sm border-t py-1">{r["الفرع"]}: {money(r["القيمة"])}</div>)}
       </CardContent>
     </Card>
   );

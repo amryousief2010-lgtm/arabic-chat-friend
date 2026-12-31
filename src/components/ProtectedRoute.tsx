@@ -110,11 +110,17 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
     role === 'social_media_manager' ? '/social-media/daily' :
     isMarketingOnly ? '/social-media/marketing-dashboard' : '/';
 
+  const isShippingClerkOnly =
+    effectiveRoles.length > 0 && effectiveRoles.every((r) => r === 'shipping_clerk');
+  const clerkPathAllowed = ['/shipping', '/quick-guide', '/org-chart', '/internal-messages', '/mandatory-messages', '/unauthorized']
+    .some((prefix) => location.pathname === prefix || location.pathname.startsWith(prefix + '/'));
+
   const isModeratorBlocked =
     (role === 'sales_moderator' && !isPathAllowedForModerator(location.pathname)) ||
     (role === 'private_delivery_rep' && !isPathAllowedForPrivateRep(location.pathname)) ||
     (role === 'social_media_manager' && !isPathAllowedForSocialMedia(location.pathname)) ||
-    (isMarketingOnly && !isPathAllowedForMarketingOnly(location.pathname));
+    (isMarketingOnly && !isPathAllowedForMarketingOnly(location.pathname)) ||
+    (isShippingClerkOnly && !clerkPathAllowed);
   // 2) Standard role check — pass if ANY of the user's roles is allowed.
   const isRoleDenied = !!(allowedRoles && !(effectiveRoles.some((r) => allowedRoles.includes(r))));
   const isDenied = isCmGateDenied || isModeratorBlocked || isRoleDenied;
@@ -146,8 +152,18 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
 
   if (loading || (user && isCmPath && cmGateLoading)) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
+      <div className="min-h-screen bg-background flex" data-testid="post-login-skeleton" aria-busy="true">
+        <aside className="hidden md:flex w-64 flex-col gap-3 bg-sidebar p-4">
+          <div className="h-12 animate-pulse rounded bg-muted" />
+          <div className="h-8 animate-pulse rounded bg-muted" />
+          <div className="h-8 animate-pulse rounded bg-muted" />
+          <div className="h-8 animate-pulse rounded bg-muted" />
+        </aside>
+        <main className="flex-1 space-y-3 p-6">
+          <div className="h-8 w-56 animate-pulse rounded bg-muted" />
+          <div className="h-28 animate-pulse rounded bg-muted" />
+          <div className="h-28 animate-pulse rounded bg-muted" />
+        </main>
       </div>
     );
   }
@@ -169,6 +185,9 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
   if (isDenied) {
     if (role === 'sales_moderator' || role === 'private_delivery_rep' || role === 'social_media_manager' || isMarketingOnly) {
       return <Navigate to={moderatorTarget} replace />;
+    }
+    if (isShippingClerkOnly) {
+      return <Navigate to="/shipping" replace />;
     }
     return <Navigate to="/unauthorized" state={{ from: location.pathname }} replace />;
   }

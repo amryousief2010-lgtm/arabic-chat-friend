@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -75,16 +75,20 @@ function useBranches() {
 }
 
 export function MembersPage() {
+  const routedIds = new URLSearchParams(useLocation().search).get("ids") || "";
   const { roles, user } = useAuth();
   const branches = useBranches();
   const [rows, setRows] = useState<Courier[]>([]);
+  const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
   const [branch, setBranch] = useState("");
   const [active, setActive] = useState("all");
   const load = useCallback(async () => {
+    setLoading(true);
     const { data } = await (supabase as any).from("shipping_couriers").select("*").order("display_name");
     const scopeBranch = await currentScopeBranch(user?.id);
     setRows(((data || []) as Courier[]).filter((r) => visibleForShippingScope(r.branch_id, scopeBranch)));
+    setLoading(false);
   }, [user?.id]);
   useEffect(() => { void load(); }, [load]);
   const branchName = (id: string | null) => branches.find((b) => b.id === id)?.name || "—";
@@ -99,6 +103,7 @@ export function MembersPage() {
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle>الأعضاء — المناديب</CardTitle>
+        {routedIds && <div className="text-sm">شحنات محددة للتوجيه: {routedIds.split(",").filter(Boolean).length}</div>}
         {shippingCan(roles, "add_member") && <Button asChild><Link to="/shipping/members/new">اضافة عضو</Link></Button>}
       </CardHeader>
       <CardContent className="space-y-2">
@@ -113,7 +118,7 @@ export function MembersPage() {
             <option value="active">نشط</option>
             <option value="inactive">غير نشط</option>
           </select>
-          <Badge variant="secondary">{filtered.length} مندوب</Badge>
+          <Badge variant="secondary">{loading ? "جاري التحميل…" : `${filtered.length} مندوب`}</Badge>
         </div>
         <div className="overflow-x-auto border rounded-md">
           <table className="w-full text-sm">
@@ -134,7 +139,8 @@ export function MembersPage() {
               ))}
             </tbody>
           </table>
-          {!filtered.length && <div className="p-6 text-center text-muted-foreground">لا يوجد أعضاء</div>}
+          {loading && <div className="p-6 text-center text-muted-foreground">جاري التحميل…</div>}
+          {!loading && !filtered.length && <div className="p-6 text-center text-muted-foreground">لا يوجد أعضاء</div>}
         </div>
       </CardContent>
     </Card>
@@ -322,17 +328,32 @@ export function DispatchPage() {
   const [scan, setScan] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [sheets, setSheets] = useState<any[]>([]);
+  const requestedIds = new URLSearchParams(useLocation().search).get("ids") || "";
 
   const load = useCallback(async () => {
     const c = await (supabase as any).from("shipping_couriers").select("*").eq("active", true).order("display_name");
     const s = await (supabase as any).from("shipping_shipments").select("*").eq("status_code", 3).order("created_at", { ascending: false }).limit(300);
+    const requested = requestedIds.split(",").map((id) => id.trim()).filter(Boolean);
+    const extra = requested.length
+      ? await (supabase as any).from("shipping_shipments").select("*").in("id", requested)
+      : { data: [] };
     const sh = await (supabase as any).from("shipping_sheets").select("*").eq("sheet_type", "courier").order("created_at", { ascending: false }).limit(50);
     const scopeBranch = await currentScopeBranch(user?.id);
     setCouriers(((c.data || []) as Courier[]).filter((r) => visibleForShippingScope(r.branch_id, scopeBranch)));
-    setReady(((s.data || []) as Shipment[]).filter((r: any) => visibleForShippingScope(r.branch_id, scopeBranch)));
+    const readyRows = [...((s.data || []) as Shipment[]), ...((extra.data || []) as Shipment[])];
+    const uniqueReady = [...new Map(readyRows.map((row) => [row.id, row])).values()];
+    setReady(uniqueReady.filter((r: any) => visibleForShippingScope(r.branch_id, scopeBranch)));
     setSheets((sh.data || []).filter((r: any) => visibleForShippingScope(r.branch_id, scopeBranch)));
-  }, [user?.id]);
+  }, [user?.id, requestedIds]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const ids = requestedIds.split(",").map((id) => id.trim()).filter(Boolean);
+    if (!ids.length || !ready.length) return;
+    const present = ids.filter((id) => ready.some((row) => row.id === id));
+    setPicked(present.filter((id) => ready.find((row) => row.id === id)?.status_code === 3));
+    const blocked = ready.filter((row) => present.includes(row.id) && row.status_code !== 3);
+    if (blocked.length) setMsg("الشحنة المحددة ليست في المخزن، لذلك لم يتم توجيهها");
+  }, [requestedIds, ready]);
 
   const toggle = (id: string) => setPicked((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
 
@@ -354,7 +375,7 @@ export function DispatchPage() {
     if (sheetErr || !sheet) { setMsg(sheetErr?.message || "تعذر إنشاء الشيت"); return; }
     for (const shipmentId of picked) {
       const row = ready.find((r) => r.id === shipmentId);
-      if (!row) continue;
+      if (!row || row.status_code !== 3) continue;
       await (supabase as any).from("shipping_sheet_items").insert({ sheet_id: sheet.id, shipment_id: shipmentId });
       await (supabase as any).from("shipping_dispatch_assignments").insert({
         shipment_id: shipmentId, courier_id: courierId, sheet_id: sheet.id, status: "assigned", assigned_by: user.user?.id,
@@ -693,19 +714,21 @@ export function CourierShipmentPage() {
 }
 
 export function CourierKpisPage() {
-  const [rows, setRows] = useState<any[]>([]);
+  const [rows, setRows] = useState<any[] | null>(null);
   useEffect(() => {
     void (async () => {
-      const c = await (supabase as any).from("shipping_couriers").select("*").order("display_name");
-      const s = await (supabase as any).from("shipping_shipments").select("courier_id, status_code, cod");
-      const cod = await (supabase as any).from("shipping_cod_collections").select("courier_id, amount, settled, collected_at");
-      const ships = s.data || [];
+      const [c, snap, cod] = await Promise.all([
+        (supabase as any).from("shipping_couriers").select("*").order("display_name"),
+        (supabase as any).rpc("shipping_report_snapshot", { p_report: "courier-kpis" }),
+        (supabase as any).from("shipping_cod_collections").select("courier_id, amount, settled, collected_at"),
+      ]);
+      const byName = new Map((snap.data || []).map((row: any) => [row.id, row]));
       const collections = cod.data || [];
       setRows((c.data || []).map((courier: Courier) => {
-        const mine = ships.filter((x: any) => x.courier_id === courier.id);
-        const delivered = mine.filter((x: any) => x.status_code === 5 || x.status_code === 18).length;
-        const inDelivery = mine.filter((x: any) => x.status_code === 4).length;
-        const attempted = mine.filter((x: any) => [5, 6, 13, 18, 19, 20, 25].includes(x.status_code)).length;
+        const snapRow = byName.get(courier.id) || {};
+        const delivered = Number(snapRow["تم التسليم"]) || 0;
+        const current = Number(snapRow["حالي"]) || 0;
+        const attempted = Number(snapRow["محاولات"]) || 0;
         const custody = collections.filter((x: any) => x.courier_id === courier.id && !x.settled).reduce((n: number, x: any) => n + (Number(x.amount) || 0), 0);
         const last = collections.filter((x: any) => x.courier_id === courier.id).map((x: any) => x.collected_at).sort().at(-1);
         const split = resolveCommission({
@@ -716,8 +739,8 @@ export function CourierKpisPage() {
         });
         return {
           ...courier,
-          current: mine.length,
-          inDelivery,
+          current,
+          inDelivery: Number(snapRow["قيد التوصيل"]) || 0,
           delivered,
           success: successRate(delivered, attempted),
           custody,
@@ -727,6 +750,7 @@ export function CourierKpisPage() {
       }));
     })();
   }, []);
+  if (!rows) return <div className="p-6">جاري التحميل…</div>;
   return (
     <Card>
       <CardHeader><CardTitle>مؤشرات أداء المناديب</CardTitle></CardHeader>
@@ -757,28 +781,17 @@ export function CourierKpisPage() {
 }
 
 export function CourierDailyStatsPage() {
-  const [day, setDay] = useState(() => new Date().toISOString().slice(0, 10));
-  const [rows, setRows] = useState<any[]>([]);
+  const [day, setDay] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()));
+  const [rows, setRows] = useState<any[] | null>(null);
   useEffect(() => {
-    void (async () => {
-      const c = await (supabase as any).from("shipping_couriers").select("id, display_name");
-      const h = await (supabase as any).from("shipping_status_history").select("shipment_id, to_code, created_at").gte("created_at", `${day}T00:00:00`).lt("created_at", `${day}T23:59:59`);
-      const s = await (supabase as any).from("shipping_shipments").select("id, courier_id, cod");
-      const byShip = new Map<string, { courier_id: string | null; cod: number | string | null }>((s.data || []).map((x: any) => [x.id, x]));
-      setRows((c.data || []).map((courier: any) => {
-        const events = (h.data || []).filter((e: any) => byShip.get(e.shipment_id)?.courier_id === courier.id);
-        const delivered = events.filter((e: any) => e.to_code === 5 || e.to_code === 18);
-        return {
-          id: courier.id,
-          name: courier.display_name,
-          delivered: delivered.length,
-          failed: events.filter((e: any) => e.to_code === 13).length,
-          postponed: events.filter((e: any) => e.to_code === 6 || e.to_code === 800).length,
-          cod: delivered.reduce((n: number, e: any) => n + (Number(byShip.get(e.shipment_id)?.cod) || 0), 0),
-        };
-      }).filter((r: any) => r.delivered || r.failed || r.postponed));
-    })();
+    let cancelled = false;
+    setRows(null);
+    void (supabase as any).rpc("shipping_report_snapshot", { p_report: "courier-daily-page", p_month: day }).then(({ data }: any) => {
+      if (!cancelled) setRows(Array.isArray(data) ? data : []);
+    });
+    return () => { cancelled = true; };
   }, [day]);
+  if (!rows) return <div className="p-6">جاري التحميل…</div>;
   return (
     <Card>
       <CardHeader><CardTitle>إحصائيات المندوب اليومية</CardTitle></CardHeader>
@@ -788,12 +801,12 @@ export function CourierDailyStatsPage() {
           <thead className="bg-muted/50"><tr>{["المندوب", "تسليم", "فشل", "مؤجل", "تحصيل"].map((h) => <th key={h} className="p-2 text-right">{h}</th>)}</tr></thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} className="border-t">
-                <td className="p-2">{r.name}</td>
-                <td className="p-2">{r.delivered}</td>
-                <td className="p-2">{r.failed}</td>
-                <td className="p-2">{r.postponed}</td>
-                <td className="p-2">{r.cod}</td>
+              <tr key={r["المندوب"]} className="border-t">
+                <td className="p-2">{r["المندوب"]}</td>
+                <td className="p-2">{r["تسليم"]}</td>
+                <td className="p-2">{r["فشل"]}</td>
+                <td className="p-2">{r["مؤجل"]}</td>
+                <td className="p-2">{r["تحصيل"]}</td>
               </tr>
             ))}
           </tbody>
@@ -805,30 +818,25 @@ export function CourierDailyStatsPage() {
 }
 
 export function CourierTurnoverPage() {
-  const [rows, setRows] = useState<any[]>([]);
+  const [rows, setRows] = useState<any[] | null>(null);
   useEffect(() => {
-    void (async () => {
-      const c = await (supabase as any).from("shipping_couriers").select("id, display_name");
-      const s = await (supabase as any).from("shipping_shipments").select("courier_id, status_code, cod");
-      setRows((c.data || []).map((courier: any) => {
-        const mine = (s.data || []).filter((x: any) => x.courier_id === courier.id);
-        const delivered = mine.filter((x: any) => x.status_code === 5 || x.status_code === 18);
-        return {
-          id: courier.id,
-          name: courier.display_name,
-          assigned: mine.length,
-          delivered: delivered.length,
-          value: delivered.reduce((n: number, x: any) => n + (Number(x.cod) || 0), 0),
-          rate: turnoverRate(delivered.length, mine.length),
-        };
-      }).sort((a: any, b: any) => b.delivered - a.delivered));
-    })();
+    void (supabase as any).rpc("shipping_report_snapshot", { p_report: "courier-turnover" }).then(({ data }: any) => {
+      setRows((Array.isArray(data) ? data : []).map((row: any) => ({
+        id: row["المندوب"],
+        name: row["المندوب"],
+        assigned: row["مسند"],
+        delivered: row["مسلّم"],
+        value: row["التحصيل"],
+        rate: row["الدوران"],
+      })).sort((a: any, b: any) => b.delivered - a.delivered));
+    });
   }, []);
+  if (!rows) return <div className="p-6">جاري التحميل…</div>;
   return (
     <Card>
       <CardHeader><CardTitle>دوران المندوب</CardTitle></CardHeader>
       <CardContent>
-        <p className="text-xs text-muted-foreground mb-2">نسخة خفيفة من تقرير زودكس. التقارير الكاملة في المرحلة 4.</p>
+        <p className="text-xs text-muted-foreground mb-2">معدل الدوران = الشحنات المسلّمة ÷ الشحنات المسندة.</p>
         <table className="w-full text-sm">
           <thead className="bg-muted/50"><tr>{["المندوب", "مسند", "مسلَّم", "قيمة التحصيل", "معدل الدوران"].map((h) => <th key={h} className="p-2 text-right">{h}</th>)}</tr></thead>
           <tbody>
@@ -849,11 +857,13 @@ export function CourierTurnoverPage() {
 }
 
 export function CourierLocationsPage() {
-  const [rows, setRows] = useState<{ id: string; name: string; lat: number | null; lng: number | null }[]>([]);
+  const [rows, setRows] = useState<{ id: string; name: string; lat: number | null; lng: number | null }[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     void (async () => {
       const c = await (supabase as any).from("shipping_couriers").select("id, display_name").order("display_name");
       const loc = await (supabase as any).from("shipping_courier_locations").select("courier_id, lat, lng, captured_at").order("captured_at", { ascending: false });
+      if (c.error) { setError(c.error.message); setRows([]); return; }
       const latest = new Map<string, { lat: number; lng: number }>();
       for (const row of loc.data || []) {
         if (!latest.has(row.courier_id)) latest.set(row.courier_id, { lat: row.lat, lng: row.lng });
@@ -863,10 +873,14 @@ export function CourierLocationsPage() {
       })));
     })();
   }, []);
+  if (!rows) return <div className="p-6">جاري التحميل…</div>;
+  const located = rows.filter((r) => r.lat != null && r.lng != null);
   return (
     <Card>
-      <CardHeader><CardTitle>لوكيشن المناديب</CardTitle></CardHeader>
+      <CardHeader><CardTitle>تحركات المناديب على الخريطة</CardTitle></CardHeader>
       <CardContent className="space-y-1 text-sm">
+        {error && <p className="text-destructive">{error}</p>}
+        {!located.length && <p>لا يوجد موقع محفوظ للمناديب.</p>}
         {rows.map((r) => (
           <div key={r.id} className="border rounded p-2 flex justify-between gap-2">
             <span>{r.name}</span>

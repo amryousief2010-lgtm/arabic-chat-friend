@@ -84,14 +84,15 @@
 .zx-shell .tools .icons-actions { width: 85px; min-height: 109px; margin: 6px 0 10px 10px; box-sizing: border-box; }
 .zx-shell .index_btns .ship-home-btn.is-excel { margin-left: -12.3px !important; }
 .zx-shell #makeActions #example { margin-top: 0 !important; }
-.zx-shell .innerLR #example.zx-all-shipments { margin-top: 0 !important; }
+.zx-shell .innerLR #example.zx-all-shipments,
+.zx-shell #example.zx-all-shipments { margin-top: 0 !important; }
 .zx-shell #compare_form label { display: block; width: 100%; }
 .zx-shell #returned_data .filter-search > label { width: 33.333%; float: right; }
 .zx-shell #returned_data { margin-top: -20px; }
 .zx-shell #returned_data + .buttons { margin-top: -24px !important; }
 .zx-shell .innerLR #example { margin-top: -20px; }
 .zx-shell .ship-stat-hero { margin-top: -3px; }
-.zx-shell .zx-all-shipments-scroll { margin-top: -75px; }
+.zx-shell .zx-all-shipments-scroll { margin-top: 0; }
 .zx-shell #add_shipment_form .row { margin-top: 10px; }
 .zx-shell #add_shipment_form .section > .row { margin-top: 0; }
 .zx-shell #add_shipment_form .section > .row > .row { margin-top: 10px; }
@@ -107,7 +108,17 @@
 .zx-shell #add_shipment_form label { left: 0; }
 .zx-shell #add_shipment_form .section:nth-of-type(3) label { left: 0; }
 .zx-shell #add_shipment_form .section:nth-of-type(3) input.dashed-border-green { left: 0; }
-.zx-shell #Filter_section .filter-search { display: block; min-height: 62px; margin-bottom: 0; }
+.zx-shell #Filter_section .row { display: flex; flex-wrap: wrap; margin: 0; }
+.zx-shell #Filter_section .filter-search,
+.zx-shell #Filter_section .filter-search.col-md-3 {
+  display: block;
+  float: none !important;
+  width: calc(25% - 12px) !important;
+  max-width: calc(25% - 12px);
+  min-height: 62px;
+  margin: 0 0 12px 12px;
+  box-sizing: border-box;
+}
 .zx-shell #Filter_section .filter-search > label,
 .zx-shell #Filter_section .filter-search > .col-md-8 { float: none; width: 100%; display: block; padding: 0; }
 .zx-shell #Filter_section .filter-search > label { height: 18px; margin: 0 0 8px; font-size: 12px; white-space: nowrap; }
@@ -252,8 +263,9 @@
 .zx-shell .zx-all-shipments-scroll,
 .zx-shell .zx-all-shipments-scroll .dataTables_wrapper,
 .zx-shell .zx-all-shipments-scroll .table-scrollable {
-  width: 1636px !important;
-  max-width: 1636px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow-x: auto;
 }
 .zx-shell #example.zx-all-shipments { width: 1634px !important; margin-right: 1px; }
 .zx-shell .shipping-actions { justify-content: flex-start !important; gap: 4px !important; }
@@ -347,10 +359,10 @@
 .zx-shell #sheet_form label.col-md-6 { margin-top: -5px; }
 .zx-shell .delayed-card { position: relative; left: 6px; }
 .zx-shell #add_shipment_form .mt-3 { position: relative; left: -19px; }
-.zx-shell .shipping-actions:not(.pickup-actions) { margin-top: -51.8px; }
-.zx-shell .zx-check-page .shipping-actions { margin-top: -63.2px; }
-.zx-shell .colvis-wrapper { position: relative; top: -43px; }
-.zx-shell .zx-check-page .colvis-wrapper { top: -43px; }
+.zx-shell .shipping-actions:not(.pickup-actions) { margin-top: 0; }
+.zx-shell .zx-check-page .shipping-actions { margin-top: 0; }
+.zx-shell .colvis-wrapper { position: relative; top: 0; margin: 8px 0 16px; clear: both; }
+.zx-shell .zx-check-page .colvis-wrapper { top: 0; }
 .zx-shell #search_form { margin-top: 0; }
 .zx-shell .delayed-card { left: 0; }
 .zx-shell #returned_data .row { display: flex; flex-wrap: wrap; }
@@ -412,14 +424,19 @@
   align-items: flex-end;
 }
 .zx-shell .shipping-actions:not(.pickup-actions) {
-  margin-top: -14px !important;
+  margin-top: 0 !important;
+}
+.zx-shell #Filter_section:not(.cash-report-wrapper) .row,
+.zx-shell #Filter_section:not(.cash-report-wrapper) .form-group {
+  display: flex !important;
+  flex-wrap: wrap !important;
 }
 .zx-shell #Filter_section:not(.cash-report-wrapper) .filter-search,
 .zx-shell #Filter_section:not(.cash-report-wrapper) .filter-search.col-md-3 {
-  flex: 0 0 216px !important;
-  width: 216px !important;
-  max-width: 216px !important;
-  margin: 0 !important;
+  flex: 0 0 calc(33.333% - 12px) !important;
+  width: calc(33.333% - 12px) !important;
+  max-width: calc(33.333% - 12px) !important;
+  margin: 0 0 12px 12px !important;
 }
 .zx-shell #Filter_section:not(.cash-report-wrapper) .form-group {
   display: flex;
@@ -586,7 +603,13 @@
   color: #1e293b;
 }
 .zx-shell .scan-mode-toggle input[type="checkbox"] { opacity: 0; width: 0; height: 0; margin: 0; }
-.zx-shell #search_form .sheets-search-btn { width: 100px !important; }
+.zx-shell #search_form .sheets-search-btn {
+  width: 100px !important;
+  background: #3598dc !important;
+  border-color: #3598dc !important;
+  color: #fff !important;
+  border-radius: 25px !important;
+}
 .zx-shell .zodex-date-input { position: relative; display: block; width: 100%; }
 .zx-shell .zodex-date-picker {
   position: absolute;
@@ -605,3 +628,227 @@
   margin: 0;
   position: absolute;
 }
+
+/* Round 17: shipping UI sits inside the COC DashboardLayout content area. */
+main:has(.zx-shell.zx-embedded) { overflow-x: clip !important; overflow-y: visible !important; }
+.zx-shell.zx-embedded {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  overflow: visible;
+  min-height: calc(100vh - 5rem);
+  background: #eef1f5;
+  border-radius: 12px;
+}
+.zx-shell.zx-embedded .zx-ship-topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 10px;
+  background: #fff;
+  border-bottom: 1px solid #e6ebf1;
+  position: relative;
+  z-index: 42;
+}
+.zx-shell.zx-embedded .zx-ship-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: #4b2168;
+  color: #fff;
+  cursor: pointer;
+  flex: 0 0 36px;
+}
+.zx-shell.zx-embedded .modern-search-group {
+  width: min(420px, 100%);
+  flex: 1 1 220px;
+}
+.zx-shell .page-sidebar-menu .arrow {
+  margin-right: auto;
+  margin-left: 0;
+  display: inline-flex;
+  align-items: center;
+  color: #fff;
+  font-size: 12px;
+}
+.zx-shell .page-sidebar-menu .arrow i { color: #fff; }
+.spd { display: flex; flex-direction: column; gap: 12px; }
+.spd-heading { margin: 0; font-size: 22px; font-weight: 800; }
+.spd-toolbar, .spd-scopes, .spd-periods, .spd-custom { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.spd-periods button, .spd-scopes button { border: 1px solid #d7e0ea; background: #fff; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+.spd-periods button.is-on, .spd-scopes button.is-on { background: #2563eb; color: #fff; border-color: #2563eb; }
+.spd-compare { display: inline-flex; gap: 6px; align-items: center; margin-inline-start: auto; }
+.spd-top, .spd-sla, .spd-cash { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.spd-cash { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.spd-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.spd-card { background: #fff; border: 1px solid #e6ebf1; border-radius: 12px; padding: 12px; }
+.spd-card-title { font-weight: 700; margin-bottom: 8px; }
+.spd-kpi { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.spd-kpi-value { font-size: 22px; font-weight: 800; }
+.spd-chip { background: #f1f5f9; border-radius: 999px; padding: 4px 8px; font-size: 11px; white-space: nowrap; }
+.spd-bar-row { display: grid; grid-template-columns: 72px 1fr 48px; gap: 6px; align-items: center; margin-bottom: 6px; }
+.spd-bar { display: block; height: 8px; background: #e5e7eb; border-radius: 999px; overflow: hidden; }
+.spd-bar i { display: block; height: 100%; background: #22c55e; }
+.spd-gauge-arc { height: 84px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; background: conic-gradient(from 180deg, #22c55e, #eab308, #ef4444); border-radius: 84px 84px 0 0; color: #111; }
+.spd-section { margin: 8px 0 0; font-size: 16px; }
+.spd-muted, .spd-note { color: #64748b; font-size: 12px; }
+.spd-error { color: #b42318; }
+@media (max-width: 900px) {
+  .spd-top, .spd-sla, .spd-cash, .spd-kpis { grid-template-columns: 1fr; }
+}
+.zx-shell.zx-embedded .page-container {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  margin-top: 0;
+  min-height: 0;
+  background: transparent;
+}
+.zx-shell.zx-embedded .page-sidebar-wrapper {
+  position: sticky;
+  top: 8px;
+  align-self: flex-start;
+  right: auto;
+  bottom: auto;
+  width: 232px;
+  flex: 0 0 232px;
+  height: auto;
+  max-height: calc(100vh - 7rem);
+  z-index: 2;
+}
+.zx-shell.zx-embedded .page-sidebar {
+  height: auto;
+  min-height: 420px;
+  max-height: calc(100vh - 7rem);
+  overflow-y: auto !important;
+}
+.zx-shell.zx-embedded.page-sidebar-closed .page-sidebar-wrapper {
+  width: 60px;
+  flex-basis: 60px;
+}
+.zx-shell.zx-embedded .page-content-wrapper {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+.zx-shell.zx-embedded .page-content,
+.zx-shell.zx-embedded .page-footer {
+  margin-right: 0;
+  max-width: 100%;
+  overflow: visible;
+}
+.zx-shell.zx-embedded .page-content-wrapper {
+  max-width: 100%;
+  overflow: visible;
+}
+.zx-shell.zx-embedded .page-container {
+  max-width: 100%;
+  overflow: visible;
+}
+.zx-shell.zx-embedded .page-content {
+  min-height: 0;
+  padding: 12px;
+}
+.zx-shell.zx-embedded .page-content { min-height: 0; }
+.zx-drawer-backdrop { display: none; }
+
+@media (max-width: 767px) {
+  .zx-shell.zx-embedded .page-container { display: block; }
+  .zx-shell.zx-embedded .page-sidebar-wrapper { display: none; }
+  .zx-shell.zx-embedded.zx-drawer-open .page-sidebar-wrapper {
+    display: block;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 88px;
+    width: 232px;
+    max-height: none;
+    z-index: 41;
+    padding-top: 60px;
+  }
+  .zx-shell.zx-embedded.zx-drawer-open .zx-drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0 0 88px 0;
+    z-index: 40;
+    border: 0;
+    background: rgba(15, 23, 42, 0.35);
+  }
+  .zx-shell.zx-embedded .modern-search-group { width: auto; }
+  .zx-shell.zx-embedded .ai-bot-label { font-size: 12px; }
+}
+
+.zx-shell .colvis-wrapper { position: relative; }
+.zx-shell .colvis-menu-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: auto;
+  z-index: 40;
+  display: block;
+  width: 280px;
+  max-height: 420px;
+  overflow: auto;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid #c8d5eb;
+  border-radius: 6px;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12);
+}
+.zx-shell .colvis-actions,
+.zx-shell .colvis-search-box { display: flex; gap: 8px; margin-bottom: 8px; }
+.zx-shell .colvis-search-box input { width: 100%; }
+.zx-shell .colvis-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.zx-shell .colvis-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 4px 6px;
+  white-space: nowrap;
+  line-height: 20px;
+}
+.zx-shell .colvis-item input[type="checkbox"] {
+  position: static;
+  float: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: 0 0 16px;
+}
+.zx-shell .colvis-title {
+  display: inline;
+  position: static;
+  float: none;
+}
+.zx-shell #status option,
+.zx-shell #action option {
+  color: #183b70;
+  background: #fff;
+}
+.zx-shell #makeActions .row,
+.zx-shell .shipping-cod-edit {
+  position: relative;
+  z-index: 46;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid #c8d5eb;
+  border-radius: 6px;
+}
+.zx-shell .shipping-cod-edit label { display: flex; align-items: center; gap: 8px; margin: 0; }
+.zx-shell .shipping-cod-edit input { width: 140px; }

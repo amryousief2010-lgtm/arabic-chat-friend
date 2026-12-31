@@ -252,6 +252,20 @@ export const ROLE_GUIDES: RoleGuide[] = [
     ],
   },
   {
+    role: "shipping_clerk",
+    title: "موظفة شحن COC",
+    summary: "متابعة الشحنات والشكاوى، والشيتات والتقارير، والحسابات للقراءة فقط.",
+    color: "from-orange-500 to-purple-600",
+    links: [
+      { label: "كافة الشحنات", path: "/shipping", icon: Truck, desc: "قائمة الشحنات والبحث" },
+      { label: "الشيتات", path: "/shipping/sheets", icon: ClipboardList, desc: "شيتات الشحنات" },
+      { label: "التقارير", path: "/shipping/reports", icon: BarChart3, desc: "تقارير الشحن" },
+      { label: "الشكاوى ومتابعتها", path: "/shipping/complaints", icon: AlertTriangle, desc: "شكاوى العملاء" },
+      { label: "الحسابات", path: "/shipping/accounts", icon: ClipboardList, desc: "قراءة العمليات المالية فقط", cadence: "weekly" },
+      { label: "دليل موظفة الشحن", path: "/quick-guide", icon: Truck, desc: "خطوات العمل اليومية" },
+    ],
+  },
+  {
     role: "shipping_company",
     title: "شركة الشحن",
     summary: "استلام الطلبات للتوصيل وتحديث حالات الشحن.",

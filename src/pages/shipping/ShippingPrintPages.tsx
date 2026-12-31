@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { ShippingBarcode } from "@/components/shipping/ShippingBarcode";
 import { ShippingPrintLayout } from "@/components/shipping/ShippingPrintLayout";
@@ -8,7 +9,8 @@ import { dash, money, parseWaybillList, sumCod, totalRow, type LabelSize } from 
 import { productTextFromItems } from "@/lib/shipping/display";
 import { statusLabel } from "@/lib/shipping/statusModel";
 import {
-  deliveryReturnRows, pickupByDay, rate, shipmentAgeRows, ZODEX_REPORTS, type ReportShipment,
+  courierDebtRows, deliveryReturnRows, pickupByDay, rate, shipmentAgeRows, ZODEX_REPORTS, type ReportShipment,
+  REPORT_ALIASES,
 } from "@/lib/shipping/reports";
 
 type Ship = {
@@ -87,6 +89,44 @@ function SignBoxes({ left, right }: { left: string; right: string }) {
       <div>{left}<div style={{ marginTop: 36 }}>التوقيع: _______________</div></div>
       <div>{right}<div style={{ marginTop: 36 }}>التوقيع: _______________</div></div>
     </div>
+  );
+}
+
+export function LabelsPrintPage() {
+  const [params, setParams] = useSearchParams();
+  const bills = parseWaybillList(params.get("waybills") || "");
+  const layout = params.get("layout") || "1";
+  const [rows, setRows] = useState<Ship[]>([]);
+  useEffect(() => {
+    void loadShipmentsByWaybills(bills).then(setRows);
+  }, [params]);
+  const perPage = layout === "3" ? 3 : 1;
+  return (
+    <ShippingPrintLayout title="طباعة بوالص" page={layout === "_a5" || layout === "_half_a4" ? "a4" : "label"} labelSize={layout === "_a5" ? "a4" : "100x150"}>
+      <div className="shipping-print-toolbar no-print">
+        <select aria-label="تخطيط الطباعة" value={layout} onChange={(event) => setParams({ waybills: bills.join(","), layout: event.target.value })}>
+          <option value="1">1 بوليصة في الصفحة (تلت A4)</option>
+          <option value="3">3 بوليصة في الصفحة (تلت A4)</option>
+          <option value="_a5">طباعة بوليصة A5</option>
+          <option value="_half_a4">طباعة بوليصة نص A4</option>
+        </select>
+        <button type="button" onClick={() => window.print()}>طباعة</button>
+        <Link to="/shipping">رجوع</Link>
+      </div>
+      <div data-testid="selected-waybill-print" data-count={rows.length} style={{ display: "grid", gridTemplateColumns: perPage === 3 ? "1fr" : "1fr", gap: 12 }}>
+        {rows.map((row) => (
+          <div key={row.waybill} className="shipping-label" style={{ breakInside: "avoid", pageBreakInside: "avoid", border: "1px solid #222", padding: 8, minHeight: layout === "3" ? "32vh" : undefined }}>
+            <ShippingBarcode value={row.waybill} height={40} />
+            <div style={{ fontWeight: 800 }}>{row.waybill}</div>
+            <div>المستلم: {dash(row.recipient_name)}</div>
+            <div>موبايل: <span dir="ltr">{dash(row.phone1)}</span></div>
+            <div>العنوان: {dash(row.address)}</div>
+            <div>التحصيل: {money(row.cod)}</div>
+            <div>المنتج: {dash(row.product_text)}</div>
+          </div>
+        ))}
+      </div>
+    </ShippingPrintLayout>
   );
 }
 
@@ -262,7 +302,8 @@ export function SheetsPrintPage() {
 }
 
 export function ReportPrintPage() {
-  const { reportId = "" } = useParams();
+  const { reportId: rawReportId = "" } = useParams();
+  const reportId = REPORT_ALIASES[rawReportId] || rawReportId;
   const [ships, setShips] = useState<ReportShipment[]>([]);
   const [couriers, setCouriers] = useState<any[]>([]);
   const [govs, setGovs] = useState<any[]>([]);
@@ -270,9 +311,12 @@ export function ReportPrintPage() {
   const [safes, setSafes] = useState<any[]>([]);
   const [supply, setSupply] = useState<any[]>([]);
   const [collections, setCollections] = useState<any[]>([]);
+  const [scopeBranchName, setScopeBranchName] = useState<string | null>(null);
+  const { user } = useAuth();
   useEffect(() => {
+    if (!user?.id) return;
     void (async () => {
-      const [s, c, g, b, sf, su, co] = await Promise.all([
+      const [s, c, g, b, sf, su, co, scope] = await Promise.all([
         (supabase as any).from("shipping_shipments").select("waybill, status_code, cod, created_at, updated_at, courier_id, branch_id, governorate_id, failure_reason_id, sender_name").limit(5000),
         (supabase as any).from("shipping_couriers").select("id, display_name, branch_id"),
         (supabase as any).from("shipping_governorates").select("id, name"),
@@ -280,16 +324,20 @@ export function ReportPrintPage() {
         (supabase as any).from("shipping_safes").select("*"),
         (supabase as any).from("shipping_supply_reports").select("*"),
         (supabase as any).from("shipping_collection_reports").select("*"),
+        (supabase as any).from("shipping_user_scopes").select("branch_id").eq("user_id", user.id).maybeSingle(),
       ]);
+      const branchRows = b.data || [];
+      const scopedId = scope.data?.branch_id as string | undefined;
       setShips(s.data || []);
       setCouriers(c.data || []);
       setGovs(g.data || []);
-      setBranches(b.data || []);
+      setBranches(branchRows);
       setSafes(sf.data || []);
       setSupply(su.data || []);
       setCollections(co.data || []);
+      setScopeBranchName(scopedId ? (branchRows.find((row: { id: string; name: string }) => row.id === scopedId)?.name || null) : null);
     })();
-  }, []);
+  }, [user?.id]);
   const meta = ZODEX_REPORTS.find((r) => r.id === reportId);
   const govName = (id: string | null | undefined) => govs.find((g) => g.id === id)?.name || "بدون محافظة";
   const branchName = (id: string | null | undefined) => branches.find((b) => b.id === id)?.name || "بدون فرع";
@@ -306,7 +354,7 @@ export function ReportPrintPage() {
       });
     }
     if (reportId === "courier-debt") {
-      return safes.filter((s) => s.kind === "courier").map((s) => ({ المندوب: s.display_name, الرصيد: Number(s.imported_balance) || 0 }));
+      return courierDebtRows(safes, new Date(), scopeBranchName);
     }
     if (reportId === "sender-payments") {
       return supply.map((r) => ({ التقرير: r.zodex_report_no || "محلي", الصافي: Number(r.row_net) || 0 }));
@@ -328,7 +376,9 @@ export function ReportPrintPage() {
         if (s.status_code === 5) { cur.delivered += 1; cur.cod += Number(s.cod) || 0; }
         map.set(name, cur);
       }
-      return [...map.entries()].map(([branch, v]) => ({ الفرع: branch, مستلم: v.recv, مسلّم: v.delivered, التحصيل: v.cod }));
+      return [...map.entries()].map(([branch, v]) => reportId === "branch-deliveries"
+        ? { الفرع: branch, مستلم: v.recv, مسلّم: v.delivered, "تحصيل تسليم ناجح": v.cod }
+        : { الفرع: branch, مستلم: v.recv, مسلّم: v.delivered, التحصيل: v.cod });
     }
     if (reportId === "courier-daily") {
       const today = new Date().toISOString().slice(0, 10);
@@ -341,7 +391,7 @@ export function ReportPrintPage() {
       return [{ الراسل: "نعام العاصمة", الحالة: "نشط", ملاحظة: "الراسل الوحيد النشط في التصدير" }];
     }
     return [];
-  }, [reportId, ships, couriers, safes, supply, collections, govs, branches, month]);
+  }, [reportId, ships, couriers, safes, supply, collections, govs, branches, month, scopeBranchName]);
   if (!meta) return <div className="p-6">التقرير غير موجود</div>;
   const cols = rows[0] ? Object.keys(rows[0]) : [];
   const totals = totalRow(rows as Record<string, string | number>[], cols.filter((c) => c !== cols[0]));

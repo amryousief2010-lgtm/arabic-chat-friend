@@ -5,8 +5,29 @@ export type ZodexNavItem = {
   to?: string;
   perm?: ShippingPerm;
   icon?: string;
+  clerkHidden?: boolean;
   children?: ZodexNavItem[];
 };
+
+/** Routes the Zodex follow-up role «المتابعه شحنات وشكاوي العملاء» cannot open. */
+export const CLERK_BLOCKED_PATHS = [
+  "/shipping/staff",
+  "/shipping/branches/new",
+  "/shipping/whatsapp",
+  "/shipping/inventory",
+  "/shipping/inventory-log",
+  "/shipping/branch-dashboard",
+  "/shipping/branch-timings",
+  "/shipping/add-ai",
+  "/shipping/excel-ai",
+  "/shipping/no-area-ai",
+] as const;
+
+export function clerkRouteBlocked(pathname: string, roles: readonly string[] | null | undefined) {
+  if (!roles?.includes("shipping_clerk")) return false;
+  if (roles.some((role) => role === "general_manager" || role === "executive_manager" || role === "shipping_ops_manager")) return false;
+  return CLERK_BLOCKED_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+}
 
 /** Same 17 top items and submenu order as the Zodex admin portal. */
 export const ZODEX_NAV: ZodexNavItem[] = [
@@ -39,20 +60,26 @@ export const ZODEX_NAV: ZodexNavItem[] = [
     label: "الحسابات",
     children: [
       { label: "حسابات الموظفين", to: "/shipping/accounts/cash", icon: "icon-user" },
-      { label: "تقارير التوريدات (الفواتير)", to: "/shipping/accounts/supply", icon: "icon-speech" },
       { label: "كافة العمليات المالية", to: "/shipping/accounts", icon: "icon-puzzle" },
-      { label: "اضافة عملية مالية", to: "/shipping/accounts", icon: "icon-rocket" },
+      { label: "اضافة عملية مالية", to: "/shipping/accounts", clerkHidden: true, icon: "icon-rocket" },
       { label: "تقرير حسابات العملاء", to: "/shipping/shipper-accounts", icon: "icon-user" },
-      { label: "تقرير الكاش و الارباح و الخسائر", to: "/shipping/accounts/cash", icon: "icon-wallet" },
+      { label: "تقرير الكاش و الارباح و الخسائر", to: "/shipping/accounts/cash-pl", icon: "icon-wallet" },
       { label: "تقارير التوريدات (دفعات الراسلين)", to: "/shipping/accounts/supply", icon: "icon-disc" },
       { label: "تقارير التحصيلات (التحصيل من المناديب)", to: "/shipping/accounts/collections", icon: "icon-disc" },
-      { label: "العميات المالية المحذوفة", to: "/shipping/deleted-fin", icon: "icon-wallet" },
+      { label: "العمليات المالية المحذوفة", to: "/shipping/deleted-fin", icon: "icon-wallet" },
       { label: "شيتات التوريد النقدي", to: "/shipping/cash-sheets", icon: "icon-wallet" },
-      { label: "انشاء تقارير التوريد المجمعة", to: "/shipping/cash-sheets", icon: "icon-disc" },
+      { label: "انشاء تقارير التوريد المجمعة", to: "/shipping/cash-sheets", clerkHidden: true, icon: "icon-disc" },
       { label: "تصدير العمليات المالية", to: "/shipping/export-fin", icon: "icon-grid" },
     ],
   },
-  { label: "الأعضاء", to: "/shipping/members", perm: "view_members" },
+  {
+    label: "الأعضاء",
+    children: [
+      { label: "تحركات المناديب على الخريطة", to: "/shipping/locations", icon: "icon-users" },
+      { label: "كافة الأعضاء", to: "/shipping/members", icon: "icon-users" },
+      { label: "تقرير الراسلين المتوقفين", to: "/shipping/reports/stopped-senders", icon: "icon-users" },
+    ],
+  },
   {
     label: "شيتات الشحنات",
     children: [
@@ -69,7 +96,7 @@ export const ZODEX_NAV: ZodexNavItem[] = [
     children: [
       { label: "تقرير البيك أب الشهري", to: "/shipping/reports/monthly-pickup", icon: "icon-rocket" },
       { label: "تقرير نسب التسليمات والمرتجعات", to: "/shipping/reports/delivery-returns", icon: "icon-docs" },
-      { label: "تقرير معدل دوران شحنات المناديب", to: "/shipping/courier-turnover", perm: "view_courier_kpis", icon: "icon-docs" },
+      { label: "تقرير معدل دوران شحنات المناديب", to: "/shipping/reports/courier-turnover", perm: "view_courier_kpis", icon: "icon-docs" },
       { label: "تقرير اعمار شحنات الراسلين", to: "/shipping/reports/sender-age", icon: "icon-docs" },
       { label: "تقرير اعمار المتحصلات المتاخرة", to: "/shipping/reports/courier-debt", icon: "icon-docs" },
       { label: "تقرير اعمار مدفوعات الراسلين", to: "/shipping/reports/shipper-debt", icon: "icon-docs" },
@@ -87,22 +114,22 @@ export const ZODEX_NAV: ZodexNavItem[] = [
   { label: "طلبات العملاء (الراسلين)", to: "/shipping/requests" },
   { label: "الشكاوى و متابعتها", to: "/shipping/complaints" },
   { label: "المناطق", to: "/shipping/areas", perm: "view_areas" },
-  { label: "صلاحيات الادارة", to: "/shipping/staff" },
+  { label: "صلاحيات الادارة", to: "/shipping/staff", clerkHidden: true },
   {
     label: "الفروع",
     children: [
       { label: "عرض الفروع", to: "/shipping/branches", perm: "view_branches", icon: "icon-bar-chart" },
-      { label: "اضافة فرع", to: "/shipping/branches/new", perm: "view_branches", icon: "icon-home" },
+      { label: "اضافة فرع", to: "/shipping/branches/new", perm: "view_branches", clerkHidden: true, icon: "icon-home" },
       { label: "تقرير مؤشرات الفروع", to: "/shipping/branch-kpis", icon: "icon-home" },
-      { label: "جرد الشحنات", to: "/shipping/inventory", perm: "inventory_count", icon: "icon-rocket" },
-      { label: "عمليات جرد الشحنات", to: "/shipping/inventory-log", perm: "inventory_count", icon: "icon-rocket" },
-      { label: "داش بورد الفروع", to: "/shipping/branch-dashboard", icon: "icon-grid" },
+      { label: "جرد الشحنات", to: "/shipping/inventory", perm: "inventory_count", clerkHidden: true, icon: "icon-rocket" },
+      { label: "عمليات جرد الشحنات", to: "/shipping/inventory-log", perm: "inventory_count", clerkHidden: true, icon: "icon-rocket" },
+      { label: "داش بورد الفروع", to: "/shipping/branch-dashboard", clerkHidden: true, icon: "icon-grid" },
       { label: "شحنات الفروع", to: "/shipping/branch-shipments", icon: "icon-grid" },
-      { label: "تحديد الوقت للفروع", to: "/shipping/branch-timings", icon: "icon-grid" },
+      { label: "تحديد الوقت للفروع", to: "/shipping/branch-timings", clerkHidden: true, icon: "icon-grid" },
     ],
   },
   { label: "سيستم التخزين للتجار", to: "/shipping/stock" },
-  { label: "حملات الواتساب", to: "/shipping/whatsapp" },
+  { label: "حملات الواتساب", to: "/shipping/whatsapp", clerkHidden: true },
 ];
 
 export const MISSING_SCREENS: Record<string, string> = {
@@ -119,7 +146,7 @@ export const MISSING_SCREENS: Record<string, string> = {
   "no-area-ai": "شحنات بدون مناطق بالذكاء الاصطناعي",
   export: "تصدير الشحنات",
   "shipper-accounts": "تقرير حسابات العملاء",
-  "deleted-fin": "العميات المالية المحذوفة",
+  "deleted-fin": "العمليات المالية المحذوفة",
   "cash-sheets": "شيتات التوريد النقدي",
   "aggregate-supply": "انشاء تقارير التوريد المجمعة",
   "export-fin": "تصدير العمليات المالية",

@@ -3,8 +3,18 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import "./bootstrap3-rtl.scoped.css";
 import "./shippingLayout.css";
 import { useAuth } from "@/hooks/useAuth";
+import { canSeeShippingAi } from "@/lib/shipping/aiAccess";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { shippingCan } from "@/lib/shipping/permissions";
 import { ZODEX_NAV, type ZodexNavItem } from "@/lib/shipping/zodexNav";
+
+const SHEET_TITLES: Record<string, string> = {
+  pickup: "شيتات البيك أب",
+  returned: "شيتات المرتجعات",
+  travel: "شيتات السفر",
+  returned_travel: "شيتات سفر المرتجعات",
+  courier: "شيتات المناديب",
+};
 import "./zodexShippingShell.css";
 
 const ICONS: Record<string, string> = {
@@ -41,9 +51,21 @@ const CRUMBS: Record<string, string> = {
   "/shipping/sheets/new": "اضافة شيت بيك أب",
   "/shipping/inventory": "جرد المخزن",
   "/shipping/accounts/cash": "تقرير كاش ارصدة أعضاء الإدارة",
+  "/shipping/accounts/cash-pl": "تقرير الكاش و الارباح و الخسائر",
+  "/shipping/dashboard": "ملخص الأداء",
+  "/shipping/tasks": "التاسكات",
+  "/shipping/members": "الأعضاء",
+  "/shipping/branches": "الفروع",
+  "/shipping/reports": "التقارير",
+  "/shipping/cash-sheets": "شيتات التوريد النقدي",
+  "/shipping/add-ai": "اضافة شحنة بالذكاء الاصطناعي",
+  "/shipping/no-area-ai": "شحنات بدون مناطق بالذكاء الاصطناعي",
+  "/shipping/accounts": "كافة العمليات المالية",
 };
 
 function allowed(item: ZodexNavItem, roles: readonly string[] | null | undefined): boolean {
+  const clerkOnly = !!roles?.includes("shipping_clerk") && !roles.some((role) => role === "general_manager" || role === "executive_manager" || role === "shipping_ops_manager");
+  if (clerkOnly && item.clerkHidden) return false;
   if (item.perm && !shippingCan(roles, item.perm)) return false;
   if (item.children) return item.children.some((child) => allowed(child, roles));
   return true;
@@ -57,27 +79,43 @@ function groupForPath(pathname: string, items: ZodexNavItem[]): string | null {
 }
 
 export function ZodexShippingShell({ children }: { children: ReactNode }) {
-  const { roles, profile, user } = useAuth();
+  const { roles, user, profile, loading: authLoading } = useAuth();
+  const showAi = canSeeShippingAi(user?.email, profile?.full_name, user?.id);
   const location = useLocation();
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
   const [collapsed, setCollapsed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [open, setOpen] = useState<string | null>("الشحنات");
   const [query, setQuery] = useState("");
-  const name = profile?.full_name || user?.email || "المستخدم";
-  const crumb = CRUMBS[location.pathname] || (location.pathname.startsWith("/shipping/") ? "تفاصيل الشحنة" : "الرئيسية");
+  const sheetType = new URLSearchParams(location.search).get("type") || "pickup";
+  const crumb = (location.pathname === "/shipping/sheets" ? SHEET_TITLES[sheetType] || SHEET_TITLES.pickup : null)
+    || CRUMBS[location.pathname]
+    || (location.pathname.startsWith("/shipping/reports/") ? "التقارير" : null)
+    || (location.pathname.startsWith("/shipping/") && !/^\/shipping\/ZX/i.test(location.pathname) ? "الشحن" : null)
+    || (location.pathname.startsWith("/shipping/") ? "تفاصيل الشحنة" : "الرئيسية");
 
   const items = useMemo(
     () => ZODEX_NAV.filter((item) => allowed(item, roles)).map((item) => ({
       ...item,
-      children: item.children?.filter((child) => allowed(child, roles)),
+      children: item.children?.filter((child) => allowed(child, roles) && (showAi || (child.to !== "/shipping/add-ai" && child.to !== "/shipping/excel-ai" && child.to !== "/shipping/no-area-ai"))),
     })),
-    [roles],
+    [roles, showAi],
   );
 
   useEffect(() => {
     const active = groupForPath(location.pathname, items);
     if (active) setOpen(active);
+    setDrawerOpen(false);
   }, [location.pathname, items]);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    document.querySelector("main")?.scrollTo({ top: 0 });
+    document.querySelector(".zx-shell")?.scrollTo({ top: 0 });
+  }, [location.pathname, location.search]);
 
   const search = () => {
     const q = query.trim();
@@ -86,75 +124,60 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
     else navigate(`/shipping?q=${encodeURIComponent(q)}`);
   };
 
+  const menuClosed = !isMobile && collapsed;
+
   return (
     <div
-      className={`zx-shell page-header-fixed page-quick-sidebar-over-content navigation-shell navigation-shell-rtl${collapsed ? " page-sidebar-closed" : ""}`}
+      className={`zx-shell zx-embedded navigation-shell navigation-shell-rtl${menuClosed ? " page-sidebar-closed" : ""}${drawerOpen ? " zx-drawer-open" : ""}`}
       dir="rtl"
     >
-      <div className="page-header navbar navbar-fixed-top" id="nav-top">
-        <div className="page-header-inner">
-          <div className="page-logo">
-            <Link to="/shipping/home">
-              <img alt="COC Express" className="company-logo" src="/coc-logo.png" />
-            </Link>
-            <button type="button" className="menu-toggler sidebar-toggler" aria-label="طي القائمة الجانبية" onClick={() => setCollapsed((v) => !v)}>
-              <i className="fa-solid fa-bars" aria-hidden="true" />
-            </button>
-          </div>
-          <div className="topbar-workspace">
-            <div className="topbar-searches">
-              <form className="modern-search-group" onSubmit={(e) => { e.preventDefault(); search(); }}>
-                <input
-                  className="modern-search-input fixNumbers"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="ابحث برقم البوليصة او رقم الطلب او رقم الموبايل او كود المرسل اليه"
-                  aria-label="ابحث برقم البوليصة او رقم الطلب او رقم الموبايل او كود المرسل اليه"
-                />
-                <button type="submit" className="modern-search-btn" aria-label="بحث"><i className="fa-solid fa-magnifying-glass" /></button>
-              </form>
-            </div>
-            <div className="topbar-ai-center">
-              <span className="ai-bot-toggle-btn" id="ai-bot-toggle-btn">
-                <span className="ai-bot-toggle-inner">
-                  <span className="ai-bot-label">مساعد COC</span>
-                </span>
-              </span>
-            </div>
-            <div className="top-menu">
-              <ul className="nav navbar-nav pull-right" id="notificationToAppend">
-                <li className="dropdown dropdown-extended dropdown-inbox">
-                  <button type="button" className="dropdown-toggle" aria-label="الإشعارات"><i className="fa-regular fa-bell" /></button>
-                </li>
-                <li className="dropdown dropdown-extended dropdown-inbox">
-                  <Link to="/shipping/chats" className="dropdown-toggle" aria-label="المحادثات"><i className="fa-regular fa-comments" /></Link>
-                </li>
-                <li className="change-lang" aria-label="تغيير اللغة"><span>AR</span></li>
-                <li className="dropdown dropdown-user">
-                  <span className="dropdown-toggle">
-                    <span className="username username-hide-on-mobile">{name}</span>
-                    <i className="fa-solid fa-angle-down" />
-                  </span>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </div>
+      <div className="zx-ship-topbar">
+        <button
+          type="button"
+          className="zx-ship-menu-btn"
+          aria-label={isMobile ? "قائمة الشحن" : "طي قائمة الشحن"}
+          aria-expanded={isMobile ? drawerOpen : !collapsed}
+          onClick={() => {
+            if (isMobile) setDrawerOpen((v) => !v);
+            else setCollapsed((v) => !v);
+          }}
+        >
+          <i className="fa-solid fa-bars" aria-hidden="true" />
+        </button>
+        <form className="modern-search-group" onSubmit={(e) => { e.preventDefault(); search(); }}>
+          <input
+            className="modern-search-input fixNumbers"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="ابحث برقم البوليصة او رقم الطلب او رقم الموبايل او كود المرسل اليه"
+            aria-label="ابحث برقم البوليصة او رقم الطلب او رقم الموبايل او كود المرسل اليه"
+          />
+          <button type="submit" className="modern-search-btn" aria-label="بحث"><i className="fa-solid fa-magnifying-glass" /></button>
+        </form>
       </div>
-      <div className="clearfix" />
       <div className="page-container">
+        {isMobile && drawerOpen && (
+          <button type="button" className="zx-drawer-backdrop" aria-label="إغلاق قائمة الشحن" onClick={() => setDrawerOpen(false)} />
+        )}
         <div className="page-sidebar-wrapper">
           <div className="page-sidebar navbar-collapse collapse" id="main-sidebar">
             <ul className={`page-sidebar-menu${collapsed ? " page-sidebar-menu-closed" : ""}`}>
+              {(authLoading || roles.length === 0) && (
+                <li data-testid="shipping-menu-skeleton" aria-busy="true" style={{ padding: 12 }}>
+                  <div className="h-8 animate-pulse rounded bg-white/30" />
+                  <div className="h-8 animate-pulse rounded bg-white/30" />
+                  <div className="h-8 animate-pulse rounded bg-white/30" />
+                </li>
+              )}
               {items.map((item) => {
                 const icon = ICONS[item.label] || "icon-grid";
                 const childActive = item.children?.some((child) => child.to && location.pathname === child.to.split("?")[0]);
-                const expanded = open === item.label || Boolean(childActive);
+                const expanded = open === item.label;
                 const active = item.to ? location.pathname === item.to : Boolean(childActive);
                 if (!item.children) {
                   return (
                     <li key={item.label} className={active ? "start active" : ""}>
-                      <NavLink to={item.to || "/shipping/home"} end={item.to === "/shipping"}>
+                      <NavLink to={item.to || "/shipping/home"} end={item.to === "/shipping"} onClick={(event) => { event.preventDefault(); navigate(item.to || "/shipping/home"); }}>
                         <i className={icon} aria-hidden="true" />
                         <span className="title">{item.label}</span>
                         {active && <span className="selected" />}
@@ -167,13 +190,15 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
                     <a href="#/" onClick={(e) => { e.preventDefault(); setOpen((current) => (current === item.label ? null : item.label)); }}>
                       <i className={icon} aria-hidden="true" />
                       <span className="title">{item.label}</span>
-                      <span className="arrow" />
+                      <span className="arrow" aria-hidden="true">
+                        <i className={expanded ? "fa-solid fa-angle-down" : "fa-solid fa-angle-left"} />
+                      </span>
                     </a>
                     {expanded && (
                       <ul className="sub-menu">
                         {item.children.map((child) => (
                           <li key={child.label + child.to}>
-                            <NavLink to={child.to || "/shipping"}>
+                            <NavLink to={child.to || "/shipping"} onClick={(event) => { event.preventDefault(); navigate(child.to || "/shipping"); }}>
                               <i className={child.icon || "icon-grid"} aria-hidden="true" />
                               {child.label}
                             </NavLink>
@@ -194,7 +219,7 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
                 <div className="modern-breadcrumb">
                   <div className="modern-breadcrumb-actions">
                     <Link className="modern-action-btn" to="/shipping/new" title="اضافة شحنة"><i className="fa-solid fa-plus" /></Link>
-                    <Link className="modern-action-btn" to="/shipping/excel-ai" title="رفع شيت اكسيل"><i className="fa-solid fa-file-excel" /></Link>
+                    {showAi && <Link className="modern-action-btn" to="/shipping/excel-ai" title="رفع شيت اكسيل"><i className="fa-solid fa-file-excel" /></Link>}
                   </div>
                   <ol className="modern-breadcrumb-list">
                     <li className="modern-breadcrumb-item">
