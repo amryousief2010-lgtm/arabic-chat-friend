@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { openPrintWindow, escapeHtml } from "@/lib/printPdf";
 import {
-  ageBucket, ageDays, deliveryReturnRows, pickupByDay, rate, shipmentAgeRows,
+  ageBucket, ageDays, courierDebtRows, deliveryReturnRows, pickupByDay, rate, shipmentAgeRows,
   REPORT_ALIASES, ZODEX_REPORTS, type ReportShipment,
 } from "@/lib/shipping/reports";
 
@@ -88,13 +88,14 @@ function useReportData() {
   const [ops, setOps] = useState<any[]>([]);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [scopeBranchName, setScopeBranchName] = useState<string | null>(null);
   useEffect(() => {
     if (authLoading || !user?.id) return;
     let cancelled = false;
     setReady(false);
     void (async () => {
       try {
-        const [s, c, g, b, sf, su, co, op] = await Promise.all([
+        const [s, c, g, b, sf, su, co, op, scope] = await Promise.all([
           fetchAllRows<ReportShipment>("shipping_shipments", "id, waybill, status_code, cod, created_at, updated_at, courier_id, branch_id, governorate_id, failure_reason_id, sender_name"),
           fetchAllRows<any>("shipping_couriers", "id, display_name, branch_id"),
           fetchAllRows<any>("shipping_governorates", "id, name"),
@@ -103,8 +104,10 @@ function useReportData() {
           fetchAllRows<any>("shipping_supply_reports", "*"),
           fetchAllRows<any>("shipping_collection_reports", "*"),
           fetchAllRows<any>("shipping_fin_ops", "id, op_type, amount, expense_branch, sender_branch, created_at"),
+          (supabase as any).from("shipping_user_scopes").select("branch_id").eq("user_id", user.id).maybeSingle(),
         ]);
         if (cancelled) return;
+        const scopedId = scope?.data?.branch_id as string | undefined;
         setShips(s);
         setCouriers(c);
         setGovs(g);
@@ -113,6 +116,7 @@ function useReportData() {
         setSupply(su);
         setCollections(co);
         setOps(op);
+        setScopeBranchName(scopedId ? (b.find((row) => row.id === scopedId)?.name || null) : null);
         setLoadError(null);
       } catch (err) {
         if (!cancelled) setLoadError(err instanceof Error ? err.message : "تعذر تحميل اللوحة");
@@ -125,7 +129,7 @@ function useReportData() {
   const govName = (id: string | null | undefined) => govs.find((g) => g.id === id)?.name || "بدون محافظة";
   const courierName = (id: string | null | undefined) => couriers.find((c) => c.id === id)?.display_name || "بدون مندوب";
   const branchName = (id: string | null | undefined) => branches.find((b) => b.id === id)?.name || "بدون فرع";
-  return { ships, couriers, safes, supply, collections, ops, govName, courierName, branchName, ready, loadError };
+  return { ships, couriers, safes, supply, collections, ops, govName, courierName, branchName, scopeBranchName, ready, loadError };
 }
 
 export function ReportsIndexPage() {
@@ -160,9 +164,7 @@ export function ReportPage() {
       });
     }
     if (reportId === "courier-debt") {
-      return data.safes.filter((s) => s.kind === "courier").map((s) => ({
-        المندوب: s.display_name, الرصيد: Number(s.imported_balance) || 0, العمر: ageBucket(15),
-      }));
+      return courierDebtRows(data.safes, new Date(), data.scopeBranchName);
     }
     if (reportId === "sender-payments") {
       return data.supply.map((r) => ({ التقرير: r.zodex_report_no || "محلي", الصافي: Number(r.row_net) || 0, العمر: ageBucket(ageDays(r.created_at)), مؤكد: r.confirmed ? "نعم" : "لا" }));

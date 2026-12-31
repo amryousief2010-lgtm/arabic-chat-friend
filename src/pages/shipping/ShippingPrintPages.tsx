@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { ShippingBarcode } from "@/components/shipping/ShippingBarcode";
 import { ShippingPrintLayout } from "@/components/shipping/ShippingPrintLayout";
@@ -8,7 +9,7 @@ import { dash, money, parseWaybillList, sumCod, totalRow, type LabelSize } from 
 import { productTextFromItems } from "@/lib/shipping/display";
 import { statusLabel } from "@/lib/shipping/statusModel";
 import {
-  deliveryReturnRows, pickupByDay, rate, shipmentAgeRows, ZODEX_REPORTS, type ReportShipment,
+  courierDebtRows, deliveryReturnRows, pickupByDay, rate, shipmentAgeRows, ZODEX_REPORTS, type ReportShipment,
   REPORT_ALIASES,
 } from "@/lib/shipping/reports";
 
@@ -310,9 +311,12 @@ export function ReportPrintPage() {
   const [safes, setSafes] = useState<any[]>([]);
   const [supply, setSupply] = useState<any[]>([]);
   const [collections, setCollections] = useState<any[]>([]);
+  const [scopeBranchName, setScopeBranchName] = useState<string | null>(null);
+  const { user } = useAuth();
   useEffect(() => {
+    if (!user?.id) return;
     void (async () => {
-      const [s, c, g, b, sf, su, co] = await Promise.all([
+      const [s, c, g, b, sf, su, co, scope] = await Promise.all([
         (supabase as any).from("shipping_shipments").select("waybill, status_code, cod, created_at, updated_at, courier_id, branch_id, governorate_id, failure_reason_id, sender_name").limit(5000),
         (supabase as any).from("shipping_couriers").select("id, display_name, branch_id"),
         (supabase as any).from("shipping_governorates").select("id, name"),
@@ -320,16 +324,20 @@ export function ReportPrintPage() {
         (supabase as any).from("shipping_safes").select("*"),
         (supabase as any).from("shipping_supply_reports").select("*"),
         (supabase as any).from("shipping_collection_reports").select("*"),
+        (supabase as any).from("shipping_user_scopes").select("branch_id").eq("user_id", user.id).maybeSingle(),
       ]);
+      const branchRows = b.data || [];
+      const scopedId = scope.data?.branch_id as string | undefined;
       setShips(s.data || []);
       setCouriers(c.data || []);
       setGovs(g.data || []);
-      setBranches(b.data || []);
+      setBranches(branchRows);
       setSafes(sf.data || []);
       setSupply(su.data || []);
       setCollections(co.data || []);
+      setScopeBranchName(scopedId ? (branchRows.find((row: { id: string; name: string }) => row.id === scopedId)?.name || null) : null);
     })();
-  }, []);
+  }, [user?.id]);
   const meta = ZODEX_REPORTS.find((r) => r.id === reportId);
   const govName = (id: string | null | undefined) => govs.find((g) => g.id === id)?.name || "بدون محافظة";
   const branchName = (id: string | null | undefined) => branches.find((b) => b.id === id)?.name || "بدون فرع";
@@ -346,7 +354,7 @@ export function ReportPrintPage() {
       });
     }
     if (reportId === "courier-debt") {
-      return safes.filter((s) => s.kind === "courier").map((s) => ({ المندوب: s.display_name, الرصيد: Number(s.imported_balance) || 0 }));
+      return courierDebtRows(safes, new Date(), scopeBranchName);
     }
     if (reportId === "sender-payments") {
       return supply.map((r) => ({ التقرير: r.zodex_report_no || "محلي", الصافي: Number(r.row_net) || 0 }));
@@ -381,7 +389,7 @@ export function ReportPrintPage() {
       return [{ الراسل: "نعام العاصمة", الحالة: "نشط", ملاحظة: "الراسل الوحيد النشط في التصدير" }];
     }
     return [];
-  }, [reportId, ships, couriers, safes, supply, collections, govs, branches, month]);
+  }, [reportId, ships, couriers, safes, supply, collections, govs, branches, month, scopeBranchName]);
   if (!meta) return <div className="p-6">التقرير غير موجود</div>;
   const cols = rows[0] ? Object.keys(rows[0]) : [];
   const totals = totalRow(rows as Record<string, string | number>[], cols.filter((c) => c !== cols[0]));

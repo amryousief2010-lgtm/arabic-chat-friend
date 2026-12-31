@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   COMPLAINT_STATUSES, COMPLAINT_TYPES, MERCHANT_CATEGORIES, MERCHANT_PRODUCTS_215,
   REQUEST_STATUSES, REQUEST_TRANSPORTS, REQUEST_TYPES, TASK_STATUSES, TASK_TYPES,
-  ZODEX_REPORTS, ageBucket, deliveryReturnRows, pickupByDay, rate, shipmentAgeRows,
+  ZODEX_REPORTS, ageBucket, courierDebtRows, deliveryReturnRows, pickupByDay, rate, shipmentAgeRows,
 } from "../shipping/reports";
 
 const ships = [
@@ -22,6 +22,22 @@ describe("shipping reports phase 4", () => {
     const ages = shipmentAgeRows(ships, new Date("2026-12-29T00:00:00Z"));
     expect(ages.reduce((n, r) => n + Number(r.العدد), 0)).toBe(1);
     expect(pickupByDay(ships, "2026-12")).toHaveLength(3);
+  });
+  it("ages courier debt from each safe date and keeps a branch scope", () => {
+    const now = new Date("2026-12-31T00:00:00Z");
+    const rows = courierDebtRows([
+      { display_name: "قريب", kind: "courier", branch_name: "فرع المهندسين", imported_balance: 10, created_at: "2026-12-30T00:00:00Z" },
+      { display_name: "قديم", kind: "courier", branch_name: "مصر", imported_balance: 20, created_at: "2026-12-01T00:00:00Z" },
+      { display_name: "مدير", kind: "manager", branch_name: "فرع المهندسين", imported_balance: 5, created_at: "2026-12-01T00:00:00Z" },
+    ], now);
+    expect(rows).toEqual([
+      { المندوب: "قريب", الرصيد: 10, العمر: "يوم 1" },
+      { المندوب: "قديم", الرصيد: 20, العمر: "أكثر من أسبوعين" },
+    ]);
+    expect(courierDebtRows([
+      { display_name: "قريب", kind: "courier", branch_name: "فرع المهندسين ", imported_balance: 10, created_at: "2026-12-30T00:00:00Z" },
+      { display_name: "قديم", kind: "courier", branch_name: "مصر", imported_balance: 20, created_at: "2026-12-01T00:00:00Z" },
+    ], now, "فرع المهندسين")).toHaveLength(1);
   });
   it("computes delivery and return rates by governorate", () => {
     const rows = deliveryReturnRows(ships, (id) => (id === "g1" ? "الجيزة" : "القاهرة"));

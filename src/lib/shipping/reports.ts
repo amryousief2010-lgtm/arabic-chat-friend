@@ -176,6 +176,26 @@ export type ReportShipment = {
   sender_name?: string | null;
 };
 
+export type CourierSafe = {
+  display_name: string;
+  kind: string;
+  branch_name?: string | null;
+  imported_balance?: number | null;
+  created_at?: string | null;
+};
+
+export function courierDebtRows(safes: CourierSafe[], now = new Date(), branchName?: string | null) {
+  const scope = branchName?.trim() || "";
+  return safes
+    .filter((safe) => safe.kind === "courier")
+    .filter((safe) => !scope || (safe.branch_name || "").trim() === scope)
+    .map((safe) => ({
+      المندوب: safe.display_name,
+      الرصيد: Number(safe.imported_balance) || 0,
+      العمر: ageBucket(ageDays(safe.created_at, now)),
+    }));
+}
+
 export function shipmentAgeRows(rows: ReportShipment[], now = new Date()) {
   const active = rows.filter((r) => ![5, 8, 14].includes(r.status_code));
   const buckets = new Map<string, { count: number; cod: number }>();
