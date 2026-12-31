@@ -45,7 +45,8 @@ function ShipmentList({ title, apply }: { title: string; apply: (q: any) => any 
       <div className="zx-actions">
         <button type="button" className="zx-btn" onClick={() => downloadCsv(`${title}.csv`, rows, ["waybill", "recipient_name", "phone1", "status_code", "cod", "created_at"])}>تصدير</button>
       </div>
-      <table className="table table-striped table-bordered table-condensed">
+      {loading && <p>جاري التحميل…</p>}
+      {!loading && <table className="table table-striped table-bordered table-condensed">
         <thead><tr>{["البوليصة", "التاريخ", "المستلم", "موبايل", "الحالة", "التحصيل"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>
           {rows.map((r) => (
@@ -59,8 +60,7 @@ function ShipmentList({ title, apply }: { title: string; apply: (q: any) => any 
             </tr>
           ))}
         </tbody>
-      </table>
-      {loading && <p>جاري التحميل…</p>}
+      </table>}
       {!loading && !rows.length && !error && <p>لا توجد شحنات مطابقة.</p>}
     </div>
   );
@@ -99,16 +99,21 @@ export function ExportShipmentsPage() {
 
 export function NotesPage() {
   const [rows, setRows] = useState<Row[]>([]);
+  const [loadingNotes, setLoadingNotes] = useState(true);
   useEffect(() => {
-    void (supabase as any).from("shipping_notes").select("id, body, created_at, shipment_id").order("created_at", { ascending: false }).limit(50).then(({ data }: any) => setRows(data || []));
+    void (supabase as any).from("shipping_notes").select("id, body, created_at, shipment_id").order("created_at", { ascending: false }).limit(50).then(({ data }: any) => {
+      setRows(data || []);
+      setLoadingNotes(false);
+    });
   }, []);
   return (
     <div className="zx-card">
       <h2>الملاحظات</h2>
-      <table className="table table-striped table-bordered table-condensed">
+      {loadingNotes && <p>جاري التحميل…</p>}
+      {!loadingNotes && <table className="table table-striped table-bordered table-condensed">
         <thead><tr><th>التاريخ</th><th>الملاحظة</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.id}><td>{cairoStamp(r.created_at)}</td><td>{r.body}</td></tr>)}</tbody>
-      </table>
+      </table>}
     </div>
   );
 }
@@ -204,25 +209,22 @@ export function AggregateSupplyPage() {
 }
 
 export function BranchKpisPage() {
-  const [rows, setRows] = useState<Row[]>([]);
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    void (async () => {
-      const [{ data: branches }, { data: ships }] = await Promise.all([
-        (supabase as any).from("shipping_branches").select("id, name"),
-        (supabase as any).from("shipping_shipments").select("branch_id, status_code, cod").limit(1000),
-      ]);
-      setRows((branches || []).map((b: Row) => {
-        const mine = (ships || []).filter((s: Row) => s.branch_id === b.id);
-        return { name: b.name, count: mine.length, delivered: mine.filter((s: Row) => s.status_code === 5).length, cod: mine.reduce((s: number, r: Row) => s + (Number(r.cod) || 0), 0) };
-      }));
-    })();
+    void (supabase as any).rpc("shipping_report_snapshot", { p_report: "branch-kpis" }).then(({ data, error: err }: any) => {
+      if (err) setError(err.message);
+      else setRows(Array.isArray(data) ? data : []);
+    });
   }, []);
+  if (error) return <div className="p-6">{error}</div>;
+  if (!rows) return <div className="p-6">جاري التحميل…</div>;
   return (
     <div className="zx-card">
       <h2>تقرير مؤشرات الفروع</h2>
       <table className="table table-striped table-bordered table-condensed">
         <thead><tr><th>الفرع</th><th>شحنات محمّلة</th><th>تسليم ناجح</th><th>التحصيل</th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.name}><td>{r.name}</td><td>{r.count}</td><td>{r.delivered}</td><td>{r.cod}</td></tr>)}</tbody>
+        <tbody>{rows.map((r) => <tr key={r["الفرع"]}><td>{r["الفرع"]}</td><td>{r["شحنات"]}</td><td>{r["تسليم ناجح"]}</td><td>{r["التحصيل"]}</td></tr>)}</tbody>
       </table>
     </div>
   );

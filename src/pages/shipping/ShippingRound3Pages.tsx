@@ -434,7 +434,7 @@ function BulkBar({ rows, selected, onDone }: {
           <NetworkIcon />
           <span className="shipping-action__label">توجيه الشحنات إلى شبكة الوكلاء</span>
         </button>
-        <button type="button" className="icons-actions hidden-print change-target getstatus" title="تعديل حالة الشحنات" onClick={() => { if (requireSelection()) setStatusOpen(true); }}>
+        <button type="button" className="icons-actions hidden-print change-target getstatus" title="تعديل حالة الشحنات" onClick={() => { if (statusOpen) { setStatusOpen(false); return; } if (requireSelection()) setStatusOpen(true); }}>
           <SquarePen {...ACTION_ICON} />
           <span className="shipping-action__label">تعديل حالة الشحنات</span>
         </button>

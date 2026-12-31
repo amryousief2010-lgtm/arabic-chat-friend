@@ -714,19 +714,19 @@ export function CourierShipmentPage() {
 }
 
 export function CourierKpisPage() {
-  const [rows, setRows] = useState<any[]>([]);
+  const [rows, setRows] = useState<any[] | null>(null);
   useEffect(() => {
     void (async () => {
       const c = await (supabase as any).from("shipping_couriers").select("*").order("display_name");
-      const s = await (supabase as any).from("shipping_shipments").select("courier_id, status_code, cod");
+      const snap = await (supabase as any).rpc("shipping_report_snapshot", { p_report: "courier-kpis" });
+      const byName = new Map((snap.data || []).map((row: any) => [row.id, row]));
       const cod = await (supabase as any).from("shipping_cod_collections").select("courier_id, amount, settled, collected_at");
-      const ships = s.data || [];
       const collections = cod.data || [];
       setRows((c.data || []).map((courier: Courier) => {
-        const mine = ships.filter((x: any) => x.courier_id === courier.id);
-        const delivered = mine.filter((x: any) => x.status_code === 5 || x.status_code === 18).length;
-        const inDelivery = mine.filter((x: any) => x.status_code === 4).length;
-        const attempted = mine.filter((x: any) => [5, 6, 13, 18, 19, 20, 25].includes(x.status_code)).length;
+        const snapRow = byName.get(courier.id) || {};
+        const delivered = Number(snapRow["تم التسليم"]) || 0;
+        const current = Number(snapRow["حالي"]) || 0;
+        const attempted = Number(snapRow["محاولات"]) || 0;
         const custody = collections.filter((x: any) => x.courier_id === courier.id && !x.settled).reduce((n: number, x: any) => n + (Number(x.amount) || 0), 0);
         const last = collections.filter((x: any) => x.courier_id === courier.id).map((x: any) => x.collected_at).sort().at(-1);
         const split = resolveCommission({
@@ -737,8 +737,8 @@ export function CourierKpisPage() {
         });
         return {
           ...courier,
-          current: mine.length,
-          inDelivery,
+          current,
+          inDelivery: Number(snapRow["قيد التوصيل"]) || 0,
           delivered,
           success: successRate(delivered, attempted),
           custody,
@@ -748,6 +748,7 @@ export function CourierKpisPage() {
       }));
     })();
   }, []);
+  if (!rows) return <div className="p-6">جاري التحميل…</div>;
   return (
     <Card>
       <CardHeader><CardTitle>مؤشرات أداء المناديب</CardTitle></CardHeader>
@@ -778,28 +779,17 @@ export function CourierKpisPage() {
 }
 
 export function CourierDailyStatsPage() {
-  const [day, setDay] = useState(() => new Date().toISOString().slice(0, 10));
-  const [rows, setRows] = useState<any[]>([]);
+  const [day, setDay] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()));
+  const [rows, setRows] = useState<any[] | null>(null);
   useEffect(() => {
-    void (async () => {
-      const c = await (supabase as any).from("shipping_couriers").select("id, display_name");
-      const h = await (supabase as any).from("shipping_status_history").select("shipment_id, to_code, created_at").gte("created_at", `${day}T00:00:00`).lt("created_at", `${day}T23:59:59`);
-      const s = await (supabase as any).from("shipping_shipments").select("id, courier_id, cod");
-      const byShip = new Map<string, { courier_id: string | null; cod: number | string | null }>((s.data || []).map((x: any) => [x.id, x]));
-      setRows((c.data || []).map((courier: any) => {
-        const events = (h.data || []).filter((e: any) => byShip.get(e.shipment_id)?.courier_id === courier.id);
-        const delivered = events.filter((e: any) => e.to_code === 5 || e.to_code === 18);
-        return {
-          id: courier.id,
-          name: courier.display_name,
-          delivered: delivered.length,
-          failed: events.filter((e: any) => e.to_code === 13).length,
-          postponed: events.filter((e: any) => e.to_code === 6 || e.to_code === 800).length,
-          cod: delivered.reduce((n: number, e: any) => n + (Number(byShip.get(e.shipment_id)?.cod) || 0), 0),
-        };
-      }).filter((r: any) => r.delivered || r.failed || r.postponed));
-    })();
+    let cancelled = false;
+    setRows(null);
+    void (supabase as any).rpc("shipping_report_snapshot", { p_report: "courier-daily-page", p_month: day }).then(({ data }: any) => {
+      if (!cancelled) setRows(Array.isArray(data) ? data : []);
+    });
+    return () => { cancelled = true; };
   }, [day]);
+  if (!rows) return <div className="p-6">جاري التحميل…</div>;
   return (
     <Card>
       <CardHeader><CardTitle>إحصائيات المندوب اليومية</CardTitle></CardHeader>
@@ -809,12 +799,12 @@ export function CourierDailyStatsPage() {
           <thead className="bg-muted/50"><tr>{["المندوب", "تسليم", "فشل", "مؤجل", "تحصيل"].map((h) => <th key={h} className="p-2 text-right">{h}</th>)}</tr></thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} className="border-t">
-                <td className="p-2">{r.name}</td>
-                <td className="p-2">{r.delivered}</td>
-                <td className="p-2">{r.failed}</td>
-                <td className="p-2">{r.postponed}</td>
-                <td className="p-2">{r.cod}</td>
+              <tr key={r["المندوب"]} className="border-t">
+                <td className="p-2">{r["المندوب"]}</td>
+                <td className="p-2">{r["تسليم"]}</td>
+                <td className="p-2">{r["فشل"]}</td>
+                <td className="p-2">{r["مؤجل"]}</td>
+                <td className="p-2">{r["تحصيل"]}</td>
               </tr>
             ))}
           </tbody>
@@ -826,25 +816,20 @@ export function CourierDailyStatsPage() {
 }
 
 export function CourierTurnoverPage() {
-  const [rows, setRows] = useState<any[]>([]);
+  const [rows, setRows] = useState<any[] | null>(null);
   useEffect(() => {
-    void (async () => {
-      const c = await (supabase as any).from("shipping_couriers").select("id, display_name");
-      const s = await (supabase as any).from("shipping_shipments").select("courier_id, status_code, cod");
-      setRows((c.data || []).map((courier: any) => {
-        const mine = (s.data || []).filter((x: any) => x.courier_id === courier.id);
-        const delivered = mine.filter((x: any) => x.status_code === 5 || x.status_code === 18);
-        return {
-          id: courier.id,
-          name: courier.display_name,
-          assigned: mine.length,
-          delivered: delivered.length,
-          value: delivered.reduce((n: number, x: any) => n + (Number(x.cod) || 0), 0),
-          rate: turnoverRate(delivered.length, mine.length),
-        };
-      }).sort((a: any, b: any) => b.delivered - a.delivered));
-    })();
+    void (supabase as any).rpc("shipping_report_snapshot", { p_report: "courier-turnover" }).then(({ data }: any) => {
+      setRows((Array.isArray(data) ? data : []).map((row: any) => ({
+        id: row["المندوب"],
+        name: row["المندوب"],
+        assigned: row["مسند"],
+        delivered: row["مسلّم"],
+        value: row["التحصيل"],
+        rate: row["الدوران"],
+      })).sort((a: any, b: any) => b.delivered - a.delivered));
+    });
   }, []);
+  if (!rows) return <div className="p-6">جاري التحميل…</div>;
   return (
     <Card>
       <CardHeader><CardTitle>دوران المندوب</CardTitle></CardHeader>

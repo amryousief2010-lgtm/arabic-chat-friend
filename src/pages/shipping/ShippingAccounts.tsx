@@ -167,11 +167,14 @@ export function CollectionReportsPage() {
   const canWrite = canWriteShippingAccounts(roles);
   const [reports, setReports] = useState<any[]>([]);
   const [pending, setPending] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const load = useCallback(async () => {
+    setLoading(true);
     const r = await (supabase as any).from("shipping_collection_reports").select("*").order("created_at", { ascending: false }).limit(200);
     const c = await (supabase as any).from("shipping_cod_collections").select("*, shipping_shipments(waybill, status_code, shipping_fee, courier_id)").eq("settled", false).limit(300);
     setReports(r.data || []);
     setPending(c.data || []);
+    setLoading(false);
   }, []);
   useEffect(() => { void load(); }, [load]);
   const build = async () => {
@@ -198,6 +201,7 @@ export function CollectionReportsPage() {
     }
     void load();
   };
+  if (loading) return <div className="p-6">جاري التحميل…</div>;
   return (
     <div className="space-y-3">
       <Card>
@@ -484,22 +488,21 @@ export function CashReportPage() {
 }
 
 export function BranchCostsPage() {
-  const [rows, setRows] = useState<any[]>([]);
+  const [rows, setRows] = useState<any[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    void (supabase as any).from("shipping_fin_ops").select("expense_branch, sender_branch, amount, op_type").then(({ data }: any) => {
-      const map = new Map<string, number>();
-      for (const r of data || []) {
-        const branch = r.expense_branch || r.sender_branch || "بدون فرع";
-        map.set(branch, (map.get(branch) || 0) + (Number(r.amount) || 0));
-      }
-      setRows([...map.entries()].map(([branch, amount]) => ({ branch, amount })));
+    void (supabase as any).rpc("shipping_report_snapshot", { p_report: "branch-cost-ops" }).then(({ data, error: err }: any) => {
+      if (err) setError(err.message);
+      else setRows(Array.isArray(data) ? data : []);
     });
   }, []);
+  if (error) return <div className="p-6">{error}</div>;
+  if (!rows) return <div className="p-6">جاري التحميل…</div>;
   return (
     <Card>
       <CardHeader><CardTitle>تكاليف الفروع</CardTitle></CardHeader>
       <CardContent>
-        {rows.map((r) => <div key={r.branch} className="text-sm border-t py-1">{r.branch}: {money(r.amount)}</div>)}
+        {rows.map((r) => <div key={r["الفرع"]} className="text-sm border-t py-1">{r["الفرع"]}: {money(r["القيمة"])}</div>)}
       </CardContent>
     </Card>
   );

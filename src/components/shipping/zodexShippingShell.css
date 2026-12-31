@@ -108,7 +108,17 @@
 .zx-shell #add_shipment_form label { left: 0; }
 .zx-shell #add_shipment_form .section:nth-of-type(3) label { left: 0; }
 .zx-shell #add_shipment_form .section:nth-of-type(3) input.dashed-border-green { left: 0; }
-.zx-shell #Filter_section .filter-search { display: block; min-height: 62px; margin-bottom: 0; }
+.zx-shell #Filter_section .row { display: flex; flex-wrap: wrap; margin: 0; }
+.zx-shell #Filter_section .filter-search,
+.zx-shell #Filter_section .filter-search.col-md-3 {
+  display: block;
+  float: none !important;
+  width: calc(25% - 12px) !important;
+  max-width: calc(25% - 12px);
+  min-height: 62px;
+  margin: 0 0 12px 12px;
+  box-sizing: border-box;
+}
 .zx-shell #Filter_section .filter-search > label,
 .zx-shell #Filter_section .filter-search > .col-md-8 { float: none; width: 100%; display: block; padding: 0; }
 .zx-shell #Filter_section .filter-search > label { height: 18px; margin: 0 0 8px; font-size: 12px; white-space: nowrap; }

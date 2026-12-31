@@ -70,7 +70,14 @@ export const ZODEX_NAV: ZodexNavItem[] = [
       { label: "تصدير العمليات المالية", to: "/shipping/export-fin", icon: "icon-grid" },
     ],
   },
-  { label: "الأعضاء", to: "/shipping/members", perm: "view_members" },
+  {
+    label: "الأعضاء",
+    children: [
+      { label: "تحركات المناديب على الخريطة", to: "/shipping/locations", icon: "icon-users" },
+      { label: "كافة الأعضاء", to: "/shipping/members", icon: "icon-users" },
+      { label: "تقرير الراسلين المتوقفين", to: "/shipping/reports/stopped-senders", icon: "icon-users" },
+    ],
+  },
   {
     label: "شيتات الشحنات",
     children: [

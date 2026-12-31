@@ -552,11 +552,11 @@ function SimpleTablePage({ table, title, cols }: { table: string; title: string;
       setLoading(false);
     });
   }, [table]);
+  if (loading) return <div className="p-6">جاري التحميل…</div>;
   return (
     <Card>
       <CardHeader><CardTitle>{title}</CardTitle></CardHeader>
       <CardContent className="overflow-x-auto">
-        {loading && <p>جاري التحميل…</p>}
         {!loading && <table className="w-full text-sm">
           <thead><tr>{cols.map((c) => <th key={c} className="p-2 text-right">{table === "shipping_branches" ? (BRANCH_LABELS[c] || c) : c}</th>)}</tr></thead>
           <tbody>
@@ -876,8 +876,8 @@ function DeletedShipmentsPage() {
   }, []);
   return (
     <div className="zx-card">
-      <h2>الشحنات المحذوفة</h2>
       {loading && <p>جاري التحميل…</p>}
+      {!loading && <h2>الشحنات المحذوفة</h2>}
       {!loading && !rows.length && <p>لا توجد شحنات محذوفة معروضة.</p>}
       {rows.map((r) => <div key={r.id}>{r.waybill || r.id}</div>)}
     </div>
