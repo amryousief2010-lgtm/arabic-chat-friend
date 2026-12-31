@@ -426,12 +426,17 @@
 .zx-shell .shipping-actions:not(.pickup-actions) {
   margin-top: 0 !important;
 }
+.zx-shell #Filter_section:not(.cash-report-wrapper) .row,
+.zx-shell #Filter_section:not(.cash-report-wrapper) .form-group {
+  display: flex !important;
+  flex-wrap: wrap !important;
+}
 .zx-shell #Filter_section:not(.cash-report-wrapper) .filter-search,
 .zx-shell #Filter_section:not(.cash-report-wrapper) .filter-search.col-md-3 {
-  flex: 0 0 216px !important;
-  width: 216px !important;
-  max-width: 216px !important;
-  margin: 0 !important;
+  flex: 0 0 calc(33.333% - 12px) !important;
+  width: calc(33.333% - 12px) !important;
+  max-width: calc(33.333% - 12px) !important;
+  margin: 0 0 12px 12px !important;
 }
 .zx-shell #Filter_section:not(.cash-report-wrapper) .form-group {
   display: flex;
