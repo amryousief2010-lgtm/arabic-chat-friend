@@ -110,6 +110,8 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
     document.querySelector("main")?.scrollTo({ top: 0 });
     document.querySelector(".zx-shell")?.scrollTo({ top: 0 });
   }, [location.pathname, location.search]);

@@ -724,11 +724,11 @@
 .zx-shell.zx-embedded .page-footer {
   margin-right: 0;
   max-width: 100%;
-  overflow-x: hidden;
+  overflow: visible;
 }
 .zx-shell.zx-embedded .page-content-wrapper {
   max-width: 100%;
-  overflow-x: hidden;
+  overflow: visible;
 }
 .zx-shell.zx-embedded .page-container {
   max-width: 100%;
