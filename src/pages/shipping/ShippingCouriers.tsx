@@ -717,10 +717,12 @@ export function CourierKpisPage() {
   const [rows, setRows] = useState<any[] | null>(null);
   useEffect(() => {
     void (async () => {
-      const c = await (supabase as any).from("shipping_couriers").select("*").order("display_name");
-      const snap = await (supabase as any).rpc("shipping_report_snapshot", { p_report: "courier-kpis" });
+      const [c, snap, cod] = await Promise.all([
+        (supabase as any).from("shipping_couriers").select("*").order("display_name"),
+        (supabase as any).rpc("shipping_report_snapshot", { p_report: "courier-kpis" }),
+        (supabase as any).from("shipping_cod_collections").select("courier_id, amount, settled, collected_at"),
+      ]);
       const byName = new Map((snap.data || []).map((row: any) => [row.id, row]));
-      const cod = await (supabase as any).from("shipping_cod_collections").select("courier_id, amount, settled, collected_at");
       const collections = cod.data || [];
       setRows((c.data || []).map((courier: Courier) => {
         const snapRow = byName.get(courier.id) || {};
