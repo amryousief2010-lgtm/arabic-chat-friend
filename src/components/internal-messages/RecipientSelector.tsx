@@ -62,23 +62,26 @@ export const RecipientSelector = ({ value, onChange }: Props) => {
       (roles || []).forEach((r: any) => {
         if (!roleMap.has(r.user_id) || r.role === "general_manager") roleMap.set(r.user_id, r.role);
       });
+      const gmIds = new Set(["7bda161e-9622-49f0-925f-5d613a6fb6c1", "23a6a2ad-ecf1-45f6-bb28-f79327976e2d"]);
       const seen = new Set<string>();
       const rows: RecipientOption[] = [];
+      let keptGm = false;
       for (const p of profiles || []) {
         if (seen.has(p.id)) continue;
         seen.add(p.id);
         const role = roleMap.get(p.id);
         const raw = String(p.full_name || "").trim();
+        const isGm = role === "general_manager" || gmIds.has(p.id) || raw === "عمرو يوسف";
+        if (isGm) {
+          if (keptGm) continue;
+          keptGm = true;
+          rows.push({ id: p.id, full_name: "المهندس عمرو يوسف — المدير العام", role: "general_manager" });
+          continue;
+        }
         const emailLike = raw.includes("@");
         let full_name = raw && !emailLike ? raw : "";
-        if (role === "general_manager") full_name = "المهندس عمرو يوسف — المدير العام";
-        else if (!full_name && raw) full_name = raw.split("@")[0].replace(/[._]/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
+        if (!full_name && raw) full_name = raw.split("@")[0].replace(/[._]/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
         rows.push({ id: p.id, full_name: full_name || "موظف", role });
-      }
-      const gm = rows.filter((row) => row.role === "general_manager");
-      if (gm.length > 1) {
-        const keep = gm.find((row) => row.id === "7bda161e-9622-49f0-925f-5d613a6fb6c1")?.id || gm[0].id;
-        return rows.filter((row) => row.role !== "general_manager" || row.id === keep);
       }
       return rows;
     },
