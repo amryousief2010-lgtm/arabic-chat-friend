@@ -4,6 +4,7 @@ import {
   buildOfferOverview,
   filterAndSortOffers,
   offerAddDisabledReason,
+  offerPublishDisabledReason,
   offerStatus,
   rowsForSection,
   sectionCounts,
@@ -89,6 +90,38 @@ describe("buildOfferOverview", () => {
     expect(offerAddDisabledReason(by(B4))).toMatch(/موقوف/);
     expect(offerAddDisabledReason(by(B1))).toBeNull();
     expect(offerAddDisabledReason({ ...by(B3), status: "expired" })).toMatch(/صلاحية/);
+  });
+
+  it("publish-to-site is enabled only for hidden, active, in-window linked offers", () => {
+    const hiddenActive = buildOfferOverview(
+      [boxes[2]],
+      [{ woo_product_id: 99, woo_variation_id: 0, kind: "offer_box", product_id: null, offer_box_id: B3 }],
+      [],
+      NOW,
+    )[0];
+    expect(hiddenActive).toMatchObject({ linked: true, hiddenOnSite: true, status: "active", wooProductId: 99 });
+    expect(offerPublishDisabledReason(hiddenActive)).toBeNull();
+
+    expect(offerPublishDisabledReason(by(B1))).toBeNull();
+    expect(offerPublishDisabledReason({ ...by(B1), hiddenOnSite: false })).toBeNull();
+
+    expect(offerPublishDisabledReason({ ...hiddenActive, status: "inactive" })).toMatch(/موقوف/);
+    expect(offerPublishDisabledReason({ ...hiddenActive, status: "expired" })).toMatch(/صلاحية/);
+    expect(offerPublishDisabledReason({ ...hiddenActive, status: "scheduled" })).toMatch(/لم يبدأ/);
+    expect(offerPublishDisabledReason({ ...hiddenActive, wooProductId: null })).toMatch(/رقم منتج الموقع/);
+
+    const scheduledBox: CocBox = { ...boxes[2], starts_at: "2026-12-10T00:00:00Z", expires_at: "2026-12-20T00:00:00Z" };
+    const scheduled = buildOfferOverview(
+      [scheduledBox],
+      [{ woo_product_id: 99, woo_variation_id: 0, kind: "offer_box", product_id: null, offer_box_id: B3 }],
+      [],
+      NOW,
+    )[0];
+    expect(scheduled.status).toBe("scheduled");
+    expect(scheduled.hiddenOnSite).toBe(true);
+    expect(offerPublishDisabledReason(scheduled)).toMatch(/لم يبدأ/);
+
+    expect(offerPublishDisabledReason(by(B5))).toMatch(/صلاحية/);
   });
 
   it("filters and sorts", () => {

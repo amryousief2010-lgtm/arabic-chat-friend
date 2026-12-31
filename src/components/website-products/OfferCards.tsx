@@ -1,9 +1,9 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { CalendarClock, CheckCircle2, ExternalLink, Gift, Layers, Link2Off, RefreshCw, Truck, Upload } from "lucide-react";
+import { CalendarClock, CheckCircle2, ExternalLink, Eye, Gift, Layers, Link2Off, RefreshCw, Truck, Upload } from "lucide-react";
 import { formatEgp, formatSignedEgp } from "@/lib/websiteProducts";
-import { type OfferOverview, type OfferStatus, OFFER_STATUS_LABELS, offerAddDisabledReason } from "@/lib/websiteOffers";
+import { type OfferOverview, type OfferStatus, OFFER_STATUS_LABELS, offerAddDisabledReason, offerPublishDisabledReason } from "@/lib/websiteOffers";
 import { formatValidityDate } from "@/lib/offerValidity";
 import { formatPackQty } from "@/lib/sitePack";
 import { BRAND, CocTag, ProductImageFrame } from "./shared";
@@ -101,16 +101,19 @@ export function OfferOverviewCard({
   writeBlocked,
   onUpdate,
   onAdd,
+  onPublish,
 }: {
   offer: OfferOverview;
   /** سبب تعطيل الكتابة على الموقع (مفاتيح المتجر غير مضبوطة). */
   writeBlocked?: string | null;
   onUpdate: () => void;
   onAdd: () => void;
+  onPublish?: () => void;
 }) {
   const { box, status, linked } = offer;
   const items = box.items ?? [];
   const addReason = offerAddDisabledReason(offer);
+  const publishReason = offerPublishDisabledReason(offer);
   const updateReason = !offer.wooProductId ? "رقم منتج الموقع غير معروف؛ اضغط «تحديث من الموقع» أولاً" : null;
   const diff = offer.primary?.priceDiff ?? null;
   const image = offer.primary?.displayImage ?? box.image_url?.trim() ?? null;
@@ -217,40 +220,61 @@ export function OfferOverviewCard({
           </div>
         </div>
 
-        <div className="pt-2 mt-auto flex items-center gap-2">
-          {linked ? (
-            <Button
-              size="sm"
-              className="flex-1 min-w-0 gap-2 rounded-xl font-semibold shadow-sm text-white hover:opacity-95"
-              style={{ backgroundColor: offer.priceMismatch ? BRAND.accent : BRAND.primary }}
-              disabled={!!writeBlocked || !!updateReason}
-              title={writeBlocked ?? updateReason ?? undefined}
-              onClick={onUpdate}
-            >
-              <RefreshCw className="w-4 h-4" />
-              تحديث العرض على الموقع
-            </Button>
-          ) : (
-            <span className="flex-1" title={writeBlocked ?? addReason ?? undefined}>
+        <div className="pt-2 mt-auto flex flex-col gap-2">
+          {linked && offer.hiddenOnSite && onPublish && (
+            <div className="space-y-1">
+              <span title={writeBlocked ?? publishReason ?? undefined}>
+                <Button
+                  size="sm"
+                  className="w-full gap-2 rounded-xl font-semibold shadow-sm text-white hover:opacity-95"
+                  style={{ backgroundColor: BRAND.primary }}
+                  disabled={!!writeBlocked || !!publishReason}
+                  onClick={onPublish}
+                >
+                  <Eye className="w-4 h-4" />
+                  نشر على الموقع
+                </Button>
+              </span>
+              {(writeBlocked || publishReason) && (
+                <p className="text-[11px] leading-snug text-muted-foreground">{writeBlocked ?? publishReason}</p>
+              )}
+            </div>
+          )}
+          <div className="flex items-center gap-2">
+            {linked ? (
               <Button
                 size="sm"
-                className="w-full gap-2 rounded-xl font-semibold shadow-sm hover:opacity-95"
-                style={{ backgroundColor: BRAND.primary }}
-                disabled={!!writeBlocked || !!addReason}
-                onClick={onAdd}
+                className="flex-1 min-w-0 gap-2 rounded-xl font-semibold shadow-sm text-white hover:opacity-95"
+                style={{ backgroundColor: offer.priceMismatch ? BRAND.accent : BRAND.primary }}
+                disabled={!!writeBlocked || !!updateReason}
+                title={writeBlocked ?? updateReason ?? undefined}
+                onClick={onUpdate}
               >
-                <Upload className="w-4 h-4" />
-                إضافة إلى الموقع
+                <RefreshCw className="w-4 h-4" />
+                تحديث العرض على الموقع
               </Button>
-            </span>
-          )}
-          {linked && offer.permalink && (
-            <Button asChild size="icon" variant="outline" className="h-9 w-9 rounded-xl shrink-0">
-              <a href={offer.permalink} target="_blank" rel="noreferrer" aria-label="فتح في المتجر" title="فتح في المتجر">
-                <ExternalLink className="w-4 h-4" />
-              </a>
-            </Button>
-          )}
+            ) : (
+              <span className="flex-1" title={writeBlocked ?? addReason ?? undefined}>
+                <Button
+                  size="sm"
+                  className="w-full gap-2 rounded-xl font-semibold shadow-sm hover:opacity-95"
+                  style={{ backgroundColor: BRAND.primary }}
+                  disabled={!!writeBlocked || !!addReason}
+                  onClick={onAdd}
+                >
+                  <Upload className="w-4 h-4" />
+                  إضافة إلى الموقع
+                </Button>
+              </span>
+            )}
+            {linked && offer.permalink && (
+              <Button asChild size="icon" variant="outline" className="h-9 w-9 rounded-xl shrink-0">
+                <a href={offer.permalink} target="_blank" rel="noreferrer" aria-label="فتح في المتجر" title="فتح في المتجر">
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              </Button>
+            )}
+          </div>
         </div>
       </CardContent>
     </Card>
