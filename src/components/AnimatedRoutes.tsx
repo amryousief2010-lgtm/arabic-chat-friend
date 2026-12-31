@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { AI_REPORTS_PATH, AI_REPORTS_ROLES } from "@/config/aiReports";
 import { WEBSITE_ORDERS_PATH, WEBSITE_ORDERS_ROLES } from "@/config/websiteOrders";
@@ -299,6 +299,47 @@ const RouteFallback = () => (
 const AnimatePresence = lazyWithRetry(() =>
   import("framer-motion").then((mod) => ({ default: mod.AnimatePresence })),
 );
+
+const MOTION_WAIT_MS = 2000;
+
+function MarkPresenceReady({ readyRef }: { readyRef: { current: boolean } }) {
+  useEffect(() => {
+    readyRef.current = true;
+  }, [readyRef]);
+  return null;
+}
+
+function RoutePresence({ routes }: { routes: ReactNode }) {
+  const readyRef = useRef(false);
+  const [skipPresence, setSkipPresence] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (!readyRef.current) setSkipPresence(true);
+    }, MOTION_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // If the motion chunk hangs, keep the already-mounted routes. Swapping them
+  // into AnimatePresence later would remount the page and replay the entrance.
+  if (skipPresence) {
+    return (
+      <>
+        {routes}
+        <Suspense fallback={null}>
+          <AnimatePresence>{null}</AnimatePresence>
+        </Suspense>
+      </>
+    );
+  }
+
+  return (
+    <Suspense fallback={routes}>
+      <MarkPresenceReady readyRef={readyRef} />
+      <AnimatePresence mode="wait">{routes}</AnimatePresence>
+    </Suspense>
+  );
+}
 
 const AnimatedRoutes = () => {
   const location = useLocation();
@@ -1443,11 +1484,7 @@ const AnimatedRoutes = () => {
       </Suspense>
   );
 
-  return (
-    <Suspense fallback={routes}>
-      <AnimatePresence mode="wait">{routes}</AnimatePresence>
-    </Suspense>
-  );
+  return <RoutePresence routes={routes} />;
 };
 
 export default AnimatedRoutes;
