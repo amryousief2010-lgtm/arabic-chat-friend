@@ -855,11 +855,13 @@ export function CourierTurnoverPage() {
 }
 
 export function CourierLocationsPage() {
-  const [rows, setRows] = useState<{ id: string; name: string; lat: number | null; lng: number | null }[]>([]);
+  const [rows, setRows] = useState<{ id: string; name: string; lat: number | null; lng: number | null }[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     void (async () => {
       const c = await (supabase as any).from("shipping_couriers").select("id, display_name").order("display_name");
       const loc = await (supabase as any).from("shipping_courier_locations").select("courier_id, lat, lng, captured_at").order("captured_at", { ascending: false });
+      if (c.error) { setError(c.error.message); setRows([]); return; }
       const latest = new Map<string, { lat: number; lng: number }>();
       for (const row of loc.data || []) {
         if (!latest.has(row.courier_id)) latest.set(row.courier_id, { lat: row.lat, lng: row.lng });
@@ -869,10 +871,14 @@ export function CourierLocationsPage() {
       })));
     })();
   }, []);
+  if (!rows) return <div className="p-6">جاري التحميل…</div>;
+  const located = rows.filter((r) => r.lat != null && r.lng != null);
   return (
     <Card>
-      <CardHeader><CardTitle>لوكيشن المناديب</CardTitle></CardHeader>
+      <CardHeader><CardTitle>تحركات المناديب على الخريطة</CardTitle></CardHeader>
       <CardContent className="space-y-1 text-sm">
+        {error && <p className="text-destructive">{error}</p>}
+        {!located.length && <p>لا يوجد موقع محفوظ للمناديب.</p>}
         {rows.map((r) => (
           <div key={r.id} className="border rounded p-2 flex justify-between gap-2">
             <span>{r.name}</span>

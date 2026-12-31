@@ -256,7 +256,11 @@ export function SupplyReportsPage() {
   const { roles } = useAuth();
   const canWrite = canWriteShippingAccounts(roles);
   const [reports, setReports] = useState<any[]>([]);
-  const load = () => (supabase as any).from("shipping_supply_reports").select("*").order("created_at", { ascending: false }).limit(400).then(({ data }: any) => setReports(data || []));
+  const [loading, setLoading] = useState(true);
+  const load = () => (supabase as any).from("shipping_supply_reports").select("*").order("created_at", { ascending: false }).limit(400).then(({ data }: any) => {
+    setReports(data || []);
+    setLoading(false);
+  });
   useEffect(() => { void load(); }, []);
   const build = async () => {
     const { data: ships } = await (supabase as any).from("shipping_shipments").select("*").in("status_code", [5, 8, 18]).limit(500);
@@ -278,6 +282,7 @@ export function SupplyReportsPage() {
     for (const line of lines) await (supabase as any).from("shipping_supply_items").insert({ report_id: report.id, ...line });
     void load();
   };
+  if (loading) return <div className="p-6">جاري التحميل…</div>;
   return (
     <Card>
       <CardHeader><CardTitle>تقارير التوريد للراسل</CardTitle></CardHeader>

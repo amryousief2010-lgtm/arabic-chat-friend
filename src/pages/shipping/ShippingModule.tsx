@@ -682,14 +682,19 @@ function AreasPage() {
   const [rows, setRows] = useState<any[]>([]);
   const [govs, setGovs] = useState<Record<string, string>>({});
   const [onlyMissing, setOnlyMissing] = useState(false);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
-    void (supabase as any).from("shipping_areas").select("id, name, governorate_id, zodex_sector_id, needs_review, delivery_fee").order("name").limit(800)
-      .then(({ data }: any) => setRows(data || []));
-    void (supabase as any).from("shipping_governorates").select("id, name").then(({ data }: any) => {
-      setGovs(Object.fromEntries((data || []).map((g: any) => [g.id, g.name])));
+    void Promise.all([
+      (supabase as any).from("shipping_areas").select("id, name, governorate_id, zodex_sector_id, needs_review, delivery_fee").order("name").limit(800),
+      (supabase as any).from("shipping_governorates").select("id, name"),
+    ]).then(([areas, governorates]: any[]) => {
+      setRows(areas.data || []);
+      setGovs(Object.fromEntries((governorates.data || []).map((g: any) => [g.id, g.name])));
+      setLoading(false);
     });
   }, []);
   const filtered = onlyMissing ? rows.filter((r) => !r.governorate_id || r.needs_review) : rows;
+  if (loading) return <div className="p-6">جاري التحميل…</div>;
   return (
     <Card>
       <CardHeader><CardTitle>الأحياء والأسعار</CardTitle></CardHeader>

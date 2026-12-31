@@ -161,22 +161,18 @@ export function ExportFinPage() {
 }
 
 export function ShipperAccountsPage() {
-  const [rows, setRows] = useState<Row[]>([]);
+  const [rows, setRows] = useState<Row[] | null>(null);
   useEffect(() => {
-    void (supabase as any).from("shipping_shipments").select("cod, status_code").limit(1000).then(({ data }: any) => {
-      const list = data || [];
-      setRows([{
-        sender: "نعام العاصمة",
-        shipments: list.length,
-        cod: list.reduce((s: number, r: Row) => s + (Number(r.cod) || 0), 0),
-        delivered: list.filter((r: Row) => r.status_code === 5).length,
-      }]);
+    void (supabase as any).rpc("shipping_report_snapshot", { p_report: "sender-revenue" }).then(({ data }: any) => {
+      const row = Array.isArray(data) ? data[0] : null;
+      setRows(row ? [{ sender: row["الراسل"], shipments: row["الشحنات"], cod: row["التحصيل"], delivered: row["المسلم"] }] : []);
     });
   }, []);
+  if (!rows) return <div className="p-6">جاري التحميل…</div>;
   return (
     <div className="zx-card">
       <h2>تقرير حسابات العملاء</h2>
-      <p>الأرقام من أحدث 1000 شحنة محمّلة، وليست إجمالي كل التاريخ.</p>
+      <p>الأرقام من كل الشحنات الظاهرة لحسابك.</p>
       <table className="table table-striped table-bordered table-condensed">
         <thead><tr><th>الراسل</th><th>الشحنات</th><th>التحصيل</th><th>تسليم ناجح</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.sender}><td>{r.sender}</td><td>{r.shipments}</td><td>{r.cod}</td><td>{r.delivered}</td></tr>)}</tbody>

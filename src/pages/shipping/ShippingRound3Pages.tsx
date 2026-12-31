@@ -276,7 +276,6 @@ function FilterBar({ filters, setFilters, onSearch, onReset }: {
 }
 
 function useShipmentQuery(status?: number | number[]) {
-  const { user } = useAuth();
   const [rows, setRows] = useState<Shipment[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -317,16 +316,12 @@ function useShipmentQuery(status?: number | number[]) {
     const { data, error: err } = await q;
     if (id !== seq.current) return;
     if (err) setError(err.message); else setError(null);
-    let scopeBranch: string | null = null;
-    if (user?.id) {
-      const scope = await (supabase as any).from("shipping_user_scopes").select("branch_id").eq("user_id", user.id).maybeSingle();
-      scopeBranch = scope.data?.branch_id ?? null;
-    }
     if (id !== seq.current) return;
-    const scoped = ((data || []) as Shipment[]).filter((r) => visibleForShippingScope(r.branch_id, scopeBranch));
+    const scoped = (data || []) as Shipment[];
     setRows(scoped);
     setTotal(scoped.length);
     setLoading(false);
+    const scopeBranch = null;
     if (!scopeBranch) {
       let countQuery = narrow((supabase as any).from("shipping_shipments").select("id", { count: "exact", head: true }));
       if (orderId) countQuery = countQuery.eq("order_id", orderId);
@@ -336,7 +331,7 @@ function useShipmentQuery(status?: number | number[]) {
         if (typeof count === "number") setTotal(count);
       });
     }
-  }, [status, user?.id, page, pageSize, applied, search]);
+  }, [status, page, pageSize, applied, search]);
   useEffect(() => { void load(); }, [load]);
   return { rows, total, error, loading, page, setPage, pageSize, setPageSize, filters, setFilters, applied, setApplied, load };
 }
@@ -1378,7 +1373,8 @@ export function CheckPage() {
           </tbody>
         </table>
       </div>
-      {!q.rows.length && <p>لا يوجد نتائج</p>}
+      {q.loading && <p>جاري التحميل…</p>}
+      {!q.loading && !q.rows.length && <p>لا يوجد نتائج</p>}
     </div>
   );
 }
@@ -1387,6 +1383,7 @@ export function PickupPage() {
   const lookups = useShippingLookups();
   const navigate = useNavigate();
   const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [branch, setBranch] = useState("");
   const [gov, setGov] = useState("");
   const [area, setArea] = useState("");
@@ -1403,8 +1400,9 @@ export function PickupPage() {
     if (to) q = q.lte("created_at", `${to}T23:59:59`);
     const { data } = await q;
     setRows(data || []);
+    setLoading(false);
   };
-  useEffect(() => { void load(); }, [branch, gov, area, from, to]);
+  useEffect(() => { setLoading(true); void load(); }, [branch, gov, area, from, to]);
   const groups = new Map<string, any[]>();
   for (const row of rows) {
     const key = row.sender_name || "نعام العاصمة";
@@ -1500,7 +1498,8 @@ export function PickupPage() {
               </tr>
             </thead>
             <tbody>
-              {[...groups.entries()].map(([sender, list]) => (
+              {loading && <tr><td colSpan={6}>جاري التحميل…</td></tr>}
+              {!loading && [...groups.entries()].map(([sender, list]) => (
                 <tr key={sender} className="selectable shipments">
                   <td className="center uniformjs"><input className="check-ids hidden-print" type="checkbox" checked={selected.includes(sender)} onChange={(e) => setSelected((prev) => e.target.checked ? [...prev, sender] : prev.filter((key) => key !== sender))} /></td>
                   <td><Link className="hidden-print" to={`/shipping?q=${encodeURIComponent(sender)}`}>{sender}</Link></td>

@@ -19,8 +19,12 @@ function SimpleCrud({ table, title, fields, empty }: {
   empty: Record<string, string>;
 }) {
   const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [form, setForm] = useState(empty);
-  const load = () => (supabase as any).from(table).select("*").order("created_at", { ascending: false }).limit(200).then(({ data }: any) => setRows(data || []));
+  const load = () => (supabase as any).from(table).select("*").order("created_at", { ascending: false }).limit(200).then(({ data }: any) => {
+    setRows(data || []);
+    setLoading(false);
+  });
   useEffect(() => { void load(); }, [table]);
   const save = async () => {
     await (supabase as any).from(table).insert(form);
@@ -47,7 +51,8 @@ function SimpleCrud({ table, title, fields, empty }: {
             </tbody>
           </table>
         </div>
-        {!rows.length && <p className="text-sm text-muted-foreground">لا توجد سجلات. الوحدة جاهزة حتى لو كانت غير مستخدمة اليوم.</p>}
+        {loading && <p>جاري التحميل…</p>}
+        {!loading && !rows.length && <p className="text-sm text-muted-foreground">لا توجد سجلات. الوحدة جاهزة حتى لو كانت غير مستخدمة اليوم.</p>}
       </CardContent>
     </Card>
   );
