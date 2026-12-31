@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import "./bootstrap3-rtl.scoped.css";
 import "./shippingLayout.css";
 import { useAuth } from "@/hooks/useAuth";
+import { canSeeShippingAi } from "@/lib/shipping/aiAccess";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { shippingCan } from "@/lib/shipping/permissions";
 import { ZODEX_NAV, type ZodexNavItem } from "@/lib/shipping/zodexNav";
@@ -42,6 +43,15 @@ const CRUMBS: Record<string, string> = {
   "/shipping/sheets/new": "اضافة شيت بيك أب",
   "/shipping/inventory": "جرد المخزن",
   "/shipping/accounts/cash": "تقرير كاش ارصدة أعضاء الإدارة",
+  "/shipping/dashboard": "ملخص الأداء",
+  "/shipping/tasks": "التاسكات",
+  "/shipping/members": "الأعضاء",
+  "/shipping/branches": "الفروع",
+  "/shipping/reports": "التقارير",
+  "/shipping/cash-sheets": "شيتات التوريد النقدي",
+  "/shipping/add-ai": "اضافة شحنة بالذكاء الاصطناعي",
+  "/shipping/no-area-ai": "شحنات بدون مناطق بالذكاء الاصطناعي",
+  "/shipping/accounts": "كافة العمليات المالية",
 };
 
 function allowed(item: ZodexNavItem, roles: readonly string[] | null | undefined): boolean {
@@ -58,7 +68,8 @@ function groupForPath(pathname: string, items: ZodexNavItem[]): string | null {
 }
 
 export function ZodexShippingShell({ children }: { children: ReactNode }) {
-  const { roles } = useAuth();
+  const { roles, user, profile } = useAuth();
+  const showAi = canSeeShippingAi(user?.email, profile?.full_name);
   const location = useLocation();
   const navigate = useNavigate();
   const isMobile = useIsMobile();
@@ -66,14 +77,17 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [open, setOpen] = useState<string | null>("الشحنات");
   const [query, setQuery] = useState("");
-  const crumb = CRUMBS[location.pathname] || (location.pathname.startsWith("/shipping/") ? "تفاصيل الشحنة" : "الرئيسية");
+  const crumb = CRUMBS[location.pathname]
+    || (location.pathname.startsWith("/shipping/reports/") ? "التقارير" : null)
+    || (location.pathname.startsWith("/shipping/") && !/^\/shipping\/ZX/i.test(location.pathname) ? "الشحن" : null)
+    || (location.pathname.startsWith("/shipping/") ? "تفاصيل الشحنة" : "الرئيسية");
 
   const items = useMemo(
     () => ZODEX_NAV.filter((item) => allowed(item, roles)).map((item) => ({
       ...item,
-      children: item.children?.filter((child) => allowed(child, roles)),
+      children: item.children?.filter((child) => allowed(child, roles) && (showAi || (child.to !== "/shipping/add-ai" && child.to !== "/shipping/no-area-ai"))),
     })),
-    [roles],
+    [roles, showAi],
   );
 
   useEffect(() => {
@@ -135,7 +149,7 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
                 if (!item.children) {
                   return (
                     <li key={item.label} className={active ? "start active" : ""}>
-                      <NavLink to={item.to || "/shipping/home"} end={item.to === "/shipping"}>
+                      <NavLink to={item.to || "/shipping/home"} end={item.to === "/shipping"} onClick={(event) => { event.preventDefault(); navigate(item.to || "/shipping/home"); }}>
                         <i className={icon} aria-hidden="true" />
                         <span className="title">{item.label}</span>
                         {active && <span className="selected" />}
@@ -156,7 +170,7 @@ export function ZodexShippingShell({ children }: { children: ReactNode }) {
                       <ul className="sub-menu">
                         {item.children.map((child) => (
                           <li key={child.label + child.to}>
-                            <NavLink to={child.to || "/shipping"}>
+                            <NavLink to={child.to || "/shipping"} onClick={(event) => { event.preventDefault(); navigate(child.to || "/shipping"); }}>
                               <i className={child.icon || "icon-grid"} aria-hidden="true" />
                               {child.label}
                             </NavLink>

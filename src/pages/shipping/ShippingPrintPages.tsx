@@ -9,6 +9,7 @@ import { productTextFromItems } from "@/lib/shipping/display";
 import { statusLabel } from "@/lib/shipping/statusModel";
 import {
   deliveryReturnRows, pickupByDay, rate, shipmentAgeRows, ZODEX_REPORTS, type ReportShipment,
+  REPORT_ALIASES,
 } from "@/lib/shipping/reports";
 
 type Ship = {
@@ -300,7 +301,8 @@ export function SheetsPrintPage() {
 }
 
 export function ReportPrintPage() {
-  const { reportId = "" } = useParams();
+  const { reportId: rawReportId = "" } = useParams();
+  const reportId = REPORT_ALIASES[rawReportId] || rawReportId;
   const [ships, setShips] = useState<ReportShipment[]>([]);
   const [couriers, setCouriers] = useState<any[]>([]);
   const [govs, setGovs] = useState<any[]>([]);

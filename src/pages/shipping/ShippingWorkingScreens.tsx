@@ -175,13 +175,18 @@ export function ShipperAccountsPage() {
 
 export function CashSheetsPage() {
   const [rows, setRows] = useState<Row[]>([]);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
-    void (supabase as any).from("shipping_supply_reports").select("*").order("created_at", { ascending: false }).limit(50).then(({ data }: any) => setRows(data || []));
+    void (supabase as any).from("shipping_supply_reports").select("*").order("created_at", { ascending: false }).limit(50).then(({ data }: any) => {
+      setRows(data || []);
+      setLoading(false);
+    });
   }, []);
   return (
     <div className="zx-card">
       <h2>شيتات التوريد النقدي</h2>
-      {!rows.length && <p>لا توجد شيتات توريد.</p>}
+      {loading && <p>جاري التحميل…</p>}
+      {!loading && !rows.length && <p>لا توجد شيتات توريد.</p>}
       {rows.map((r) => <div key={r.id}>{r.zodex_report_no || r.id} — {r.sender_name || "—"} — {r.row_net ?? r.header_amount ?? "—"} — {cairoStamp(r.created_at)}</div>)}
     </div>
   );

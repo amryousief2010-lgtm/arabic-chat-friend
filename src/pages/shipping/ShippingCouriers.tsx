@@ -79,13 +79,16 @@ export function MembersPage() {
   const { roles, user } = useAuth();
   const branches = useBranches();
   const [rows, setRows] = useState<Courier[]>([]);
+  const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
   const [branch, setBranch] = useState("");
   const [active, setActive] = useState("all");
   const load = useCallback(async () => {
+    setLoading(true);
     const { data } = await (supabase as any).from("shipping_couriers").select("*").order("display_name");
     const scopeBranch = await currentScopeBranch(user?.id);
     setRows(((data || []) as Courier[]).filter((r) => visibleForShippingScope(r.branch_id, scopeBranch)));
+    setLoading(false);
   }, [user?.id]);
   useEffect(() => { void load(); }, [load]);
   const branchName = (id: string | null) => branches.find((b) => b.id === id)?.name || "—";
@@ -115,7 +118,7 @@ export function MembersPage() {
             <option value="active">نشط</option>
             <option value="inactive">غير نشط</option>
           </select>
-          <Badge variant="secondary">{filtered.length} مندوب</Badge>
+          <Badge variant="secondary">{loading ? "جاري التحميل…" : `${filtered.length} مندوب`}</Badge>
         </div>
         <div className="overflow-x-auto border rounded-md">
           <table className="w-full text-sm">
@@ -136,7 +139,8 @@ export function MembersPage() {
               ))}
             </tbody>
           </table>
-          {!filtered.length && <div className="p-6 text-center text-muted-foreground">لا يوجد أعضاء</div>}
+          {loading && <div className="p-6 text-center text-muted-foreground">جاري التحميل…</div>}
+          {!loading && !filtered.length && <div className="p-6 text-center text-muted-foreground">لا يوجد أعضاء</div>}
         </div>
       </CardContent>
     </Card>

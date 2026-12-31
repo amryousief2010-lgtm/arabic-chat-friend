@@ -55,13 +55,14 @@ function SimpleCrud({ table, title, fields, empty }: {
 
 export function TasksPage() {
   const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [content, setContent] = useState("");
   const [client, setClient] = useState("");
   const [assignee, setAssignee] = useState("");
   const [waybill, setWaybill] = useState("");
   const [notes, setNotes] = useState("");
   const [typeId, setTypeId] = useState("1");
-  const load = () => (supabase as any).from("shipping_tasks").select("*").order("created_at", { ascending: false }).then(({ data }: any) => setRows(data || []));
+  const load = () => (supabase as any).from("shipping_tasks").select("*").order("created_at", { ascending: false }).then(({ data }: any) => { setRows(data || []); setLoading(false); });
   useEffect(() => { void load(); }, []);
   const save = async () => {
     if (!content.trim()) return;
@@ -92,7 +93,8 @@ export function TasksPage() {
           <table className="w-full text-sm">
             <thead className="bg-muted/50"><tr>{["تاريخ الأضافة", "نوع التاسك", "العميل", "إلي الأعضاء", "محتوى التاسك", "رقم البوليصة", "حالة التاسك", "الملاحظات"].map((h) => <th key={h} className="p-2 text-right">{h}</th>)}</tr></thead>
             <tbody>
-              {rows.map((r) => (
+              {loading && <tr><td colSpan={8} className="p-3">جاري التحميل…</td></tr>}
+              {!loading && rows.map((r) => (
                 <tr key={r.id} className="border-t">
                   <td className="p-2">{r.created_at?.slice(0, 16)}</td>
                   <td className="p-2">{labelOf(TASK_TYPES, r.type_id)}</td>

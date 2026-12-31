@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { openPrintWindow, escapeHtml } from "@/lib/printPdf";
 import {
   ageBucket, ageDays, deliveryReturnRows, pickupByDay, rate, shipmentAgeRows,
-  ZODEX_REPORTS, type ReportShipment,
+  REPORT_ALIASES, ZODEX_REPORTS, type ReportShipment,
 } from "@/lib/shipping/reports";
 
 type Row = Record<string, string | number>;
@@ -140,10 +140,11 @@ export function ReportsIndexPage() {
 }
 
 export function ReportPage() {
-  const { reportId = "" } = useParams();
+  const { reportId: rawReportId = "" } = useParams();
+  const reportId = REPORT_ALIASES[rawReportId] || rawReportId;
   const data = useReportData();
   const meta = ZODEX_REPORTS.find((r) => r.id === reportId);
-  const month = new Date().toISOString().slice(0, 7);
+  const month = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit" }).format(new Date());
   const rows = useMemo(() => {
     const ships = data.ships;
     if (reportId === "shipment-ages") return shipmentAgeRows(ships);
@@ -165,9 +166,25 @@ export function ReportPage() {
       return data.supply.map((r) => ({ التقرير: r.zodex_report_no || "محلي", الصافي: Number(r.row_net) || 0, العمر: ageBucket(ageDays(r.created_at)), مؤكد: r.confirmed ? "نعم" : "لا" }));
     }
     if (reportId === "sender-revenue" || reportId === "sender-monthly") {
-      const delivered = ships.filter((s) => s.status_code === 5);
-      const cod = delivered.reduce((n, s) => n + (Number(s.cod) || 0), 0);
-      return [{ الراسل: "نعام العاصمة", الشحنات: ships.length, المسلم: delivered.length, التحصيل: cod, المتوسط: delivered.length ? Math.round(cod / delivered.length) : 0 }];
+      const map = new Map<string, { shipments: number; delivered: number; cod: number }>();
+      for (const s of ships) {
+        if (reportId === "sender-monthly") {
+          const day = s.created_at ? new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit" }).format(new Date(s.created_at)) : "";
+          if (day !== month) continue;
+        }
+        const name = s.sender_name || "نعام العاصمة";
+        const cur = map.get(name) || { shipments: 0, delivered: 0, cod: 0 };
+        cur.shipments += 1;
+        if (s.status_code === 5) { cur.delivered += 1; cur.cod += Number(s.cod) || 0; }
+        map.set(name, cur);
+      }
+      return [...map.entries()].map(([name, v]) => ({
+        الراسل: name,
+        الشحنات: v.shipments,
+        المسلم: v.delivered,
+        التحصيل: v.cod,
+        المتوسط: v.delivered ? Math.round(v.cod / v.delivered) : 0,
+      }));
     }
     if (reportId === "courier-commissions") {
       return data.collections.map((r) => ({ المندوب: r.courier_name || "—", التحصيل: Number(r.total_cod) || 0, العمولة: Number(r.total_commission) || 0, الشحن: Number(r.total_shipping) || 0 }));
@@ -196,6 +213,8 @@ export function ReportPage() {
     return [];
   }, [reportId, data, month]);
   if (!meta) return <div className="p-6">التقرير غير موجود</div>;
+  if (!data.ready) return <div className="p-6">جاري التحميل…</div>;
+  if (data.loadError) return <div className="p-6">{data.loadError}</div>;
   return <ReportTable title={meta.title} rows={rows as Row[]} printTo={`/shipping/print/report/${reportId}`} />;
 }
 

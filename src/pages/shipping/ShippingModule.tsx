@@ -536,23 +536,35 @@ function OldScanPage() {
   );
 }
 
+const BRANCH_LABELS: Record<string, string> = {
+  name: "اسم الفرع",
+  zodex_id: "رقم زودكس",
+  is_agouza_alias: "منفذ العجوزة",
+};
+
 function SimpleTablePage({ table, title, cols }: { table: string; title: string; cols: string[] }) {
   const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
-    void (supabase as any).from(table).select("*").limit(300).then(({ data }: any) => setRows(data || []));
+    setLoading(true);
+    void (supabase as any).from(table).select("*").limit(300).then(({ data }: any) => {
+      setRows(data || []);
+      setLoading(false);
+    });
   }, [table]);
   return (
     <Card>
       <CardHeader><CardTitle>{title}</CardTitle></CardHeader>
       <CardContent className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead><tr>{cols.map((c) => <th key={c} className="p-2 text-right">{c}</th>)}</tr></thead>
+        {loading && <p>جاري التحميل…</p>}
+        {!loading && <table className="w-full text-sm">
+          <thead><tr>{cols.map((c) => <th key={c} className="p-2 text-right">{table === "shipping_branches" ? (BRANCH_LABELS[c] || c) : c}</th>)}</tr></thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} className="border-t">{cols.map((c) => <td key={c} className="p-2">{String(r[c] ?? "—")}</td>)}</tr>
+              <tr key={r.id} className="border-t">{cols.map((c) => <td key={c} className="p-2">{c === "is_agouza_alias" ? (r[c] ? "نعم" : "لا") : String(r[c] ?? "—")}</td>)}</tr>
             ))}
           </tbody>
-        </table>
+        </table>}
         {table === "shipping_branches" && <p className="text-xs text-muted-foreground mt-2">فرع المهندسين مربوط بمخزن/منفذ العجوزة — مش موقع مخزون مكرر.</p>}
         {table === "shipping_areas" && !rows.length && <p className="text-sm text-muted-foreground">الأحياء الكاملة (~497) تُحمَّل لاحقًا من تصدير زودكس. القاهرة افتراضي 65 والجيزة 75.</p>}
       </CardContent>
@@ -856,7 +868,7 @@ function OldCourierShipmentsPage() {
 function DeletedShipmentsPage() {
   const [rows, setRows] = useState<any[]>([]);
   useEffect(() => {
-    void (supabase as any).from("shipping_deleted_shipments").select("*").order("created_at", { ascending: false }).limit(50).then(({ data }: any) => setRows(data || []));
+    void (supabase as any).from("shipping_deleted_shipments").select("*").order("deleted_at", { ascending: false }).limit(50).then(({ data }: any) => setRows(data || []));
   }, []);
   return (
     <div className="zx-card">

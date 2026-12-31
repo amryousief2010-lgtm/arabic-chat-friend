@@ -1,16 +1,22 @@
 /** Zodex phase-4 report catalog and light aggregations. */
 
+export const REPORT_ALIASES: Record<string, string> = {
+  "sender-age": "shipment-ages",
+  "shipper-debt": "sender-payments",
+  "sender-average": "sender-monthly",
+};
+
 export const ZODEX_REPORTS = [
-  { id: "shipment-ages", path: "/shipping/reports/shipment-ages", title: "أعمار شحنات الراسلين" },
+  { id: "shipment-ages", path: "/shipping/reports/sender-age", title: "أعمار شحنات الراسلين" },
   { id: "monthly-pickup", path: "/shipping/reports/monthly-pickup", title: "البيك أب الشهري" },
   { id: "delivery-returns", path: "/shipping/reports/delivery-returns", title: "نسب التسليم والمرتجعات" },
   { id: "courier-turnover", path: "/shipping/reports/courier-turnover", title: "دوران المناديب" },
   { id: "courier-debt", path: "/shipping/reports/courier-debt", title: "أعمار مديونية المناديب" },
-  { id: "sender-payments", path: "/shipping/reports/sender-payments", title: "أعمار مدفوعات الراسلين" },
+  { id: "sender-payments", path: "/shipping/reports/shipper-debt", title: "أعمار مدفوعات الراسلين" },
   { id: "sender-revenue", path: "/shipping/reports/sender-revenue", title: "متوسط إيراد الراسلين" },
   { id: "courier-commissions", path: "/shipping/reports/courier-commissions", title: "عمولات المناديب" },
   { id: "branch-costs", path: "/shipping/reports/branch-costs", title: "تكاليف الفروع" },
-  { id: "sender-monthly", path: "/shipping/reports/sender-monthly", title: "متوسط الراسل الشهري" },
+  { id: "sender-monthly", path: "/shipping/reports/sender-average", title: "متوسط شحنات الراسلين" },
   { id: "courier-daily", path: "/shipping/reports/courier-daily", title: "إحصائيات المندوب اليومية" },
   { id: "courier-stats", path: "/shipping/reports/courier-stats", title: "إحصائيات المناديب" },
   { id: "branch-deliveries", path: "/shipping/reports/branch-deliveries", title: "تسليمات الفروع" },
@@ -183,11 +189,16 @@ export function shipmentAgeRows(rows: ReportShipment[], now = new Date()) {
   return [...buckets.entries()].map(([bucket, v]) => ({ الراسل: "نعام العاصمة", العمر: bucket, العدد: v.count, التحصيل: v.cod }));
 }
 
+function cairoDay(iso: string) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
+}
+
 export function pickupByDay(rows: ReportShipment[], monthPrefix: string) {
   const map = new Map<string, number>();
   for (const row of rows) {
-    const day = row.created_at?.slice(0, 10);
-    if (!day?.startsWith(monthPrefix)) continue;
+    if (!row.created_at) continue;
+    const day = cairoDay(row.created_at);
+    if (!day.startsWith(monthPrefix)) continue;
     map.set(day, (map.get(day) || 0) + 1);
   }
   return [...map.entries()].sort().map(([day, count]) => ({ اليوم: day, العدد: count }));

@@ -700,6 +700,8 @@
 .zx-shell.zx-embedded .page-sidebar {
   height: 100%;
   min-height: 420px;
+  max-height: calc(100vh - 7rem);
+  overflow-y: auto;
 }
 .zx-shell.zx-embedded.page-sidebar-closed .page-sidebar-wrapper {
   width: 60px;

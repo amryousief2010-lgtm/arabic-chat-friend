@@ -22,6 +22,7 @@ import { orderCod, parseManualWaybill } from "@/lib/shipping/liveSync";
 import { parseWaybillList } from "@/lib/shipping/print";
 import { cairoDay, cairoStamp, prepaidOf, productTextFromItems } from "@/lib/shipping/display";
 import { useShippingLookups, type LookupOption } from "@/lib/shipping/lookups";
+import { canSeeShippingAi } from "@/lib/shipping/aiAccess";
 import { downloadZodexExcelTemplate, mapExcelRows, type ExcelShipmentRow } from "@/lib/shipping/excelImport";
 
 const ACTION_ICON = { size: 24, strokeWidth: 1.8, "aria-hidden": true } as const;
@@ -278,6 +279,7 @@ function useShipmentQuery(status?: number | number[]) {
   const { user } = useAuth();
   const [rows, setRows] = useState<Shipment[]>([]);
   const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(50);
@@ -288,6 +290,7 @@ function useShipmentQuery(status?: number | number[]) {
 
   const load = useCallback(async () => {
     const id = ++seq.current;
+    setLoading(true);
     const from = page * pageSize;
     const columns = "id, waybill, recipient_name, phone1, phone2, address, status_code, cod, shipping_fee, product_text, notes, created_at, updated_at, branch_id, courier_id, sender_name, order_id, area_id, governorate_id, service_type_id, postpone_date, pieces, failure_reason_id";
     const narrow = (query: any) => {
@@ -323,6 +326,7 @@ function useShipmentQuery(status?: number | number[]) {
     const scoped = ((data || []) as Shipment[]).filter((r) => visibleForShippingScope(r.branch_id, scopeBranch));
     setRows(scoped);
     setTotal(scoped.length);
+    setLoading(false);
     if (!scopeBranch) {
       let countQuery = narrow((supabase as any).from("shipping_shipments").select("id", { count: "exact", head: true }));
       if (orderId) countQuery = countQuery.eq("order_id", orderId);
@@ -334,7 +338,7 @@ function useShipmentQuery(status?: number | number[]) {
     }
   }, [status, user?.id, page, pageSize, applied, search]);
   useEffect(() => { void load(); }, [load]);
-  return { rows, total, error, page, setPage, pageSize, setPageSize, filters, setFilters, applied, setApplied, load };
+  return { rows, total, error, loading, page, setPage, pageSize, setPageSize, filters, setFilters, applied, setApplied, load };
 }
 
 function BulkBar({ rows, selected, onDone }: {
@@ -557,6 +561,7 @@ export function AllShipmentsPage({ status, title }: { status?: number | number[]
         </div>
       </div>
       {q.error && <div className="text-destructive text-sm mb-2">{q.error}</div>}
+      {q.loading && <div className="p-3">جاري التحميل…</div>}
       <div className="table-scroll zx-all-shipments-scroll">
         <div className="dataTables_wrapper no-footer" id="example_wrapper">
           <div className="row"><div className="col-md-6 col-sm-12" /><div className="col-md-6 col-sm-12" /></div>
@@ -569,7 +574,7 @@ export function AllShipmentsPage({ status, title }: { status?: number | number[]
                 </tr>
               </thead>
               <tbody>
-                {q.rows.map((r) => (
+                {!q.loading && q.rows.map((r) => (
                   <tr key={r.id} className="selectable shipments">
                     <td className="center uniformjs"><input type="checkbox" checked={selected.includes(r.id)} onChange={(e) => setSelected((prev) => e.target.checked ? [...prev, r.id] : prev.filter((id) => id !== r.id))} /></td>
                     {visible.map((col) => <td key={col}>{cell(r, col)}</td>)}
@@ -1712,16 +1717,19 @@ export function ReturnsPage() {
 export function DelayedPage() {
   const lookups = useShippingLookups();
   const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [branch, setBranch] = useState("");
   const load = async () => {
+    setLoading(true);
     let q = (supabase as any).from("shipping_shipments").select("postpone_date, waybill, branch_id, status_code").or("status_code.in.(6,800),postpone_date.not.is.null").limit(1000);
     if (from) q = q.gte("postpone_date", from);
     if (to) q = q.lte("postpone_date", to);
     if (branch) q = q.eq("branch_id", branch);
     const { data } = await q;
     setRows(data || []);
+    setLoading(false);
   };
   useEffect(() => { void load(); }, []);
   const groups = new Map<string, number>();
@@ -1775,7 +1783,8 @@ export function DelayedPage() {
             </tr>
           </thead>
           <tbody>
-            {grouped.map(([day, count]) => (
+            {loading && <tr><td colSpan={2}>جاري التحميل…</td></tr>}
+            {!loading && grouped.map(([day, count]) => (
               <tr key={day}>
                 <td style={{ width: 200, fontWeight: 600 }}>{day}</td>
                 <td><Link className="delayed-count-badge" to={`/shipping?q=${encodeURIComponent(day)}`}>{count}</Link></td>
@@ -2279,10 +2288,20 @@ export function SellerAppPage() {
 }
 
 export function AiNeededPage({ title }: { title: string }) {
+  const { user, profile } = useAuth();
+  if (!canSeeShippingAi(user?.email, profile?.full_name)) {
+    return (
+      <div className="zx-card">
+        <h2>{title}</h2>
+        <p>هذه الشاشة غير متاحة لحسابك.</p>
+      </div>
+    );
+  }
   return (
     <div className="zx-card">
       <h2>{title}</h2>
-      <p>needs an AI model — هذه الشاشة تحتاج نموذج ذكاء اصطناعي غير مربوط حالياً.</p>
+      <p>هذه الشاشة غير مفعّلة: نموذج الذكاء الاصطناعي غير مربوط حالياً، لذلك لا يمكن إنشاء شحنات أو مطابقة مناطق منه.</p>
+      <button type="button" className="btn blue" disabled>غير متاح حالياً</button>
     </div>
   );
 }
