@@ -9,7 +9,6 @@ import {
   type CostsAndMarginsTabId,
 } from "@/config/costsAndMargins";
 import { Routes, Route, useLocation, Navigate } from "react-router-dom";
-import { AnimatePresence } from "framer-motion";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import PageTransition from "@/components/layout/PageTransition";
 import RoleLanding from "@/components/RoleLanding";
@@ -315,11 +314,14 @@ const RouteFallback = () => (
   </div>
 );
 
+const AnimatePresence = reactLazy(() =>
+  import("framer-motion").then((mod) => ({ default: mod.AnimatePresence })),
+);
+
 const AnimatedRoutes = () => {
   const location = useLocation();
 
-  return (
-    <AnimatePresence mode="wait">
+  const routes = (
       <Suspense fallback={<RouteFallback />}>
         <Routes location={location} key={location.pathname}>
           {/* cocgo: external courier portal, standalone mobile layout (own login, RPC-only data) */}
@@ -1457,7 +1459,12 @@ const AnimatedRoutes = () => {
           } />
         </Routes>
       </Suspense>
-    </AnimatePresence>
+  );
+
+  return (
+    <Suspense fallback={routes}>
+      <AnimatePresence mode="wait">{routes}</AnimatePresence>
+    </Suspense>
   );
 };
 

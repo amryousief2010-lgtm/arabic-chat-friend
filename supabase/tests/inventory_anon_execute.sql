@@ -373,8 +373,10 @@ BEGIN
     RAISE EXCEPTION 'allowed card stock %', v_stock;
   END IF;
 
-  INSERT INTO public.products (id, name, price, barcode, is_active)
-  VALUES (v_prod, 'صنف مواقع', 10, 'SL' || left(v_prod::text, 8), true);
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  INSERT INTO public.products (id, name, price, barcode, cost_price, pack_weight_kg, is_active)
+  VALUES (v_prod, 'صنف مواقع', 10, '622400320' || lpad((abs(hashtext(v_prod::text)) % 10000)::text, 4, '0'), 1, 1, false);
+  PERFORM set_config('request.jwt.claim.sub', v_gm::text, true);
   INSERT INTO public.warehouse_sublocations (id, warehouse_id, code, name_ar) VALUES
     (v_from, v_wh, 'A', 'موقع أ'),
     (v_to, v_wh, 'B', 'موقع ب'),

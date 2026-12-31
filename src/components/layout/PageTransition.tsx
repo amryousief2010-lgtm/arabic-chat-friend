@@ -1,7 +1,11 @@
-import { motion, type Transition, type Variants } from "framer-motion";
-import { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
+import type { Transition, Variants } from "framer-motion";
 import { useLocation } from "react-router-dom";
 import DashboardLayout from "./DashboardLayout";
+
+const MotionDiv = lazy(() =>
+  import("framer-motion").then((mod) => ({ default: mod.motion.div })),
+);
 
 interface PageTransitionProps {
   children: ReactNode;
@@ -40,15 +44,17 @@ const PageTransition = ({ children }: PageTransitionProps) => {
       new URLSearchParams(window.location.search).get("embed") === "1");
 
   const content = (
-    <motion.div
-      initial="initial"
-      animate="animate"
-      exit="exit"
-      variants={pageVariants}
-      transition={pageTransition}
-    >
-      {children}
-    </motion.div>
+    <Suspense fallback={children}>
+      <MotionDiv
+        initial="initial"
+        animate="animate"
+        exit="exit"
+        variants={pageVariants}
+        transition={pageTransition}
+      >
+        {children}
+      </MotionDiv>
+    </Suspense>
   );
 
   if (isChromeless) return content;

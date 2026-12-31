@@ -80,9 +80,9 @@ BEGIN
   INSERT INTO auth.users (id, email, aud, role)
   VALUES (v_gm, 'dirty-lines@test.local', 'authenticated', 'authenticated');
   INSERT INTO public.user_roles (user_id, role) VALUES (v_gm, 'general_manager');
+  INSERT INTO public.products (id, name, price, is_active, barcode, cost_price, pack_weight_kg)
+  VALUES (v_prod, 'منتج خصم سطرين', 10, false, '6224003209001', 1, 1);
   PERFORM set_config('request.jwt.claim.sub', v_gm::text, true);
-  INSERT INTO public.products (id, name, price, is_active, barcode)
-  VALUES (v_prod, 'منتج خصم سطرين', 10, true, 'BC-LINES');
   INSERT INTO public.inventory_items (id, warehouse_id, name, unit, stock, product_id)
   VALUES (v_item, v_wh, 'بطاقة خصم سطرين', 'كجم', 0, v_prod);
   PERFORM set_config('app.inventory_internal_post', 'on', true);
@@ -91,6 +91,9 @@ BEGIN
     0, NULL, NULL, 'delta', false, v_wh, v_prod, 'test', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
   );
   PERFORM set_config('app.inventory_internal_post', 'off', true);
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  UPDATE public.products SET is_active = true WHERE id = v_prod;
+  PERFORM set_config('request.jwt.claim.sub', v_gm::text, true);
 
   INSERT INTO public.orders (id, order_number, status, source_warehouse_id, stock_status)
   VALUES (v_order, 'ORD-TWO-LINES', 'delivered', v_wh, 'not_dispatched');

@@ -40,8 +40,8 @@ BEGIN
     (v_wh, 'مخزن حلقة ' || left(v_wh::text, 8)),
     (v_factory, 'مصنع حلقة ' || left(v_factory::text, 8)),
     (v_mainish, 'المخزن الرئيسي اختبار ' || left(v_mainish::text, 8));
-  INSERT INTO public.products (id, name, price, barcode, is_active)
-  VALUES (v_prod, 'فيليه حلقة ' || left(v_prod::text, 6), 10, 'LP' || left(v_prod::text, 8), true);
+  INSERT INTO public.products (id, name, price, barcode, cost_price, pack_weight_kg, is_active)
+  VALUES (v_prod, 'فيليه حلقة ' || left(v_prod::text, 6), 10, '622400320' || lpad((abs(hashtext(v_prod::text)) % 10000)::text, 4, '0'), 1, 1, false);
   INSERT INTO public.inventory_items (id, warehouse_id, name, unit, stock)
   VALUES (v_item, v_wh, 'بطاقة حلقة', 'كجم', 0);
   INSERT INTO public.inventory_items (id, warehouse_id, name, unit, stock)
@@ -99,6 +99,9 @@ BEGIN
     'رصيد بيع', NULL, now(), 4, NULL, 'S', 'delta', false,
     v_wh, v_prod, 'test', NULL, NULL, 'manual_in', NULL, NULL, NULL, NULL, NULL
   );
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  UPDATE public.products SET is_active = true WHERE id = v_prod;
+  PERFORM set_config('request.jwt.claim.sub', v_gm::text, true);
 
   -- 6. Dispatched is rejected until a delivery movement exists.
   BEGIN
