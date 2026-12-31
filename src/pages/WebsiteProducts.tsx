@@ -18,6 +18,7 @@ import {
   CloudUpload,
   LayoutGrid,
   List,
+  Eye,
   PackagePlus,
   RefreshCw,
   ScanBarcode,
@@ -72,7 +73,7 @@ import { callSync } from "@/components/website-products/sync";
 import { PackDialog, type PackDialogState } from "@/components/website-products/PackDialog";
 import { BulkPushDialog } from "@/components/website-products/BulkPushDialog";
 import { OfferOverviewCard, LinkBadge, OfferStatusChip, SectionTile } from "@/components/website-products/OfferCards";
-import { type CatalogSection, type OfferFilter, buildOfferOverview, filterAndSortOffers, offerAddDisabledReason, rowsForSection, sectionCounts } from "@/lib/websiteOffers";
+import { type CatalogSection, type OfferFilter, buildOfferOverview, filterAndSortOffers, offerAddDisabledReason, offerPublishDisabledReason, rowsForSection, sectionCounts } from "@/lib/websiteOffers";
 import { cocPriceFromSite, formatPackQty, packPriceExplanation, unitSymbol } from "@/lib/sitePack";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -334,6 +335,30 @@ export default function WebsiteProducts() {
     if (error) return toast.error(syncErrorMessage(error));
     toast.success(`تم تحديث ${formatNum(data?.count ?? 0)} منتجاً من الموقع`);
     void load();
+  };
+
+  /** بعد نشر عرض مخفي: أعد جلب لقطة الموقع حتى تظهر البطاقة كظاهرة. */
+  const reloadAfterPublish = async () => {
+    const { error } = await callSync<{ count: number }>({ action: "refresh" });
+    if (error) toast.error(syncErrorMessage(error));
+    await load();
+  };
+
+  const writeBlocked = keysConfigured === false ? syncErrorMessage("woo_keys_missing") : null;
+
+  const publishOfferOnSite = (o: (typeof offers)[number]) => {
+    const reason = offerPublishDisabledReason(o);
+    if (reason) return void toast.error(reason);
+    if (!o.wooProductId) return void toast.error("رقم منتج الموقع غير معروف؛ اضغط «تحديث من الموقع» أولاً");
+    if (writeBlocked) return void toast.error(writeBlocked);
+    void previewSiteEdit(
+      o.wooProductId,
+      { kind: "visibility", status: "publish", catalog_visibility: "visible" },
+      `نشر على الموقع: «${o.box.name}»`,
+      "تأكيد النشر على الموقع",
+      setPreview,
+      () => { void reloadAfterPublish(); },
+    );
   };
 
   const map = async (wooId: number, t: Target) => {
@@ -697,8 +722,10 @@ export default function WebsiteProducts() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
                 {shownOffers.map((o) => (
                   <OfferOverviewCard key={o.box.id} offer={o}
+                    writeBlocked={writeBlocked}
                     onUpdate={() => openPush("update", { kind: "offer_box", id: o.box.id }, o.wooProductId, o.box.name)}
-                    onAdd={() => openPush("create", { kind: "offer_box", id: o.box.id }, null, o.box.name)} />
+                    onAdd={() => openPush("create", { kind: "offer_box", id: o.box.id }, null, o.box.name)}
+                    onPublish={() => publishOfferOnSite(o)} />
                 ))}
               </div>
             ) : (
@@ -716,6 +743,7 @@ export default function WebsiteProducts() {
                   <TableBody>
                     {shownOffers.map((o) => {
                       const addReason = offerAddDisabledReason(o);
+                      const publishReason = offerPublishDisabledReason(o);
                       return (
                         <TableRow key={o.box.id}>
                           <TableCell>
@@ -739,7 +767,16 @@ export default function WebsiteProducts() {
                           </TableCell>
                           <TableCell>
                             {o.linked ? (
-                              <div className="flex gap-1.5">
+                              <div className="flex flex-wrap gap-1.5">
+                                {o.hiddenOnSite && (
+                                  <span title={writeBlocked ?? publishReason ?? undefined}>
+                                    <Button size="sm" style={{ backgroundColor: BRAND.primary }} className="gap-1.5 rounded-xl text-white"
+                                      disabled={!!writeBlocked || !!publishReason}
+                                      onClick={() => publishOfferOnSite(o)}>
+                                      <Eye className="w-3.5 h-3.5" />نشر على الموقع
+                                    </Button>
+                                  </span>
+                                )}
                                 <Button size="sm" style={{ backgroundColor: o.priceMismatch ? BRAND.accent : BRAND.primary }} className="gap-1.5 rounded-xl text-white" disabled={!o.wooProductId}
                                   onClick={() => openPush("update", { kind: "offer_box", id: o.box.id }, o.wooProductId, o.box.name)}>
                                   <RefreshCw className="w-3.5 h-3.5" />تحديث العرض على الموقع

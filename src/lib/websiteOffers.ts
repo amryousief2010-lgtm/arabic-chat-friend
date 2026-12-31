@@ -134,3 +134,17 @@ export function offerAddDisabledReason(o: OfferOverview): string | null {
   if (o.status === "expired") return "انتهت صلاحية العرض؛ عدّل مدة الصلاحية أولاً";
   return null;
 }
+
+/**
+ * سبب تعطيل «نشر على الموقع» لعرض مربوط وغير ظاهر.
+ * يُعطّل إن كان العرض موقوفاً أو منتهياً أو خارج نافذة الصلاحية (لم يبدأ بعد).
+ * لا يُنشر شيء تلقائياً؛ الزر يظهر فقط عندما hiddenOnSite.
+ */
+export function offerPublishDisabledReason(o: OfferOverview): string | null {
+  if (!o.hiddenOnSite) return null;
+  if (!o.wooProductId) return "رقم منتج الموقع غير معروف؛ اضغط «تحديث من الموقع» أولاً";
+  if (o.status === "inactive") return "العرض موقوف في COCEG؛ فعّله أولاً من شاشة العروض والبوكسات";
+  if (o.status === "expired") return "انتهت صلاحية العرض؛ عدّل مدة الصلاحية أولاً";
+  if (o.status === "scheduled") return "العرض لم يبدأ بعد؛ انتظر تاريخ البداية أو عدّل مدة الصلاحية";
+  return null;
+}
