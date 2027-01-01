@@ -1,4 +1,5 @@
-import { lazy as reactLazy, Suspense } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { AI_REPORTS_PATH, AI_REPORTS_ROLES } from "@/config/aiReports";
 import { WEBSITE_ORDERS_PATH, WEBSITE_ORDERS_ROLES } from "@/config/websiteOrders";
 import { B2B_QUOTES_PATH, B2B_QUOTES_VIEW_ROLES } from "@/config/b2bQuotes";
@@ -9,7 +10,6 @@ import {
   type CostsAndMarginsTabId,
 } from "@/config/costsAndMargins";
 import { Routes, Route, useLocation, Navigate } from "react-router-dom";
-import { AnimatePresence } from "framer-motion";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import PageTransition from "@/components/layout/PageTransition";
 import RoleLanding from "@/components/RoleLanding";
@@ -27,26 +27,7 @@ import { findHrSidebarGroup, hrGroupAllowedRoles } from "@/config/hrSidebarGroup
 // new deploy invalidated old chunk hashes), we force a single hard reload instead
 // of crashing the whole app / closing the sidebar.
 import { CHAT_MANAGEMENT_SHIFTS_PATH, CHAT_MANAGEMENT_SETTINGS_PATH, CHAT_MANAGEMENT_VIEW_ROLES, CHAT_SHIFTS_VIEW_ROLES, CHAT_INBOX_PATH, CHAT_INBOX_ROLES, CHAT_SUPERVISOR_PATH, CHAT_SUPERVISOR_ROLES, CHAT_PHONE_REVIEW_PATH, CHAT_PHONE_REVIEW_ROLES, CHAT_KPIS_PATH, CHAT_KPIS_ROLES, CHAT_AD_SPEND_PATH, CHAT_AD_SPEND_ROLES, CHAT_CALLS_PATH, CHAT_CALLS_ROLES } from "@/config/chatManagement";
-const lazy: typeof reactLazy = ((factory: any) =>
-  reactLazy(() =>
-    factory().catch((err: any) => {
-      const msg = String(err?.message || err || "");
-      const isChunkErr =
-        msg.includes("dynamically imported module") ||
-        msg.includes("Failed to fetch dynamically imported") ||
-        msg.includes("Importing a module script failed") ||
-        err?.name === "ChunkLoadError";
-      if (isChunkErr && typeof window !== "undefined") {
-        const key = "__lov_chunk_reload__";
-        if (!sessionStorage.getItem(key)) {
-          sessionStorage.setItem(key, String(Date.now()));
-          window.location.reload();
-          return { default: (() => null) as any };
-        }
-      }
-      throw err;
-    })
-  )) as any;
+const lazy = lazyWithRetry;
 
 // All page components are lazy-loaded to dramatically reduce initial bundle size.
 // Each route's JS chunk is only fetched when the user navigates to it.
@@ -315,11 +296,55 @@ const RouteFallback = () => (
   </div>
 );
 
+const AnimatePresence = lazyWithRetry(() =>
+  import("framer-motion").then((mod) => ({ default: mod.AnimatePresence })),
+);
+
+const MOTION_WAIT_MS = 2000;
+
+function MarkPresenceReady({ readyRef }: { readyRef: { current: boolean } }) {
+  useEffect(() => {
+    readyRef.current = true;
+  }, [readyRef]);
+  return null;
+}
+
+function RoutePresence({ routes }: { routes: ReactNode }) {
+  const readyRef = useRef(false);
+  const [skipPresence, setSkipPresence] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (!readyRef.current) setSkipPresence(true);
+    }, MOTION_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // If the motion chunk hangs, keep the already-mounted routes. Swapping them
+  // into AnimatePresence later would remount the page and replay the entrance.
+  if (skipPresence) {
+    return (
+      <>
+        {routes}
+        <Suspense fallback={null}>
+          <AnimatePresence>{null}</AnimatePresence>
+        </Suspense>
+      </>
+    );
+  }
+
+  return (
+    <Suspense fallback={routes}>
+      <MarkPresenceReady readyRef={readyRef} />
+      <AnimatePresence mode="wait">{routes}</AnimatePresence>
+    </Suspense>
+  );
+}
+
 const AnimatedRoutes = () => {
   const location = useLocation();
 
-  return (
-    <AnimatePresence mode="wait">
+  const routes = (
       <Suspense fallback={<RouteFallback />}>
         <Routes location={location} key={location.pathname}>
           {/* cocgo: external courier portal, standalone mobile layout (own login, RPC-only data) */}
@@ -1457,8 +1482,9 @@ const AnimatedRoutes = () => {
           } />
         </Routes>
       </Suspense>
-    </AnimatePresence>
   );
+
+  return <RoutePresence routes={routes} />;
 };
 
 export default AnimatedRoutes;

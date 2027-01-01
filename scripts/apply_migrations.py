@@ -70,7 +70,9 @@ BEGIN
     INSERT INTO public.warehouses (id, name)
     VALUES
       ('5ec781b5-685b-4806-b59a-83a79ea5662c', 'المخزن الرئيسي'),
-      ('a970d469-37df-40e1-b99f-a49195a3778e', 'مخزن العجوزة')
+      ('a970d469-37df-40e1-b99f-a49195a3778e', 'مخزن العجوزة'),
+      ('07ce03a3-2250-4894-b7f6-c7b79445edab', 'هايبر كارفور'),
+      ('7178babf-83ab-4868-a298-e6507ff3d987', 'هايبر هيلثي تيست')
     ON CONFLICT (id) DO NOTHING;
   END IF;
 END $$;

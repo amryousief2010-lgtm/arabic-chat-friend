@@ -123,8 +123,10 @@ BEGIN
   END IF;
 
   -- 3. Mirror is not added to the daily report or reconciliation.
-  INSERT INTO public.products (id, name, price, is_active)
-  VALUES (v_prod, 'منتج مرآة ' || left(v_prod::text, 6), 10, true);
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  INSERT INTO public.products (id, name, price, barcode, cost_price, pack_weight_kg, is_active)
+  VALUES (v_prod, 'منتج مرآة ' || left(v_prod::text, 6), 10, '622400320' || lpad((abs(hashtext(v_prod::text)) % 10000)::text, 4, '0'), 1, 1, false);
+  PERFORM set_config('request.jwt.claim.sub', v_gm::text, true);
   UPDATE public.inventory_items SET product_id = v_prod WHERE id = v_item;
   INSERT INTO public.warehouse_sublocations (id, warehouse_id, code, name_ar)
   VALUES (v_sub, v_wh, 'FRIDGE', 'ثلاجة اختبار');
@@ -190,8 +192,10 @@ BEGIN
   IF v_n <> 0 THEN
     RAISE EXCEPTION 'a card was opened by item code';
   END IF;
-  INSERT INTO public.products (id, name, price, is_active)
-  VALUES (v_prod2, 'منتج استلام ' || left(v_prod2::text, 6), 10, true);
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  INSERT INTO public.products (id, name, price, barcode, cost_price, pack_weight_kg, is_active)
+  VALUES (v_prod2, 'منتج استلام ' || left(v_prod2::text, 6), 10, '622400320' || lpad((abs(hashtext(v_prod2::text)) % 10000)::text, 4, '0'), 1, 1, false);
+  PERFORM set_config('request.jwt.claim.sub', v_gm::text, true);
   INSERT INTO public.inventory_items (id, warehouse_id, name, unit, stock, product_id, item_code)
   VALUES (v_card, v_wh, 'منتج بلا بطاقة', 'كجم', 0, v_prod2, 'MF-' || left(v_fin::text, 8));
   PERFORM public.receive_mf_transfer(v_xfer, 'اختبار');
@@ -300,7 +304,9 @@ BEGIN
   END IF;
 
   v_order := gen_random_uuid();
-  UPDATE public.products SET barcode = 'BC' || left(v_prod2::text, 8), is_active = true WHERE id = v_prod2;
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  UPDATE public.products SET is_active = true WHERE id = v_prod2;
+  PERFORM set_config('request.jwt.claim.sub', v_gm::text, true);
   INSERT INTO public.orders (id, order_number, status, source_warehouse_id, stock_status)
   VALUES (v_order, 'ONCE-' || left(v_order::text, 8), 'pending', v_wh, 'not_dispatched');
   INSERT INTO public.order_items (order_id, product_id, product_name, quantity, unit_price, total_price)

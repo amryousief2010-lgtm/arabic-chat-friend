@@ -19,8 +19,8 @@ BEGIN
   INSERT INTO public.user_roles (user_id, role) VALUES (v_gm, 'general_manager');
   INSERT INTO public.warehouses (id, name)
   VALUES (v_wh, 'مخزن إطفاء العلم ' || left(v_wh::text, 8));
-  INSERT INTO public.products (id, name, price, barcode, is_active)
-  VALUES (v_prod, 'صنف إطفاء العلم', 10, 'FG' || left(v_prod::text, 8), true);
+  INSERT INTO public.products (id, name, price, barcode, cost_price, pack_weight_kg, is_active)
+  VALUES (v_prod, 'صنف إطفاء العلم', 10, '622400320' || lpad((abs(hashtext(v_prod::text)) % 10000)::text, 4, '0'), 1, 1, false);
   INSERT INTO public.inventory_items (id, warehouse_id, product_id, name, unit, stock)
   VALUES (v_item, v_wh, v_prod, 'بطاقة إطفاء العلم', 'كجم', 0);
 

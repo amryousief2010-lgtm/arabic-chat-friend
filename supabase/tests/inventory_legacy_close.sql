@@ -33,8 +33,8 @@ BEGIN
 
   INSERT INTO public.warehouses (id, name) VALUES (v_wh, 'مخزن إغلاق قديم ' || left(v_wh::text, 8));
   INSERT INTO public.warehouses (id, name) VALUES (v_other, 'وجهة إغلاق قديم ' || left(v_other::text, 8));
-  INSERT INTO public.products (id, name, price, barcode, is_active)
-  VALUES (v_prod, 'صنف إغلاق قديم', 10, 'CL' || left(v_prod::text, 8), true);
+  INSERT INTO public.products (id, name, price, barcode, cost_price, pack_weight_kg, is_active)
+  VALUES (v_prod, 'صنف إغلاق قديم', 10, '622400320' || lpad((abs(hashtext(v_prod::text)) % 10000)::text, 4, '0'), 1, 1, false);
   INSERT INTO public.inventory_items (id, warehouse_id, product_id, name, unit, stock)
   VALUES (v_item, v_wh, v_prod, 'بطاقة إغلاق قديم', 'كجم', 0);
 

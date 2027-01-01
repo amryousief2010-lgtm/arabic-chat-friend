@@ -185,6 +185,20 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT;
   RETURN n > 0;
 END $$;
+-- pg_cron signature; CI Postgres has no pg_cron, so this is a no-op.
+CREATE OR REPLACE FUNCTION cron.alter_job(
+  job_id bigint,
+  schedule text DEFAULT NULL,
+  command text DEFAULT NULL,
+  database text DEFAULT NULL,
+  username text DEFAULT NULL,
+  active boolean DEFAULT NULL
+)
+RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  RETURN;
+END $$;
 
 CREATE SCHEMA IF NOT EXISTS pgmq;
 CREATE TABLE IF NOT EXISTS pgmq.messages (
@@ -255,6 +269,18 @@ VALUES
     'authenticated',
     'authenticated'
   )
+ON CONFLICT (id) DO NOTHING;
+
+-- 20261217120000 looks up these five product-admin accounts by email and
+-- aborts unless all five exist. CI never reached that migration while
+-- cron.alter_job was missing. Fixture ids are local to this harness.
+INSERT INTO auth.users (id, email, aud, role)
+VALUES
+  ('a1111111-1111-4111-8111-111111111111', 'amr.youssef@coceg.net', 'authenticated', 'authenticated'),
+  ('a2222222-2222-4222-8222-222222222222', 'amryousief2010@gmail.com', 'authenticated', 'authenticated'),
+  ('a3333333-3333-4333-8333-333333333333', 'ahmed.elgamal@coceg.net', 'authenticated', 'authenticated'),
+  ('a4444444-4444-4444-8444-444444444444', 'alaa.elqenawy@coceg.net', 'authenticated', 'authenticated'),
+  ('a5555555-5555-4555-8555-555555555555', 'mohamed.shaala@coceg.net', 'authenticated', 'authenticated')
 ON CONFLICT (id) DO NOTHING;
 
 -- Hosted Supabase and the CLI create this before any user migration

@@ -24,7 +24,7 @@ DECLARE
   v_line2 uuid := gen_random_uuid();
   v_session uuid := gen_random_uuid();
   v_note text;
-  v_out_wh uuid := gen_random_uuid();
+  v_out_wh uuid := '07ce03a3-2250-4894-b7f6-c7b79445edab';
   v_out_prod uuid := gen_random_uuid();
   v_out_item uuid;
   v_stmt uuid;
@@ -41,11 +41,11 @@ BEGIN
 
   INSERT INTO public.warehouses (id, name) VALUES (v_wh, 'مخزن اختبار الدفتر ' || left(v_wh::text, 8));
 
-  INSERT INTO public.products (id, name, price, barcode, is_active)
-  VALUES (v_prod, 'صنف دفتر ' || left(v_prod::text, 8), 10, 'BC' || left(v_prod::text, 8), true);
+  INSERT INTO public.products (id, name, price, barcode, cost_price, pack_weight_kg, is_active)
+  VALUES (v_prod, 'صنف دفتر ' || left(v_prod::text, 8), 10, '622400320' || lpad((abs(hashtext(v_prod::text)) % 10000)::text, 4, '0'), 1, 1, false);
 
-  INSERT INTO public.products (id, name, price, barcode, is_active)
-  VALUES (v_prod2, 'صنف غير مربوط ' || left(v_prod2::text, 8), 10, 'BD' || left(v_prod2::text, 8), true);
+  INSERT INTO public.products (id, name, price, barcode, cost_price, pack_weight_kg, is_active)
+  VALUES (v_prod2, 'صنف غير مربوط ' || left(v_prod2::text, 8), 10, '622400320' || lpad((abs(hashtext(v_prod2::text)) % 10000)::text, 4, '0'), 1, 1, false);
 
   INSERT INTO public.inventory_items (id, warehouse_id, product_id, name, unit, stock, unit_cost)
   VALUES (v_item, v_wh, v_prod, 'بطاقة دفتر', 'كجم', 0, 4);
@@ -120,6 +120,10 @@ BEGIN
   SELECT stock INTO v_stock FROM public.inventory_items WHERE id = v_item;
   IF v_stock <> 45 THEN RAISE EXCEPTION 'outlet stock = %', v_stock; END IF;
 
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  UPDATE public.products SET is_active = true WHERE id = v_prod;
+  PERFORM set_config('request.jwt.claim.sub', v_gm::text, true);
+
   -- Order delivery, one line, then a second line of another product that has no card.
   INSERT INTO public.orders (id, order_number, status, source_warehouse_id, delivered_at)
   VALUES (v_order, 'LD-' || left(v_order::text, 8), 'delivered', v_wh, now());
@@ -142,7 +146,24 @@ BEGIN
   SELECT stock INTO v_stock FROM public.inventory_items WHERE id = v_item;
   IF v_stock <> 40 THEN RAISE EXCEPTION 'second dispatch changed stock to %', v_stock; END IF;
 
-  -- Unlinked line on a fresh order.
+  -- Unlinked line on a fresh order. Activation needs stock somewhere, but not a card on v_wh.
+  SELECT id INTO v_item2
+    FROM public.inventory_items
+   WHERE product_id = v_prod2
+     AND warehouse_id = 'a970d469-37df-40e1-b99f-a49195a3778e';
+  IF v_item2 IS NULL THEN
+    RAISE EXCEPTION 'unlinked product has no Agouza card';
+  END IF;
+  PERFORM public.post_inventory_movement(
+    v_item2, 'in', 1, 'manual_in', gen_random_uuid(), '1',
+    'رصيد تفعيل', NULL, now(), 1, NULL, NULL, 'delta', false,
+    'a970d469-37df-40e1-b99f-a49195a3778e',
+    v_prod2, 'test', NULL, NULL, 'manual_in', NULL, NULL, NULL, NULL, NULL
+  );
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  UPDATE public.products SET is_active = true WHERE id = v_prod2;
+  PERFORM set_config('request.jwt.claim.sub', v_gm::text, true);
+
   v_order := gen_random_uuid();
   INSERT INTO public.orders (id, order_number, status, source_warehouse_id, delivered_at)
   VALUES (v_order, 'LU-' || left(v_order::text, 8), 'delivered', v_wh, now());
@@ -266,9 +287,14 @@ BEGIN
   PERFORM set_config('app.inventory_stock_write', 'off', true);
 
   -- Monthly outlet statement: one source key per line, lock override, reverse.
-  INSERT INTO public.warehouses (id, name) VALUES (v_out_wh, 'هايبر كارفور كشف');
-  INSERT INTO public.products (id, name, price, barcode, is_active, pack_weight_kg)
-  VALUES (v_out_prod, 'فيليه كشف', 10, 'OC' || left(v_out_prod::text, 8), true, 0.5);
+  -- Trigger auto_link_product_to_customer_warehouses links by fixed warehouse ids since migration 20261119010000.
+  INSERT INTO public.warehouses (id, name)
+  VALUES (v_out_wh, 'هايبر كارفور')
+  ON CONFLICT (id) DO NOTHING;
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  INSERT INTO public.products (id, name, price, barcode, cost_price, pack_weight_kg, is_active)
+  VALUES (v_out_prod, 'فيليه كشف', 10, '622400320' || lpad((abs(hashtext(v_out_prod::text)) % 10000)::text, 4, '0'), 1, 0.5, false);
+  PERFORM set_config('request.jwt.claim.sub', v_gm::text, true);
   SELECT id INTO v_out_item
     FROM public.inventory_items
    WHERE warehouse_id = v_out_wh AND product_id = v_out_prod;
@@ -286,6 +312,9 @@ BEGIN
   IF v_res->>'status' IS DISTINCT FROM 'posted' THEN
     RAISE EXCEPTION 'outlet opening %', v_res;
   END IF;
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  UPDATE public.products SET is_active = true WHERE id = v_out_prod;
+  PERFORM set_config('request.jwt.claim.sub', v_gm::text, true);
 
   PERFORM set_config('request.jwt.claim.sub', v_acct::text, true);
   v_res := public.save_outlet_sales_statement(

@@ -36,8 +36,8 @@ INSERT INTO auth.users (id, email, aud, role)
 VALUES ('{gm}', 'conc-{gm[:8]}@test.local', 'authenticated', 'authenticated');
 INSERT INTO public.user_roles (user_id, role) VALUES ('{gm}', 'general_manager');
 INSERT INTO public.warehouses (id, name) VALUES ('{wh}', 'مخزن تزامن {wh[:8]}');
-INSERT INTO public.products (id, name, price, barcode)
-VALUES ('{prod}', 'صنف تزامن {prod[:8]}', 1, 'CN{prod[:8]}');
+INSERT INTO public.products (id, name, price, barcode, cost_price, pack_weight_kg)
+VALUES ('{prod}', 'صنف تزامن {prod[:8]}', 1, '622400320' || lpad((abs(hashtext('{prod}')) % 10000)::text, 4, '0'), 1, 1);
 INSERT INTO public.inventory_items (id, warehouse_id, product_id, name, unit, stock)
 VALUES ('{item}', '{wh}', '{prod}', 'تزامن', 'كجم', 0);
 SELECT set_config('request.jwt.claim.sub', '{gm}', false);
@@ -115,7 +115,7 @@ SELECT set_config('app.inventory_ledger_purge', 'on', true);
 DELETE FROM public.inventory_movements
  WHERE item_id IN (SELECT id FROM public.inventory_items WHERE product_id = '{prod}' OR id = '{item}');
 DELETE FROM public.inventory_items WHERE product_id = '{prod}' OR id = '{item}';
-DELETE FROM public.products WHERE id = '{prod}';
+UPDATE public.products SET is_active = false WHERE id = '{prod}';
 DELETE FROM public.warehouses WHERE id = '{wh}';
 DELETE FROM public.user_roles WHERE user_id = '{gm}';
 DELETE FROM auth.users WHERE id = '{gm}';
