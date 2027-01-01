@@ -2144,6 +2144,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
   const [mixedDeposit, setMixedDeposit] = useState<string>('');
   const [mixedRef, setMixedRef] = useState<string>('');
   const [mixedNote, setMixedNote] = useState<string>('');
+  const [mixedCashManual, setMixedCashManual] = useState(false);
   // إذا فُتحت النافذة أثناء تدفق تأكيد التسليم، نتابع التحويل إلى delivered بعد الحفظ.
   const [deliverAfterMixedSave, setDeliverAfterMixedSave] = useState<boolean>(false);
 
@@ -2159,6 +2160,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     setMixedDeposit(String((t as any).deposit_amount ?? 0));
     setMixedRef(String(t.transfer_reference ?? ''));
     setMixedNote('');
+    setMixedCashManual(false);
     setMixedDlgOrderSnap(t);
     setMixedDlgOrderId(orderId);
   };
@@ -2198,6 +2200,24 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
   }, [mixedParam, orders.length, loading]);
 
 
+
+  const changeMixedField = (field: 'vod' | 'insta' | 'bank' | 'other' | 'free' | 'deposit' | 'ref' | 'note', value: string) => {
+    const fields = { vod: mixedVod, insta: mixedInsta, bank: mixedBank, other: mixedOther, free: mixedFree, deposit: mixedDeposit };
+    if (field === 'ref') setMixedRef(value);
+    else if (field === 'note') setMixedNote(value);
+    else {
+      const setters = { vod: setMixedVod, insta: setMixedInsta, bank: setMixedBank, other: setMixedOther, free: setMixedFree, deposit: setMixedDeposit };
+      fields[field] = value;
+      setters[field](value);
+    }
+    if (!mixedCashManual) {
+      const target = orders.find((order) => order.id === mixedDlgOrderId) ?? mixedDlgOrderSnap;
+      if (target) {
+        const others = Object.values(fields).reduce((sum, v) => sum + (Number(v) || 0), 0);
+        setMixedCash(String(Math.round((Number(target.total || 0) - others) * 100) / 100));
+      }
+    }
+  };
 
   const saveMixedBreakdown = async () => {
     const id = mixedDlgOrderId;
@@ -4407,7 +4427,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
             <DialogTitle>🧩 توزيع التحصيل المختلط</DialogTitle>
           </DialogHeader>
           {(() => {
-            const t = mixedDlgOrderSnap ?? orders.find((o) => o.id === mixedDlgOrderId);
+            const t = orders.find((o) => o.id === mixedDlgOrderId) ?? mixedDlgOrderSnap;
             if (!t) return null;
 
 
@@ -4422,7 +4442,8 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
 
             const totalVal = Number(t.total || 0);
             const diff = totalVal - sum;
-            const ok = Math.abs(diff) <= 0.01;
+            const hasNegative = [cash, vod, insta, bank, other, free, deposit].some((v) => v < 0);
+            const ok = !hasNegative && Math.abs(diff) <= 0.01;
             return (
               <div className="space-y-3">
                 <div className="rounded-md border bg-muted/40 p-3 text-sm flex justify-between">
@@ -4432,46 +4453,59 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs text-muted-foreground block mb-1">💵 كاش مع المندوب</label>
-                    <Input type="number" min={0} step="0.01" value={mixedCash} onChange={(e) => setMixedCash(e.target.value)} />
+                    <Input type="number" min={0} step="0.01" value={mixedCash} onChange={(e) => { setMixedCashManual(true); setMixedCash(e.target.value); }} />
                   </div>
                   <div>
                     <label className="text-xs text-muted-foreground block mb-1">📱 Vodafone Cash</label>
-                    <Input type="number" min={0} step="0.01" value={mixedVod} onChange={(e) => setMixedVod(e.target.value)} />
+                    <Input type="number" min={0} step="0.01" value={mixedVod} onChange={(e) => changeMixedField('vod', e.target.value)} />
                   </div>
                   <div>
                     <label className="text-xs text-muted-foreground block mb-1">💳 InstaPay</label>
-                    <Input type="number" min={0} step="0.01" value={mixedInsta} onChange={(e) => setMixedInsta(e.target.value)} />
+                    <Input type="number" min={0} step="0.01" value={mixedInsta} onChange={(e) => changeMixedField('insta', e.target.value)} />
                   </div>
                   <div>
                     <label className="text-xs text-muted-foreground block mb-1">🏦 تحويل بنكي</label>
-                    <Input type="number" min={0} step="0.01" value={mixedBank} onChange={(e) => setMixedBank(e.target.value)} />
+                    <Input type="number" min={0} step="0.01" value={mixedBank} onChange={(e) => changeMixedField('bank', e.target.value)} />
                   </div>
                   <div>
                     <label className="text-xs text-muted-foreground block mb-1">💠 أخرى</label>
-                    <Input type="number" min={0} step="0.01" value={mixedOther} onChange={(e) => setMixedOther(e.target.value)} />
+                    <Input type="number" min={0} step="0.01" value={mixedOther} onChange={(e) => changeMixedField('other', e.target.value)} />
                   </div>
                   <div>
                     <label className="text-xs text-muted-foreground block mb-1">🎁 مجاني / معفى</label>
-                    <Input type="number" min={0} step="0.01" value={mixedFree} onChange={(e) => setMixedFree(e.target.value)} />
+                    <Input type="number" min={0} step="0.01" value={mixedFree} onChange={(e) => changeMixedField('free', e.target.value)} />
                   </div>
                   <div className="col-span-2">
                     <label className="text-xs text-amber-700 font-semibold block mb-1">🪙 عربون محوّل مقدماً</label>
-                    <Input type="number" min={0} step="0.01" value={mixedDeposit} onChange={(e) => setMixedDeposit(e.target.value)} placeholder="0" className="border-amber-300 focus-visible:ring-amber-400" />
+                    <Input type="number" min={0} step="0.01" value={mixedDeposit} onChange={(e) => changeMixedField('deposit', e.target.value)} placeholder="0" className="border-amber-300 focus-visible:ring-amber-400" />
                   </div>
                 </div>
 
                 <div>
                   <label className="text-xs text-muted-foreground block mb-1">🔖 رقم مرجع التحويل (اختياري)</label>
-                  <Input value={mixedRef} onChange={(e) => setMixedRef(e.target.value)} placeholder="رقم عملية / رقم مرجع البنك" />
+                  <Input value={mixedRef} onChange={(e) => changeMixedField('ref', e.target.value)} placeholder="رقم عملية / رقم مرجع البنك" />
                 </div>
                 <div>
                   <label className="text-xs text-muted-foreground block mb-1">ملاحظات التحصيل</label>
-                  <Input value={mixedNote} onChange={(e) => setMixedNote(e.target.value)} placeholder="اختياري" />
+                  <Input value={mixedNote} onChange={(e) => changeMixedField('note', e.target.value)} placeholder="اختياري" />
                 </div>
                 <div className={`rounded-md border p-3 text-sm flex justify-between ${ok ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-rose-50 border-rose-300 text-rose-800'}`}>
                   <span>المجموع: <b>{sum.toLocaleString()}</b> ج</span>
                   <span>{ok ? '✓ مطابق' : `فرق: ${diff.toLocaleString()} ج`}</span>
                 </div>
+                {!ok && (
+                  <p role="alert" className="text-sm text-destructive" data-testid="mixed-distribution-disabled-reason">
+                    {cash < 0 && !mixedCashManual
+                      ? 'لا يمكن حفظ التوزيع: مجموع باقي الخانات أكبر من إجمالي الطلب بمقدار ' + Math.abs(cash).toLocaleString() + ' ج. قلّل العربون أو أحد المبالغ الأخرى.'
+                      : hasNegative
+                        ? 'لا يمكن حفظ التوزيع: لا يمكن إدخال مبالغ سالبة. عدّل المبالغ السالبة.'
+                        : 'لا يمكن حفظ التوزيع: مجموع مبالغ التحصيل ' + (diff > 0 ? 'أقل من' : 'أكبر من') + ' إجمالي الطلب بمقدار ' +
+                          (Math.round(Math.abs(diff) * 100) / 100).toLocaleString() + ' ج. ' +
+                          (mixedCashManual
+                            ? 'عدّلت الكاش مع المندوب يدوياً؛ عدّله أو عدّل باقي الخانات ليساوي المجموع إجمالي الطلب.'
+                            : 'عدّل العربون أو أحد مبالغ التحصيل أو الكاش مع المندوب ليساوي المجموع إجمالي الطلب.')}
+                  </p>
+                )}
                 <div className="flex justify-end gap-2 pt-2">
                   <Button variant="outline" onClick={() => setMixedDlgOrderId(null)}>إلغاء</Button>
                   <Button onClick={saveMixedBreakdown} disabled={!ok}>حفظ التوزيع</Button>
@@ -4624,6 +4658,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
           initialDiscount={editingOrder.discount}
           initialDeliveryFee={editingOrder.delivery_fee}
           initialExtraCharge={Number(editingOrder.extra_charge || 0)}
+          onDepositSaved={() => { void refreshSingleOrder(editingOrder.id); }}
           onSaved={() => {
             const savedId = editingOrder.id;
             setEditingOrder(null);

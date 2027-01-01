@@ -994,6 +994,7 @@ const OrderDetails = () => {
           initialDeliveryFee={order.delivery_fee}
           initialExtraCharge={Number(order.extra_charge || 0)}
           onSaved={() => id && fetchOrder(id)}
+          onDepositSaved={() => id && fetchOrder(id)}
         />
       )}
 
