@@ -1,7 +1,7 @@
 -- cocgo handover confirm always posts a warehouse treasury txn.
 -- Confirm with p_post_treasury=false still creates exactly one txn whose
 -- amount equals received. A second confirm does not duplicate. Amount 0
--- creates no txn. Inserts roll back.
+-- is rejected and creates no txn. Inserts roll back.
 
 BEGIN;
 SET LOCAL session_replication_role = replica;
@@ -22,6 +22,8 @@ DECLARE
   v_amt numeric;
   v_ref text;
   v_txn uuid;
+  v_err text;
+  v_raised boolean;
 BEGIN
   IF has_function_privilege('anon', 'public.cocgo_confirm_handover(uuid,numeric,text,boolean)', 'EXECUTE') THEN
     RAISE EXCEPTION 'anon can execute cocgo_confirm_handover';
@@ -104,7 +106,7 @@ BEGIN
   SELECT count(*) INTO v_n FROM public.main_warehouse_treasury_txns WHERE reference = 'cocgo:' || v_h::text;
   IF v_n <> 1 THEN RAISE EXCEPTION 'double confirm duplicated treasury txn, count=%', v_n; END IF;
 
-  -- Zero received amount: confirm succeeds and posts nothing.
+  -- Zero received amount: confirm is rejected and posts nothing.
   UPDATE public.cocgo_handovers SET status = 'confirmed' WHERE id = v_h; -- keep unique pending slot free
   INSERT INTO public.cocgo_handovers (id, courier_id, status, cash_collected, shipping_kept, expected_cash, declared_amount)
   VALUES (v_h0, v_courier, 'pending', 0, 0, 0, 0);
@@ -112,17 +114,40 @@ BEGIN
   VALUES (v_h0, v_asg0, v_order0, 'cash', 0, 0);
   UPDATE public.cocgo_assignments SET handover_id = v_h0 WHERE id = v_asg0;
 
-  v_res := public.cocgo_confirm_handover(v_h0, 0, NULL, false);
-  IF coalesce((v_res->>'ok')::boolean, false) IS NOT TRUE THEN
-    RAISE EXCEPTION 'zero-amount confirm failed: %', v_res;
+  v_raised := false;
+  BEGIN
+    v_res := public.cocgo_confirm_handover(v_h0, 0, NULL, false);
+  EXCEPTION WHEN OTHERS THEN
+    v_raised := true;
+    GET STACKED DIAGNOSTICS v_err = MESSAGE_TEXT;
+  END;
+  IF NOT v_raised THEN
+    RAISE EXCEPTION 'zero-amount confirm succeeded: %', v_res;
   END IF;
-  IF v_res->>'treasury_txn_id' IS NOT NULL THEN
-    RAISE EXCEPTION 'zero-amount confirm posted a treasury txn: %', v_res;
+  IF v_err IS DISTINCT FROM 'لا يمكن تأكيد توريد بمبلغ صفر — ارفض التوريد أو اكتب المبلغ المستلم فعلاً' THEN
+    RAISE EXCEPTION 'zero-amount confirm raised unexpected error: %', v_err;
+  END IF;
+  IF (SELECT status FROM public.cocgo_handovers WHERE id = v_h0) IS DISTINCT FROM 'pending' THEN
+    RAISE EXCEPTION 'zero-amount confirm changed handover status';
   END IF;
   SELECT count(*) INTO v_n FROM public.main_warehouse_treasury_txns WHERE reference = 'cocgo:' || v_h0::text;
   IF v_n <> 0 THEN RAISE EXCEPTION 'amount 0 created % treasury txn(s)', v_n; END IF;
   IF (SELECT treasury_txn_id FROM public.cocgo_handovers WHERE id = v_h0) IS NOT NULL THEN
     RAISE EXCEPTION 'zero-amount handover stored a treasury_txn_id';
+  END IF;
+
+  v_raised := false;
+  BEGIN
+    v_res := public.cocgo_confirm_handover(v_h0, -1, 'سالب', false);
+  EXCEPTION WHEN OTHERS THEN
+    v_raised := true;
+    GET STACKED DIAGNOSTICS v_err = MESSAGE_TEXT;
+  END;
+  IF NOT v_raised THEN
+    RAISE EXCEPTION 'negative-amount confirm succeeded: %', v_res;
+  END IF;
+  IF v_err IS DISTINCT FROM 'لا يمكن تأكيد توريد بمبلغ صفر — ارفض التوريد أو اكتب المبلغ المستلم فعلاً' THEN
+    RAISE EXCEPTION 'negative-amount confirm raised unexpected error: %', v_err;
   END IF;
 
   RAISE NOTICE 'COCGO_CONFIRM_HANDOVER_TREASURY_OK';

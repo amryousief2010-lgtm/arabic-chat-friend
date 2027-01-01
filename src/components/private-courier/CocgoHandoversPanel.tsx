@@ -17,6 +17,14 @@ const STATUS: Record<CocgoStaffHandover["status"], { label: string; cls: string 
 };
 
 export const COCGO_TREASURY_POST_LINE = "المبلغ هيتسجّل وارد في خزنة المخزن الرئيسي — توريد مندوب";
+export const COCGO_ZERO_AMOUNT_HINT = "لا يمكن تأكيد توريد بمبلغ صفر — ارفض التوريد أو اكتب المبلغ المستلم فعلاً";
+
+export function cocgoConfirmAmountBlocked(raw: string) {
+  const trimmed = raw.trim();
+  if (trimmed === "") return true;
+  const amt = Number(trimmed);
+  return Number.isNaN(amt) || amt <= 0;
+}
 
 export function cocgoTreasuryReference(handoverId: string) {
   return `cocgo:${handoverId}`;
@@ -56,7 +64,7 @@ export function CocgoHandoversPanel() {
     const val = received[h.handover_id] ?? String(h.expected_cash ?? 0);
     const amt = Number(val);
     const note = (notes[h.handover_id] ?? "").trim();
-    if (val === "" || Number.isNaN(amt) || amt < 0) { toast.error("اكتب المبلغ المستلم"); return; }
+    if (cocgoConfirmAmountBlocked(val)) { toast.error(COCGO_ZERO_AMOUNT_HINT); return; }
     if (Math.abs(amt - Number(h.expected_cash)) > 0.01 && !note) { toast.error("يوجد فرق — اكتب ملاحظة"); return; }
     if (!window.confirm(`تأكيد استلام ${egp(amt)} من المندوب ${h.courier_name}؟\n${COCGO_TREASURY_POST_LINE}`)) return;
     setBusy(h.handover_id);
@@ -85,6 +93,7 @@ export function CocgoHandoversPanel() {
           const st = STATUS[h.status];
           const val = received[h.handover_id] ?? String(h.expected_cash ?? 0);
           const treasuryRef = cocgoTreasuryReference(h.handover_id);
+          const confirmBlocked = cocgoConfirmAmountBlocked(val);
           return (
             <div key={h.handover_id} className="rounded-lg border p-3 space-y-2">
               <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -128,8 +137,13 @@ export function CocgoHandoversPanel() {
                   <p className="text-xs font-medium" style={{ color: "#662D8C" }} data-testid={`cocgo-treasury-line-${h.handover_id}`}>
                     {COCGO_TREASURY_POST_LINE}
                   </p>
+                  {confirmBlocked && (
+                    <p className="text-xs text-red-700" data-testid={`cocgo-zero-amount-hint-${h.handover_id}`}>
+                      {COCGO_ZERO_AMOUNT_HINT}
+                    </p>
+                  )}
                   <div className="flex gap-2">
-                    <Button size="sm" disabled={busy === h.handover_id} onClick={() => confirm(h)}>تأكيد الاستلام</Button>
+                    <Button size="sm" disabled={busy === h.handover_id || confirmBlocked} onClick={() => confirm(h)}>تأكيد الاستلام</Button>
                     <Button size="sm" variant="outline" disabled={busy === h.handover_id} onClick={() => reject(h)}>رفض</Button>
                   </div>
                 </div>

@@ -1,6 +1,8 @@
 -- cocgo: accountant confirmation of a private-courier cash handover always
 -- posts the received amount into main_warehouse_treasury_txns.
 -- p_post_treasury is kept for signature compatibility and ignored.
+-- A received amount of 0 or less is rejected: reject the handover or enter
+-- the amount actually received.
 -- Approvers stay cocgo_is_cash_approver (accountant, financial_manager,
 -- main_treasury_approver, general_manager). SECURITY DEFINER and grants unchanged.
 
@@ -18,7 +20,10 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'التسليم غير موجود'; END IF;
   IF v_h.status = 'confirmed' THEN RETURN jsonb_build_object('ok', true, 'idempotent', true); END IF;
   IF v_h.status <> 'pending' THEN RAISE EXCEPTION 'التسليم ليس بانتظار التأكيد (الحالة: %)', v_h.status; END IF;
-  IF p_received_amount IS NULL OR p_received_amount < 0 THEN RAISE EXCEPTION 'المبلغ المستلم مطلوب'; END IF;
+  IF p_received_amount IS NULL THEN RAISE EXCEPTION 'المبلغ المستلم مطلوب'; END IF;
+  IF p_received_amount <= 0 THEN
+    RAISE EXCEPTION 'لا يمكن تأكيد توريد بمبلغ صفر — ارفض التوريد أو اكتب المبلغ المستلم فعلاً';
+  END IF;
   v_var := p_received_amount - v_h.expected_cash;
   IF abs(v_var) > 0.01 AND nullif(btrim(p_note),'') IS NULL THEN
     RAISE EXCEPTION 'يوجد فرق % ج.م عن المستحق — اكتب ملاحظة', v_var;

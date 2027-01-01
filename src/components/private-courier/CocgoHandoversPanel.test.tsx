@@ -13,7 +13,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-import { COCGO_TREASURY_POST_LINE, CocgoHandoversPanel, cocgoTreasuryReference } from "./CocgoHandoversPanel";
+import { COCGO_TREASURY_POST_LINE, COCGO_ZERO_AMOUNT_HINT, CocgoHandoversPanel, cocgoTreasuryReference } from "./CocgoHandoversPanel";
 
 const pending: CocgoStaffHandover = {
   handover_id: "11111111-1111-4111-8111-111111111111",
@@ -64,6 +64,25 @@ describe("CocgoHandoversPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "تأكيد الاستلام" }));
     await waitFor(() => expect(api.confirmHandover).toHaveBeenCalledWith(pending.handover_id, 150, null, true));
     expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining(COCGO_TREASURY_POST_LINE));
+  });
+
+  it("disables confirm and shows the zero-amount hint when the received amount is 0 or empty", async () => {
+    api.staffHandovers.mockResolvedValue([pending]);
+    render(<CocgoHandoversPanel />);
+    const amount = await screen.findByDisplayValue("150");
+    const confirmBtn = screen.getByRole("button", { name: "تأكيد الاستلام" });
+    expect(confirmBtn).not.toBeDisabled();
+    expect(screen.queryByTestId(`cocgo-zero-amount-hint-${pending.handover_id}`)).toBeNull();
+
+    fireEvent.change(amount, { target: { value: "0" } });
+    expect(screen.getByRole("button", { name: "تأكيد الاستلام" })).toBeDisabled();
+    expect(screen.getByTestId(`cocgo-zero-amount-hint-${pending.handover_id}`)).toHaveTextContent(COCGO_ZERO_AMOUNT_HINT);
+    fireEvent.click(screen.getByRole("button", { name: "تأكيد الاستلام" }));
+    expect(api.confirmHandover).not.toHaveBeenCalled();
+
+    fireEvent.change(amount, { target: { value: "" } });
+    expect(screen.getByRole("button", { name: "تأكيد الاستلام" })).toBeDisabled();
+    expect(screen.getByTestId(`cocgo-zero-amount-hint-${pending.handover_id}`)).toHaveTextContent(COCGO_ZERO_AMOUNT_HINT);
   });
 
   it("shows the treasury reference on a confirmed posted row", async () => {
