@@ -17,6 +17,34 @@ import {
 } from "@/components/ui/select";
 import { Trash2, Plus, Gift } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { useOptionalAuth } from "@/hooks/useAuth";
+import {
+  DEPOSIT_METHOD_LABEL,
+  canRecordDeposit,
+  depositEditable,
+  validateDeposit,
+  type DepositMethod,
+} from "@/lib/orders/deposit";
+
+interface DepositOrder {
+  id: string;
+  status: string;
+  created_by: string | null;
+  total: number;
+  deposit_amount: number;
+  instapay_amount: number;
+  vodafone_cash_amount: number;
+  bank_transfer_amount: number;
+  payment_status: string;
+  collection_status: string;
+  collection_method: string | null;
+}
+
+const depositToLatin = (s: string) => s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[٫,]/g, ".");
+const depositMoney = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " ج.م";
+
 import { toast } from "sonner";
 import { getSalesInventoryAvailability, sumAvailableByProduct } from "@/lib/inventoryReadApi";
 import { fixedWeightOf, fixedWeightLabel, fixedWeightError, fixedPieces, isFixedWeightQtyValid, snapFixedWeightQty } from "@/lib/fixedWeight";
@@ -71,9 +99,12 @@ interface Props {
   /** Stored orders.extra_charge (سعر إضافي). Kept in the total on save. */
   initialExtraCharge?: number;
   onSaved: () => void;
+  /** Refresh the parent after a partial save, without closing this dialog. */
+  onDepositSaved?: () => void;
 }
 
-const EditOrderItemsDialog = ({ open, onOpenChange, orderId, initialItems, initialDiscount = 0, initialDeliveryFee = 0, initialExtraCharge = 0, onSaved }: Props) => {
+const EditOrderItemsDialog = ({ open, onOpenChange, orderId, initialItems, initialDiscount = 0, initialDeliveryFee = 0, initialExtraCharge = 0, onSaved, onDepositSaved }: Props) => {
+  const auth = useOptionalAuth();
   const [products, setProducts] = useState<Product[]>([]);
   const [items, setItems] = useState<EditableItem[]>([]);
   const [discount, setDiscount] = useState<number>(0);
@@ -84,6 +115,71 @@ const EditOrderItemsDialog = ({ open, onOpenChange, orderId, initialItems, initi
   const [extraCharge, setExtraCharge] = useState<number>(0);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  const [depositOrder, setDepositOrder] = useState<DepositOrder | null>(null);
+  const [depositAmount, setDepositAmount] = useState("");
+  const [depositMethod, setDepositMethod] = useState<DepositMethod | "">("");
+  const [depositNote, setDepositNote] = useState("");
+  const [depositDirty, setDepositDirty] = useState(false);
+  const [depositSaveError, setDepositSaveError] = useState<string | null>(null);
+  const [depositLoadError, setDepositLoadError] = useState(false);
+  const authUserId = auth?.user?.id ?? null;
+
+  useEffect(() => {
+    setDepositOrder(null);
+    setDepositAmount("");
+    setDepositMethod("");
+    setDepositNote("");
+    setDepositDirty(false);
+    setDepositLoadError(false);
+    setDepositSaveError(null);
+    if (!open || !authUserId) return;
+    let cancelled = false;
+    void Promise.resolve(
+      supabase
+        .from("orders")
+        .select("id, status, created_by, total, deposit_amount, instapay_amount, vodafone_cash_amount, bank_transfer_amount, payment_status, collection_status, collection_method")
+        .eq("id", orderId)
+        .maybeSingle()
+    ).then(({ data, error }) => {
+      if (cancelled) return;
+      if (error || !data) {
+        setDepositLoadError(true);
+        return;
+      }
+      setDepositOrder(data as DepositOrder);
+      setDepositAmount(Number(data.deposit_amount) ? String(data.deposit_amount) : "");
+    }).catch(() => {
+      if (!cancelled) setDepositLoadError(true);
+    });
+    return () => { cancelled = true; };
+  }, [open, orderId, authUserId]);
+
+  const currentDepositOrder = depositOrder && depositOrder.id === orderId ? depositOrder : null;
+  const depositAllowed = !!auth && !!currentDepositOrder && canRecordDeposit({
+    isGeneralManager: auth.isGeneralManager,
+    isExecutiveManager: auth.isExecutiveManager,
+    isSalesManager: auth.isSalesManager,
+    isAccountant: auth.isAccountant,
+    isWarehouseSupervisor: auth.isWarehouseSupervisor,
+    isSalesModerator: auth.isSalesModerator,
+    userId: auth.user?.id,
+    createdBy: currentDepositOrder.created_by,
+  });
+  const depositCanEdit = depositAllowed && !!currentDepositOrder && depositEditable(currentDepositOrder);
+  const storedDeposit = Number(currentDepositOrder?.deposit_amount || 0);
+  const depositAmountUnchanged =
+    (depositAmount.trim() === "" && storedDeposit === 0) ||
+    (depositAmount.trim() !== "" && Number(depositAmount) === storedDeposit);
+  const depositChanged = depositDirty && (!depositAmountUnchanged || depositMethod !== "" || depositNote.trim() !== "");
+
+  const checkDeposit = (total: number, order: DepositOrder | null = currentDepositOrder): string | null => {
+    if (!order || !depositEditable(order)) return "يمكن تعديل العربون قبل التسليم فقط، وقبل التحصيل أو توزيع التحصيل المختلط.";
+    const error = validateDeposit({ amount: depositAmount, total, method: depositMethod, note: depositNote });
+    if (error) return error;
+    if (Math.round(Number(depositAmount) * 100) > Math.round(Number(total) * 100)) return "العربون أكبر من إجمالي الطلب";
+    return null;
+  };
+
   // product_id -> available stock (main + Agouza) from inv_get_sales_availability.
   // null = not loaded (no warning shown).
   const [availableByProduct, setAvailableByProduct] = useState<Record<string, number> | null>(null);
@@ -314,6 +410,7 @@ const EditOrderItemsDialog = ({ open, onOpenChange, orderId, initialItems, initi
 
     savingRef.current = true;
     setSaving(true);
+    setDepositSaveError(null);
     try {
       // حماية من التكرار: لو الطلب على السيرفر فيه أصناف مش ظاهرة هنا
       // (حفظ سابق نجح لكن القائمة ماتحدّثتش)، مانحفظش النسخة القديمة
@@ -437,6 +534,15 @@ const EditOrderItemsDialog = ({ open, onOpenChange, orderId, initialItems, initi
         _deleted: !!it._deleted,
       }));
 
+      const shouldSaveDeposit = depositAllowed && !!currentDepositOrder && depositChanged;
+      if (depositAllowed && currentDepositOrder && depositChanged) {
+        const validationError = checkDeposit(finalTotals.total);
+        if (validationError) {
+          toast.error(validationError);
+          return;
+        }
+      }
+
       const { error: saveError } = await supabase.rpc("save_order_items_edit", {
         p_order_id: orderId,
         p_items: payload,
@@ -449,15 +555,81 @@ const EditOrderItemsDialog = ({ open, onOpenChange, orderId, initialItems, initi
 
       // روابط البوكسات تُحدَّث داخل save_order_items_edit في نفس المعاملة.
 
-      // M4-B: re-reserve Agouza stock if this order is sourced from Agouza warehouse.
-      // No effect on Main warehouse, Kimo, couriers, or any other source.
-      const srcWh = await fetchOrderSourceWarehouseId(orderId);
-      if (srcWh === AGOUZA_WAREHOUSE_ID) {
-        await releaseAgouzaForOrder(orderId, "order_updated");
-        await reserveAgouzaForOrder(orderId);
+      let depositFailure: string | null = null;
+      let savedDepositRemaining: number | null = null;
+      if (shouldSaveDeposit && currentDepositOrder) {
+        try {
+          const amount = Number(depositAmount);
+          const rpc = supabase.rpc as unknown as (fn: string, args: Record<string, unknown>) => Promise<{ data: { total?: number; deposit_amount?: number } | null; error: { message: string } | null }>;
+          const { data, error } = await rpc.call(supabase, "order_set_prepaid_deposit", {
+            p_order_id: orderId, p_amount: amount, p_method: depositMethod, p_note: depositNote.trim() || null,
+          });
+          if (error) throw error;
+          const savedAmount = data?.deposit_amount != null ? Number(data.deposit_amount) : amount;
+          const savedTotal = data?.total != null ? Number(data.total) : Number(finalTotals.total);
+          savedDepositRemaining = Math.round((savedTotal - savedAmount) * 100) / 100;
+          setDepositOrder({ ...currentDepositOrder, total: savedTotal, deposit_amount: savedAmount });
+          setDepositAmount(savedAmount ? String(savedAmount) : "");
+          setDepositMethod("");
+          setDepositNote("");
+          setDepositDirty(false);
+        } catch (e: unknown) {
+          const reason = (e as { message?: string } | null)?.message || "تعذّر تسجيل العربون";
+          depositFailure = "تم حفظ المنتجات والخصم، لكن لم يتم حفظ العربون: " + reason + ". راجع العربون واضغط «حفظ التغييرات» مرة أخرى.";
+          setDepositSaveError(depositFailure);
+          setDepositOrder({ ...currentDepositOrder, total: Number(finalTotals.total) });
+          // Use the saved line ids so retrying neither duplicates new lines nor resends deleted ones.
+          try {
+            const { data: savedRows, error: rowsError } = await supabase
+              .from("order_items")
+              .select("id, product_id, product_name, quantity, unit_price, offer_name, is_half_kg, is_gift")
+              .eq("order_id", orderId);
+            if (!rowsError && savedRows) {
+              setItems(savedRows.map((it: any) => ({
+                id: it.id,
+                product_id: it.product_id ?? null,
+                product_name: it.product_name,
+                quantity: Number(it.quantity),
+                unit_price: Number(it.unit_price),
+                offer_name: it.offer_name ?? null,
+                is_half_kg: !!it.is_half_kg,
+                is_gift: !!it.is_gift,
+                _original: {
+                  product_id: it.product_id ?? null,
+                  quantity: Number(it.quantity),
+                  unit_price: Number(it.unit_price),
+                },
+              })));
+            }
+          } catch {
+            // The existing pre-save check still detects unseen server lines on retry.
+          }
+          try { onDepositSaved?.(); } catch (refreshError) { console.error(refreshError); }
+        }
       }
 
-      toast.success("تم تحديث منتجات الطلب وإعادة حساب المجموع");
+      // M4-B: re-reserve Agouza stock if this order is sourced from Agouza warehouse.
+      // No effect on Main warehouse, Kimo, couriers, or any other source.
+      try {
+        const srcWh = await fetchOrderSourceWarehouseId(orderId);
+        if (srcWh === AGOUZA_WAREHOUSE_ID) {
+          await releaseAgouzaForOrder(orderId, "order_updated");
+          await reserveAgouzaForOrder(orderId);
+        }
+      } catch (inventoryError: any) {
+        if (!depositFailure) throw inventoryError;
+        depositFailure += " وتعذّر تحديث حجز المخزون: " + (inventoryError?.message || "خطأ غير معروف");
+        setDepositSaveError(depositFailure);
+      }
+
+      if (depositFailure) {
+        toast.error(depositFailure);
+        return;
+      }
+
+      toast.success(savedDepositRemaining !== null
+        ? "تم حفظ التعديلات والعربون — المطلوب تحصيله " + depositMoney(savedDepositRemaining)
+        : "تم تحديث منتجات الطلب وإعادة حساب المجموع");
       onOpenChange(false);
       onSaved();
 
@@ -484,6 +656,12 @@ const EditOrderItemsDialog = ({ open, onOpenChange, orderId, initialItems, initi
   const newSubtotal = previewTotals.subtotal;
   const hasOfferItems = previewTotals.hasOfferItems;
   const newTotalPreview = previewTotals.total;
+  const depositError = depositChanged ? checkDeposit(newTotalPreview) : null;
+  const depositEntered = Number(depositAmount || 0);
+  const depositDisplayValid = !depositChanged ||
+    (depositAmount.trim() !== "" && Number.isFinite(depositEntered) && depositEntered >= 0);
+  const depositShown = depositChanged && depositDisplayValid ? depositEntered : storedDeposit;
+  const depositRemaining = Math.round((Number(newTotalPreview) - depositShown) * 100) / 100;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -745,6 +923,53 @@ const EditOrderItemsDialog = ({ open, onOpenChange, orderId, initialItems, initi
                 {newTotalPreview.toLocaleString()} ج.م
               </span>
             </div>
+
+            {depositAllowed && currentDepositOrder && (
+              <div dir="rtl" className="space-y-3" data-testid="edit-order-deposit" role="group" aria-label="العربون">
+                {!depositCanEdit && (
+                  <p className="text-sm text-muted-foreground" data-testid="edit-deposit-locked">
+                    لا يمكن تعديل العربون بعد التسليم أو التحصيل، أو إذا كان على الطلب توزيع تحصيل مختلط.
+                  </p>
+                )}
+                <fieldset disabled={!depositCanEdit || saving} className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <Label htmlFor="edit-deposit-amount">مبلغ العربون (ج.م)</Label>
+                    <Input id="edit-deposit-amount" dir="ltr" inputMode="decimal" value={depositAmount}
+                      onChange={(e) => { setDepositAmount(depositToLatin(e.target.value)); setDepositDirty(true); }}
+                      placeholder="0" data-testid="edit-deposit-amount" />
+                  </div>
+                  <div>
+                    <Label htmlFor="edit-deposit-method">طريقة دفع العربون</Label>
+                    <select id="edit-deposit-method" className="w-full rounded-md border px-3 py-2 text-sm bg-background"
+                      value={depositMethod}
+                      onChange={(e) => { setDepositMethod(e.target.value as DepositMethod | ""); setDepositDirty(true); }}
+                      data-testid="edit-deposit-method">
+                      <option value="">اختر طريقة الدفع</option>
+                      {(Object.keys(DEPOSIT_METHOD_LABEL) as DepositMethod[]).map((k) => (
+                        <option key={k} value={k}>{DEPOSIT_METHOD_LABEL[k]}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="md:col-span-2">
+                    <Label htmlFor="edit-deposit-note">ملاحظة / رقم مرجع التحويل {depositMethod === "other" ? "(إجباري)" : "(اختياري)"}</Label>
+                    <Textarea id="edit-deposit-note" rows={2} className="min-h-0" value={depositNote}
+                      onChange={(e) => { setDepositNote(e.target.value); setDepositDirty(true); }}
+                      data-testid="edit-deposit-note" />
+                  </div>
+                </fieldset>
+                <div className="flex justify-between items-center pt-2 border-t" data-testid="edit-deposit-summary">
+                  <span className="font-semibold">المطلوب تحصيله</span>
+                  <span className="text-lg font-bold" data-testid="edit-deposit-remaining">
+                    {depositDisplayValid ? depositMoney(depositRemaining) : "—"}
+                  </span>
+                </div>
+                {depositCanEdit && depositChanged && depositError && <p className="text-sm text-destructive" role="alert">{depositError}</p>}
+                {depositSaveError && <p className="text-sm text-destructive" role="alert" data-testid="edit-deposit-save-error">{depositSaveError}</p>}
+              </div>
+            )}
+            {depositLoadError && auth && (auth.isGeneralManager || auth.isExecutiveManager || auth.isSalesManager || auth.isAccountant || auth.isWarehouseSupervisor || auth.isSalesModerator) && (
+              <p className="text-sm text-destructive" role="alert">تعذّر تحميل بيانات العربون. أغلق نافذة التعديل وافتحها مرة أخرى.</p>
+            )}
           </div>
         </div>
 
