@@ -355,7 +355,7 @@ export const moduleSections: ModuleSection[] = [
     id: "private-delivery",
     icon: Truck,
     label: "10. المندوب الخاص وخطوط السير",
-    roles: ['general_manager', 'executive_manager', 'sales_manager', 'accountant', 'financial_manager', 'marketing_sales_manager', 'warehouse_supervisor', 'private_delivery_rep', 'sales_moderator','marketing_sales_viewer'],
+    roles: ['general_manager', 'executive_manager', 'sales_manager', 'accountant', 'financial_manager', 'main_treasury_approver' as any, 'marketing_sales_manager', 'warehouse_supervisor', 'private_delivery_rep', 'sales_moderator','marketing_sales_viewer'],
     items: [
       { icon: Truck, label: "لوحة المندوب الخاص", path: "/private-courier", roles: ['general_manager','executive_manager','sales_manager','marketing_sales_manager','accountant','warehouse_supervisor','private_delivery_rep','marketing_sales_viewer'] },
       { icon: Wallet, label: "تحصيل المندوب الخاص", path: "/private-delivery-collection", roles: ['general_manager', 'executive_manager', 'warehouse_supervisor', 'accountant', 'financial_manager'] },
@@ -363,7 +363,7 @@ export const moduleSections: ModuleSection[] = [
       { icon: Truck, label: "إدارة خطوط السير", path: "/private-courier/routes", roles: ['general_manager','executive_manager','sales_manager','marketing_sales_manager','marketing_sales_viewer'] },
       { icon: ShoppingCart, label: "طلباتي (مندوب)", path: "/private-courier/my-deliveries", roles: ['private_delivery_rep'] },
       { icon: Package, label: "تسليم المخزن", path: "/private-courier/handovers", roles: ['general_manager','executive_manager','warehouse_supervisor','sales_manager'] },
-      { icon: ShoppingCart, label: "تقرير التحصيل", path: "/private-courier/collections", roles: ['general_manager','executive_manager','sales_manager','accountant'] },
+      { icon: ShoppingCart, label: "تقرير التحصيل", path: "/private-courier/collections", roles: ['general_manager','executive_manager','sales_manager','accountant','financial_manager','main_treasury_approver' as any] },
       { icon: ShoppingCart, label: "طلباتي (قديم)", path: "/orders", roles: ['private_delivery_rep'] },
       // مخفي من السايدبار فقط — المسار والصفحة والصلاحيات تعمل عند الفتح المباشر
       // { icon: Truck, label: "خطوط السير (قديم)", path: "/delivery-routes", roles: ['general_manager', 'executive_manager', 'private_delivery_rep'] },

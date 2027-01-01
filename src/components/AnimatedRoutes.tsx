@@ -502,7 +502,7 @@ const AnimatedRoutes = () => {
             </ProtectedRoute>
           } />
           <Route path="/private-courier/collections" element={
-            <ProtectedRoute allowedRoles={['general_manager','executive_manager','sales_manager','accountant']}>
+            <ProtectedRoute allowedRoles={['general_manager','executive_manager','sales_manager','accountant','financial_manager','main_treasury_approver' as any]}>
               <PageTransition><PCCollections /></PageTransition>
             </ProtectedRoute>
           } />
