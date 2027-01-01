@@ -68,6 +68,8 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/manual_waybill_status_lock.sql
       - name: Shipping live sync mirror and pull
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipping_live_sync.sql
+      - name: cocgo handover confirm always posts treasury
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/cocgo_confirm_handover_treasury.sql
       - name: Concurrency
         run: python3 scripts/inventory_ledger_concurrency.py
       - name: Client write lint

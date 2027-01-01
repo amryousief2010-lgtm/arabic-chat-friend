@@ -58,6 +58,15 @@ CREATE TABLE IF NOT EXISTS auth.identities (
   updated_at timestamptz DEFAULT now()
 );
 
+-- unified product master (20261217120000) looks these accounts up by e-mail
+INSERT INTO auth.users (id, email) VALUES
+  ('00000000-0000-4000-8000-00000000a001', 'amr.youssef@coceg.net'),
+  ('00000000-0000-4000-8000-00000000a002', 'amryousief2010@gmail.com'),
+  ('00000000-0000-4000-8000-00000000a003', 'ahmed.elgamal@coceg.net'),
+  ('00000000-0000-4000-8000-00000000a004', 'alaa.elqenawy@coceg.net'),
+  ('00000000-0000-4000-8000-00000000a005', 'mohamed.shaala@coceg.net')
+ON CONFLICT (id) DO NOTHING;
+
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid
 LANGUAGE sql STABLE AS $$
@@ -184,6 +193,23 @@ BEGIN
   DELETE FROM cron.job WHERE jobname = job_name;
   GET DIAGNOSTICS n = ROW_COUNT;
   RETURN n > 0;
+END $$;
+CREATE OR REPLACE FUNCTION cron.alter_job(
+  job_id bigint,
+  schedule text DEFAULT NULL,
+  command text DEFAULT NULL,
+  database text DEFAULT NULL,
+  username text DEFAULT NULL,
+  active boolean DEFAULT NULL
+)
+RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE cron.job
+     SET schedule = COALESCE(alter_job.schedule, cron.job.schedule),
+         command = COALESCE(alter_job.command, cron.job.command),
+         active = COALESCE(alter_job.active, cron.job.active)
+   WHERE jobid = job_id;
 END $$;
 
 CREATE SCHEMA IF NOT EXISTS pgmq;
