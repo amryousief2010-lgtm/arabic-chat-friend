@@ -2148,21 +2148,54 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
   // إذا فُتحت النافذة أثناء تدفق تأكيد التسليم، نتابع التحويل إلى delivered بعد الحفظ.
   const [deliverAfterMixedSave, setDeliverAfterMixedSave] = useState<boolean>(false);
 
-  const openMixedDialog = (orderId: string) => {
-    const t = orders.find((o) => o.id === orderId);
-    if (!t) return;
+  // قائمة الطلبات لا تحمّل deposit_amount وbank_transfer_amount وother_amount وtransfer_reference،
+  // ففتح النافذة من كارت الطلب كان يعرض العربون 0 ثم يحفظه 0 ويمسحه. لذلك نجلب القيم المحفوظة من قاعدة البيانات عند كل فتح.
+  const [mixedStoredLoading, setMixedStoredLoading] = useState(false);
+  const [mixedStoredReady, setMixedStoredReady] = useState(false);
+  const [mixedStoredDepositMethod, setMixedStoredDepositMethod] = useState<string | null>(null);
+  const mixedOpenSeqRef = useRef(0);
+
+  const fillMixedDialog = (t: Order) => {
     setMixedCash(String(t.courier_cash_due ?? 0));
     setMixedVod(String(t.vodafone_cash_amount ?? 0));
     setMixedInsta(String(t.instapay_amount ?? 0));
-    setMixedBank(String(t.bank_transfer_amount ?? 0));
-    setMixedOther(String(t.other_amount ?? 0));
+    setMixedBank(String((t as any).bank_transfer_amount ?? 0));
+    setMixedOther(String((t as any).other_amount ?? 0));
     setMixedFree(String(t.free_amount ?? 0));
     setMixedDeposit(String((t as any).deposit_amount ?? 0));
+    setMixedStoredDepositMethod(((t as any).deposit_method as string | null | undefined) ?? null);
     setMixedRef(String(t.transfer_reference ?? ''));
     setMixedNote('');
     setMixedCashManual(false);
     setMixedDlgOrderSnap(t);
-    setMixedDlgOrderId(orderId);
+    setMixedDlgOrderId(t.id);
+  };
+
+  const openMixedDialog = (orderId: string) => {
+    const t = orders.find((o) => o.id === orderId);
+    if (!t) return;
+    const seq = ++mixedOpenSeqRef.current;
+    setMixedStoredLoading(true);
+    setMixedStoredReady(false);
+    fillMixedDialog(t);
+    void (async () => {
+      const { data, error } = await (supabase as any)
+        .from('orders')
+        .select('id, total, discount, collection_method, courier_cash_due, vodafone_cash_amount, instapay_amount, bank_transfer_amount, other_amount, free_amount, deposit_amount, deposit_method, transfer_reference')
+        .eq('id', orderId)
+        .maybeSingle();
+      if (seq !== mixedOpenSeqRef.current) return;
+      if (error || !data) {
+        setMixedStoredLoading(false);
+        toast.error('تعذّر تحميل العربون وبيانات التحصيل المحفوظة لهذا الطلب، لذلك لن يتم حفظ التوزيع. اقفل النافذة وافتحها مرة أخرى.');
+        return;
+      }
+      const merged = { ...t, ...data } as Order;
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? ({ ...o, ...data } as Order) : o)));
+      fillMixedDialog(merged);
+      setMixedStoredLoading(false);
+      setMixedStoredReady(true);
+    })();
   };
 
 
@@ -2239,6 +2272,10 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
     }
     if ([cash, vod, insta, bank, other, free, deposit].some((v) => v < 0)) {
       toast.error('لا يمكن إدخال مبالغ سالبة.');
+      return;
+    }
+    if (!mixedStoredReady) {
+      toast.error('لم يتم تحميل العربون المحفوظ لهذا الطلب بعد، لذلك لم يتم حفظ التوزيع.');
       return;
     }
     const nowIso = new Date().toISOString();
@@ -4477,7 +4514,18 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                   </div>
                   <div className="col-span-2">
                     <label className="text-xs text-amber-700 font-semibold block mb-1">🪙 عربون محوّل مقدماً</label>
-                    <Input type="number" min={0} step="0.01" value={mixedDeposit} onChange={(e) => changeMixedField('deposit', e.target.value)} placeholder="0" className="border-amber-300 focus-visible:ring-amber-400" />
+                    <Input type="number" min={0} step="0.01" value={mixedDeposit} onChange={(e) => changeMixedField('deposit', e.target.value)} placeholder="0" className="border-amber-300 focus-visible:ring-amber-400" disabled={mixedStoredLoading} />
+                    {mixedStoredLoading && (
+                      <p className="text-xs text-muted-foreground mt-1" data-testid="mixed-stored-loading">جاري تحميل العربون وبيانات التحصيل المحفوظة…</p>
+                    )}
+                    {!mixedStoredLoading && !mixedStoredReady && (
+                      <p role="alert" className="text-xs text-destructive mt-1" data-testid="mixed-stored-load-error">تعذّر تحميل العربون المحفوظ، لذلك الحفظ متوقف. اقفل النافذة وافتحها مرة أخرى.</p>
+                    )}
+                    {mixedStoredReady && Number(mixedDeposit) > 0 && mixedStoredDepositMethod && (
+                      <p className="text-xs text-amber-700 mt-1" data-testid="mixed-stored-deposit-method">
+                        طريقة دفع العربون المسجّلة: {({ vodafone_cash: 'فودافون كاش', instapay: 'إنستاباي', bank_transfer: 'تحويل بنكي', cash_office: 'نقدي في الشركة', other: 'أخرى' } as Record<string, string>)[mixedStoredDepositMethod] ?? mixedStoredDepositMethod}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -4508,7 +4556,7 @@ const Orders = ({ reviewModeratorGroup }: OrdersPageProps = {}) => {
                 )}
                 <div className="flex justify-end gap-2 pt-2">
                   <Button variant="outline" onClick={() => setMixedDlgOrderId(null)}>إلغاء</Button>
-                  <Button onClick={saveMixedBreakdown} disabled={!ok}>حفظ التوزيع</Button>
+                  <Button onClick={saveMixedBreakdown} disabled={!ok || !mixedStoredReady}>حفظ التوزيع</Button>
                 </div>
               </div>
             );
